@@ -1,0 +1,26 @@
+from abc import ABC, abstractmethod
+from typing import List
+
+from utils.chat_message import Message
+from utils.config import settings
+
+
+class LLMQuery(ABC):
+    """Abstract base class for LLM query implementations."""
+
+    def __init__(self):
+        """Initialize with configuration from dynaconf."""
+        self.config = settings.get(f'LLM.{self.__class__.__name__.upper()}', {})
+
+    @abstractmethod
+    def send(self, prompt: List[Message], log: bool = False) -> str:
+        """Send a prompt to the LLM and return the response.
+
+        Args:
+            prompt: List of Message objects representing the conversation
+            log: Whether to log the response as it streams
+
+        Returns:
+            The complete response from the LLM as a string
+        """
+        pass
