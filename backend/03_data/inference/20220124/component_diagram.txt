@@ -1,0 +1,25 @@
+@startuml
+ATMI -- [ATMApp]
+[ATMApp] --( UserManagerI
+[CashierApp] --( UserManagerI
+UserManagerI - [UserManager]
+CashierI -- [CashierApp]
+[CashierApp] --( EventManagerI
+[ATMApp] --( EventManagerI
+[StoreClerkApp] -- ClerkI
+[StoreClerkApp] -- EventManagerI
+EventManagerI -- [EventManager]
+[UserManager] --( StorageI
+[EventManager] --( StorageI
+[StorageManager] -- StorageI
+[EventManager] --( AnalyticsServiceI
+@enduml
+
+@startmethods
+ATMI: checkID(), changeCoins(), changeMoney()
+UserManagerI: getUser()
+CashierI: checkID(), changeCoins(), changeMoney()
+ClerkI: InsertPurchase()
+EventManagerI: storeMoney(), takeMoney(), trackPurchase()
+AnalyticsServiceI: getPurchase()
+@endmethods

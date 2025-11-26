@@ -1,0 +1,34 @@
+@startuml
+[Web Client] --( RegistrationI
+[Web Client] --( LoginI
+[Web Client] --( ProfileHandlingI
+[Web Client] --( RequestHandlingI
+[Web Client] --( MatchingHandlingI
+[Authenticator Manager] -- RegistrationI
+[Authenticator Manager] -- LoginI
+[Authenticator Manager] --( GetterSetterI
+[Profile Manager] -- ProfileHandlingI
+[Profile Manager] --( GetterSetterI
+[Request Manager] --( GetterSetterI
+[Request Manager] -- RequestHandlingI
+[Request Manager] -- MatchingHandlingI
+[Request Manager] --( MessageHandlingI
+[Request Manager] --( MatchingI
+[SMTP Server] -- MessageHandlingI
+[Matcher] -- MatchingI
+[Matcher] --( GetterSetterI
+[dataHandler] -- GetterSetterI
+[dataHandler] --( DataHandlingI
+[UserProfile] -- DataHandlingI
+[Request] -- DataHandlingI
+@enduml
+
+@startmethods
+RegistrationI: register()
+LoginI: login(), logout()
+ProfileHandlingI: insert_information()
+RequestHandlingI: create_request(), read_request(), update_request(), delete_request()
+MatchingHandlingI: browse_requests()
+MatchingI: find_matches()
+GetterSetterI: get_attribute(), set_attribute() 
+@endmethods

@@ -1,0 +1,40 @@
+@startuml
+[StudentApp] -- StudentI
+[StudentApp] -- StudNotificationI
+[StudentApp] --( PublicationI
+[StudentApp] --( ChatI
+[StudentApp] --( GroupI
+[ProfessorApp] --( GroupI
+[ProfessorApp] -- ProfessorI
+[ProfessorApp] -- ProfNotificationI
+[ProfessorApp] --( ChatI
+[PublicationStorage] -- PublicationStorageI
+[PublicationManager] -- PublicationI
+[PublicationManager] --( PublicationStorageI
+[PublicationManager] --( NotificationI
+[GroupStorage] -- GroupStorageI
+[GroupManager] -- GroupI
+[GroupManager] --( GroupStorageI
+[GroupManager] --( NotificationI
+[ChatStorage] -- ChatStorageI
+[ChatManager] --( ChatStorageI
+[ChatManager] --( NotificationI
+[ChatManager] -- ChatI
+[NotificationHandler] -- NotificationI
+[NotificationHandler] --( ProfNotificationI
+[NotificationHandler] --( StudNotificationI
+@enduml
+
+@startmethods
+StudentI: createGroup(), leaveGroup(), inviteStudentToGroup(), openPublication(), closePublication(), goToPositionInPub(), addAnnotation(), postMessage(), getMessage(), convertTextualPub()
+StudNotificationI: getNotification()
+PublicationI: openPublication(), createAnnotation(), closePublication(), goToPositionInPub(), convertTextualPub()
+GroupI: createGroup(), joinGroup(), leaveGroup(), inviteStudentToGroup()
+PublicationStorageI:
+GroupStorageI:
+ChatStorageI:
+NotificationI: sendNotification()
+ChatI: postMessage(), sendMessages()
+ProfNotificationI: getNotification()
+ProfessorI: joinGroup(), leaveGroup(), postMessage(), getMessages()
+@endmethods
