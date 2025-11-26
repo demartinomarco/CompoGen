@@ -1,6 +1,6 @@
-from llm_providers.ollama import OLLama
+from llm_providers.local_model import LocalModel
 from utils.chat_message import Message
 
-llm = OLLama()
+llm = LocalModel()
 message = Message.user("Hi, what day is it?")
-response = llm.send([message])
+response = llm.send([message], log=True)
