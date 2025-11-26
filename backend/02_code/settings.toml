@@ -1,3 +1,11 @@
+[FewShot]
+prompt="""Extract the component diagram in PlantUML format from the natural language description of software architecture.
+From each description extract:
+- The main system components and their interfaces
+- The relationships between components
+Format the output as a PlantUML diagram."""
+examples=['20200904','20210113']
+
 [LLM.OLLama]
 url='http://100.104.96.232:11434/api/chat'
 model='llama3.1:8b'
