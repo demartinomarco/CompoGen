@@ -2,8 +2,6 @@ import os
 
 from utils.chat_message import Message
 
-examples: dict[str, tuple[Message, Message]] = {}
-
 def get_examples(dates: list[str]) -> list[tuple[Message, Message]]:
     return [get_example(date) for date in dates]
 
@@ -42,4 +40,4 @@ def load_examples(location: str) -> dict[str, tuple[Message, Message]]:
 
     return examples
 
-examples = load_examples("../03_data/inference/")
+examples: dict[str, tuple[Message, Message]] = load_examples("../03_data/inference/")

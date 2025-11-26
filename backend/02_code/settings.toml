@@ -6,6 +6,11 @@ From each description extract:
 Format the output as a PlantUML diagram."""
 examples=['20200904','20210113']
 
+[LLM]
+inference=['20210624',  '20210726',  '20210903',  '20220124',  '20220214',  '20220610',  '20220701',  '20220907',  '20230113',  '20240719']
+model_host='local' # or 'ollama'
+log=true
+
 [LLM.LocalModel]
 model='mistralai/Mistral-7B-Instruct-v0.3'
 cpu=false # Used as fallback, if GPU is already in use
