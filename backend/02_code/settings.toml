@@ -6,6 +6,10 @@ From each description extract:
 Format the output as a PlantUML diagram."""
 examples=['20200904','20210113']
 
+[LLM.LocalModel]
+model='mistralai/Mistral-7B-Instruct-v0.3'
+cpu=false # Used as fallback, if GPU is already in use
+
 [LLM.OLLama]
 url='http://100.104.96.232:11434/api/chat'
 model='llama3.1:8b'
