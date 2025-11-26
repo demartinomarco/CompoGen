@@ -1,0 +1,27 @@
+@startuml
+[SystemAdminUI] --( SystemAdminOps
+[SystemAdminUI] --( UserManagerI
+[UserManager] --( UserManagerI
+[ParentUI] --( UserManagerI
+[ParentUI] --( ParentOps
+[ParentUI] --( ApplicationManager2ParentI
+[SchoolAdminUI] --( SchoolAdminOps
+[SchoolAdminUI] --( ApplicationManager2SchoolAminI
+[SchoolAdminUI] --( UserManagerI
+[ApplicationManager] -- ApplicationManager2ParentI
+[ApplicationManager] -- ApplicationManager2SchoolAminI
+[ApplicationManager] --( NotificationManagerI
+[ApplicationManager] --( StorageI
+[NotificationManager] --( SMTPServer
+[NotificationManager] -- NotificationManagerI
+[Storage] -- StorageI
+@enduml
+
+# Methods:
+SystemAdminOps: addSchoolAdmin()
+ParentOps: register(), login(), ModifyProfile(), sendApplication(), checkOutcomeApplication(), withdrawApplication()
+SchoolAdminOps: login(), modifyProfile(), getApplication(), leaveComment(), setOutcomeApplication(), setApplicationWindow()
+UserManagerI: register(), login(), registerSchoolAdmin(), modifyProfile()
+ApplicationManager2ParentI: sendApplication(), retrieveApplication(), withdrawApplication()
+ApplicationManager2SchoolAminI: getApplications(), retrieveSchoolApplication(), leaveComment(), setOutcomeApplication(), setApplicationWindow()
+NotificationManagerI: sendNotification()

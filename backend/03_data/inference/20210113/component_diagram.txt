@@ -1,0 +1,30 @@
+@startuml
+[UserApp] --( EventSearchAPI
+[UserApp] --( RegistrationI
+[UserApp] --( LoginI
+[UserApp] --( PositionI
+[AdminApp] --( EventAdminAPI
+[EventManager] --( QueryAPI
+[EventManager] -- EventAdminAPI
+[EventSearchManager] --( QueryAPI
+[EventSearchManager] -- EventSearchAPI
+[UserManager] --( QueryAPI
+[UserManager] -- RegistrationI
+[UserManager] -- LoginI
+[UserManager] -- PositionI
+[RacommendationComponent] --( QueryAPI
+[RacommendationComponent] --( smsAPI
+[RacommendationComponent] --( smtpAPI
+[DataLayer] -- QueryAPI
+@enduml
+
+@startmethods
+QueryAPI: QueryAPI_Create(), QueryAPI_Read(), QueryAPI_Update(), QueryAPI_Delete()
+smsAPI: suggestEvent()
+smtpAPI: suggestEvent()
+EventAdminAPI: EventAdminAPI_add_event(), EventAdminAPI_delete_event(), EventAdminAPI_modify_event()
+RegistrationI: register_user()
+LoginI: login_user(), logout_user()
+PositionI: gather_position()
+EventSearchAPI: search_event(), select_event(), set_preferences()
+@endmethods

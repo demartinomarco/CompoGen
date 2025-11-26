@@ -1,0 +1,22 @@
+@startuml
+[OperatorUI] --( EndUserI
+[Orchestrator] -- EndUserI
+[Orchestrator] --( InsertAndGetI
+[SharedSpace] -- InsertAndGetI
+[RobotTaskEngine] --( InsertAndGetI
+[RobotTaskEngine] --( CameraAPI
+[RobotTaskEngine] --( HumiditySAPI
+[RobotTaskEngine] --( GPSAPI
+[RobotTaskEngine] --( BatteryCheckAPI
+[RobotTaskEngine] --( RobotControlSystemAPI
+@enduml
+
+@startmethods
+EndUserI: defineTask(), isTaskTerminated(), getResultsOfTask()
+InsertAndGetI: insertTask(), getTask(), insertRobotState(), getState(), taskCompleted(), checkTaskStatus()
+RobotControlSystemAPI: moveTo(), goToBaseStation()
+BatteryCheckAPI: getBatteryLevel()
+GPSAPI: getGPSPosition()
+HumidityAPI: startMeasuring(), stopMeasuring()
+CameraAPI: startAcquiring(), stopAcquiring()
+@endmethods

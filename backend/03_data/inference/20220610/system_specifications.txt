@@ -1,0 +1,18 @@
+Consider the following problem:
+The Pompeian archeological center wants to develop the software controlling a fleet of robots in charge of inspecting the areas of the ancient city of Pompei that are not yet accessible to human beings. More specifically, the system receives from the user a task to perform and splits it into multiple subtasks that can be allocated to multiple robots. Possible tasks are the following: 
+    • Record images of a certain area. 
+    • Detect humidity in a certain area.
+For simplicity, to identify areas, we can assume that the surfaces of the archeological site are mapped into a set of grids (one for each level in the site, to account for the fact that there might be multi floor installations available) and each area corresponds to a contiguous subset of cells in one of the grids. 
+Each robot is able to execute any of the above tasks on a portion of the specified area. This implies that the system will have to decompose a task in subtasks, each one covering a portion of the specified area.
+The system includes a virtual shared space where robots can find tasks to do. When a robot is free, it takes a task from the shared space and executes it. 
+During their job, robots can find themselves in a state of low battery. In this case, they pause their task, insert it back into the shared space by updating the information about the area still to be inspected, go back to their base station, recharge and then restart the task, unless another drone/robot has taken over. If this has happened, they will take a new task.
+The ArcheoRobotFleet system includes the sub-system that receives the task from the user and splits it in multiple tasks, the shared space and the components running on the robots. The robots offer APIs to access their sensors (humidity sensors, cameras, GPS, battery level, …). Robots communicate with the rest of the system through a connection link that, for simplicity, we assume to be stable.
+
+DD_Q1+Q2 (2+3 points)
+Assuming you need to implement system ArcheoRobotFleet analyzed above:
+
+    1. Identify the most relevant components and interfaces and describe them through a UML Component diagram.
+    2. Provide a brief description of each identified component.
+    3. For each component, list the operations it provides through its interfaces.
+
+NB: For each operation, you do not need to precisely specify its parameters; however, you should give each operation a meaningful enough name to understand what it does; you can also briefly describe what information operations use/produce.

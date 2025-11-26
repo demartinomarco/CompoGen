@@ -1,0 +1,30 @@
+@startuml
+[NotificationManager] --( NotificationsI
+[NotificationManager] -- NotifManagerI
+[RemotePartApp] -- NotificationsI
+[RemotePartApp] -- ParticipantI
+[RemotePartApp] --( BidManagerI
+[BidManager] --( NotifManagerI
+[BidManager] -- BidManagerI
+[BidManager] --( PanelI
+[BidManager] --( StorageI
+[RoomPanelApp] -- PanelI
+[AuctionOrganizerApp] --( BidManagerI
+[AuctionOrganizerApp] -- OrganizerI
+[AuctionOrganizerApp] --( AuctionManagerI
+[AuctionManager] -- AuctionManagerI
+[AuctionManager] --( StorageI
+[StorageManager] -- StorageI
+[StorageManager] -- Info2ExternalAppI
+@enduml
+
+@startmethods
+NotificationsI: receiveNewBid()
+ParticipantI: joinAuction(), bidOneItem()
+BidManagerI: newBid()
+NotifManagerI: notifyNewBid()
+PanelI: showNewBid()
+OrganizerI: bidOneItem(), createAuction(), addItem(), modifyItem(), removeItem(), openAuction()
+AuctionManagerI: createAuction(), addItem(), modifyItem(), removeItem(), openAuction()
+Info2ExternalAppI: getAuctionData()
+@endmethods
