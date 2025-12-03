@@ -1,0 +1,6 @@
+setuptools~=80.9.0
+sentence-transformers~=5.1.2
+requests~=2.32.4
+torch~=2.9.1
+transformers~=4.57.3
+dynaconf~=3.2.12
