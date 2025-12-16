@@ -1,4 +1,31 @@
+from dataclasses import dataclass
+from enum import Enum
+from typing import List
+
+
+class NodeType(Enum):
+    COMPONENT = "component"
+    INTERFACE = "interface"
+
+@dataclass(frozen=True)
+class Node:
+    name: str
+    type: NodeType
+
+class RelationType(Enum):
+    IMPLEMENTS = "implements"   # --(
+    EXTENDS = "extends"         # --
+
+@dataclass(frozen=True)
+class Edge:
+    source: str
+    target: str
+    relation: RelationType
+
 class Parser:
+    nodes: dict[str, Node] = {}
+    edges: List[Edge] = []
+
     def __init__(self, path=None, text=None):
         if text is not None:
             self.content = text
@@ -11,40 +38,46 @@ class Parser:
         self.index = 0
 
 
-
     def peek_n(self, n: int = 1):
         return self.content[self.index:self.index+n]
 
     def consume_n(self, n: int = 1):
+        old_index = self.index;
         self.index += n
-        return self.content[self.index]
+        return self.content[old_index:self.index]
 
     def parse_relation(self):
         if self.peek_n() == '[':
-            interface_name = self.parse_component()
+            from_name = self.parse_component()
         else:
-            interface_name = self.parse_interface()
+            from_name = self.parse_interface()
 
-        self.parse_arrow()
+        relation_type = self.parse_arrow()
 
         if self.peek_n() == '[':
-            interface_name = self.parse_component()
+            to_name = self.parse_component()
         else:
-            interface_name = self.parse_interface()
+            to_name = self.parse_interface()
+
+        self.edges.append(Edge(from_name, to_name, relation_type))
 
         self.consume_whitespace()
 
-    def parse_arrow(self):
+    def parse_arrow(self) -> RelationType:
+        relation_type: RelationType
         self.consume_whitespace()
 
         self.expect('-')
+        relation_type = RelationType.EXTENDS
         # Apparently, the second dash is optional
         if self.peek_n() == '-':
             self.consume_n()
         if self.peek_n() == '(':
             self.consume_n()
+            relation_type = RelationType.IMPLEMENTS
 
         self.consume_whitespace()
+        return relation_type
 
     def consume_whitespace(self):
         while self.peek_n().isspace():
@@ -57,6 +90,9 @@ class Parser:
         if interface_name == '':
             raise Exception('Interface name cannot be empty.')
 
+        if not interface_name in self.nodes:
+            self.nodes[interface_name] = Node(interface_name, NodeType.INTERFACE)
+
         return interface_name
 
     def parse_component(self):
@@ -66,6 +102,10 @@ class Parser:
         while self.peek_n() != ']':
             interface_name += self.consume_n()
         self.expect(']')
+
+        if not interface_name in self.nodes:
+            self.nodes[interface_name] = Node(interface_name, NodeType.COMPONENT)
+
         return interface_name
 
     def expect(self, expected):
@@ -85,12 +125,11 @@ class Parser:
             self.parse_relation()
 
         self.consume_whitespace()
-
         if self.peek_n(7) != '@enduml':
-            print(self.content[0:self.index])
-            raise Exception('Missing @enduml at beginning of code')
+            raise Exception('Missing @enduml at end of code')
         self.consume_n(7)
-        print("Valid PlantUML")
+
+        # for now, ignore what comes after @enduml, like methods
         return True
 
 

@@ -1,6 +1,8 @@
-import unittest
 import os
-from evalutation.plantuml_parser import Parser
+import unittest
+
+from uml_generator.evalutation.plantuml_parser import Parser
+
 
 class TestParser(unittest.TestCase):
 
@@ -82,7 +84,7 @@ class TestParser(unittest.TestCase):
 
 
     def test_component_diagrams(self):
-        base_path = os.path.join(os.path.dirname(__file__), "..", "..", "03_data", "polimi")
+        base_path = os.path.join(os.path.dirname(__file__), "..", "resources", "datasets", "polimi")
 
         for root, dirs, files in os.walk(base_path):
             for file in files:
