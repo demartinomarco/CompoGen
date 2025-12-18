@@ -18,5 +18,12 @@ cpu=false # Used as fallback, if GPU is already in use
 [LLM.OLLama]
 url='http://100.104.96.232:11434/api/chat'
 model='llama3.1:8b'
+
 [Evaluation]
+from_date='2025-12-17T11:16:35+01:00'
+to_date='2025-12-17T12:16:35+01:00'
+components_names_embedding_model='sentence-transformers/all-MiniLM-L6-v2' # Used to compare semantic meaning of names of components from two different component diagrams
+components_names_similarity_threshold=0.75
+syntax_check=true
+graph_comparison=true
 graph_masking=true
