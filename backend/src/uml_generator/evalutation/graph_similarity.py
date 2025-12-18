@@ -5,7 +5,9 @@ import torch.nn as nn
 import torch.optim as optim
 from torch import Tensor
 
+from uml_generator.evalutation.code_embedding import CodeEmbedding
 from uml_generator.evalutation.plantuml_parser import Graph
+from uml_generator.utils.config import settings
 
 
 def sinkhorn(P: Tensor, iters=20) -> Tensor:
@@ -22,13 +24,22 @@ class GraphSimilarity:
         self.n = None
         self.pad_graphs_to_same_size()
 
-    def compute_similarity(self) -> float:
-        A_Y = torch.tensor(
-            self.first_graph.adjacency_matrix, dtype=torch.float32
-        )
-        A_X = torch.tensor(
-            self.second_graph.adjacency_matrix, dtype=torch.float32
-        )
+    def compute_mask(self):
+        # Compute similarity mask by using CodeEmbedding.similarity on each pair of component names from self.first_graph.component_names and self.second_graph.component_names
+        names1 = self.first_graph.component_names
+        names2 = self.second_graph.component_names
+        mask = torch.zeros((self.n, self.n), dtype=torch.float32)
+        embedder = CodeEmbedding(settings.get('Evaluation.components_names_embedding_model'))
+
+        for i in range(len(names1)):
+            for j in range(len(names2)):
+                if embedder.similarity(names1[i], names2[j]) > settings.get('Evaluation.component_name_similarity_threshold'):
+                    mask[i, j] = 1.0
+        return torch.tensor(mask, dtype=torch.float32)
+
+    def compute_similarity(self, mask = False) -> float:
+        A_Y = torch.tensor(self.first_graph.adjacency_matrix, dtype=torch.float32)
+        A_X = torch.tensor(self.second_graph.adjacency_matrix, dtype=torch.float32)
 
         P = nn.Parameter(torch.rand(self.n, self.n))
         optimizer = optim.Adam([P], lr=0.01)
@@ -36,7 +47,18 @@ class GraphSimilarity:
         for step in range(2000):
             optimizer.zero_grad()
             P_soft = sinkhorn(torch.softmax(P, dim=1))
-            A_perm = P_soft @ A_Y @ P_soft.t()
+
+            # apply mask if requested; mask may be smaller than P_soft
+            if mask:
+                mask_tensor = self.compute_mask().to(P_soft.device).to(P_soft.dtype)
+                h = min(P_soft.size(0), mask_tensor.size(0))
+                w = min(P_soft.size(1), mask_tensor.size(1))
+                masked_P_soft = P_soft.clone()
+                masked_P_soft[:h, :w] = masked_P_soft[:h, :w] * mask_tensor[:h, :w]
+            else:
+                masked_P_soft = P_soft
+
+            A_perm = masked_P_soft @ A_Y @ masked_P_soft.t()
             loss = torch.nn.functional.mse_loss(A_perm, A_X)
             loss.backward()
             optimizer.step()

@@ -18,3 +18,5 @@ cpu=false # Used as fallback, if GPU is already in use
 [LLM.OLLama]
 url='http://100.104.96.232:11434/api/chat'
 model='llama3.1:8b'
+[Evaluation]
+graph_masking=true
