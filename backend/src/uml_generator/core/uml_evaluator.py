@@ -1,4 +1,5 @@
 import json
+import os
 from datetime import datetime
 
 from uml_generator.core.data_loader import load_data_to_evaluate, parse_rfc3339
@@ -16,7 +17,7 @@ def run_evaluation():
 
     data = {
         "schema_version": "1.0",
-        "result": []
+        "results": []
     }
 
     do_syntax = settings.get("Evaluation.syntax_check")
@@ -37,6 +38,7 @@ def run_evaluation():
                 result["checks"]["syntax_correct"] = True
             except Exception as e:
                 result["checks"]["syntax_correct"] = False
+                print(experiment.generated_diagram)
                 # Could log the error message, when parser gets improved
                 # result["checks"]["syntax_error"] = str(e)
 
@@ -59,6 +61,7 @@ def run_evaluation():
 
         data["results"].append(result)
 
-
-    with open(f'./evaluations/{run_start}/evaluation_results.json', "w") as f:
+    dir_path = f'./evaluations/{run_start}/'
+    os.makedirs(dir_path, exist_ok=True)
+    with open(f'{dir_path}evaluation_results.json', "x") as f:
         json.dump(data, f, indent=2)

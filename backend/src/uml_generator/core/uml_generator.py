@@ -1,3 +1,6 @@
+import os
+from datetime import datetime
+
 from uml_generator import OLLama, LocalModel
 from uml_generator.core.data_loader import get_examples
 from uml_generator.llm_providers.llm_query import LLMQuery
@@ -13,9 +16,15 @@ def run_experiment():
         for example in get_examples(settings.get('FewShot.examples'))
         for message in example
     ]
-    prompts = get_examples(settings.get('LLM.inference'))
+    prompts_id = settings.get('LLM.inference')
+    prompts = get_examples(prompts_id)
 
-    for prompt in prompts:
+    run_start = datetime.now().astimezone().isoformat()
+
+    for i, prompt in enumerate(prompts):
         trace = prompt[0]
-        reference_diagram = prompt[1]
-        llm.send(few_shot + [trace], log=settings.get('LLM.log'))
+        generated_diagram = llm.send(few_shot + [trace], log=settings.get('LLM.log'))
+        dir_path = f'./experiments/{run_start}/{prompts_id[i]}/'
+        os.makedirs(dir_path, exist_ok=True)
+        with open(f'{dir_path}/component_diagram.txt', 'x') as f:
+            f.write(generated_diagram)
