@@ -39,7 +39,7 @@ class ComponentDiagram:
         """
         Prints information about the graph including components and connections.
         """
-        graph = self.to_adjacency_matrix()
+        graph = self.to_graph()
         matrix = graph.adjacency_matrix
         component_names = graph.component_names
 
@@ -57,7 +57,7 @@ class ComponentDiagram:
         total_connections = np.sum(matrix) // 2  # Divide by 2 for undirected
         print(f"\nTotal Connections: {total_connections}")
 
-    def to_adjacency_matrix(self) -> Graph:
+    def to_graph(self) -> Graph:
         # 1. Extract components
         components = [
             node.name
@@ -204,8 +204,5 @@ class Parser:
         if self.peek_n(7) != '@enduml':
             raise Exception('Missing @enduml at end of code')
         self.consume_n(7)
-        ComponentDiagram(self.nodes, self.edges).print_graph_info()
         # for now, ignore what comes after @enduml, like methods
-        return True
-
-
+        return ComponentDiagram(self.nodes, self.edges).print_graph_info()

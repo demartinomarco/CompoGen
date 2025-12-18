@@ -1,0 +1,64 @@
+import json
+from datetime import datetime
+
+from uml_generator.core.data_loader import load_data_to_evaluate, parse_rfc3339
+from uml_generator.evalutation.graph_similarity import GraphSimilarity
+from uml_generator.evalutation.plantuml_parser import Parser, ComponentDiagram
+from uml_generator.utils.config import settings
+
+
+def run_evaluation():
+    from_date = parse_rfc3339(settings.get('Evaluation.from_date')) if settings.get('Evaluation.from_date') else None
+    to_date = parse_rfc3339(settings.get('Evaluation.to_date')) if settings.get('Evaluation.to_date') else None
+    experiments = load_data_to_evaluate('./resources/datasets/', './experiments/', from_date, to_date)
+
+    run_start = datetime.now().astimezone().isoformat()
+
+    data = {
+        "schema_version": "1.0",
+        "result": []
+    }
+
+    do_syntax = settings.get("Evaluation.syntax_check")
+    do_graph = settings.get("Evaluation.graph_comparison")
+    use_mask = settings.get("Evaluation.use_name_mask")
+
+    for experiment in experiments:
+        result = {
+            "experiment_id": experiment.reference_name,
+            "metrics": {},
+            "checks": {}
+        }
+
+        # Syntax check
+        if do_syntax:
+            try:
+                Parser(text=experiment.generated_diagram).parse()
+                result["checks"]["syntax_correct"] = True
+            except Exception as e:
+                result["checks"]["syntax_correct"] = False
+                # Could log the error message, when parser gets improved
+                # result["checks"]["syntax_error"] = str(e)
+
+        # Graph comparison
+        if do_graph:
+            try:
+                generated: ComponentDiagram = Parser(text=experiment.generated_diagram).parse()
+                reference: ComponentDiagram = Parser(text=experiment.reference_diagram).parse()
+
+                similarity = GraphSimilarity(
+                    generated.to_graph(),
+                    reference.to_graph()
+                ).compute_similarity(mask=use_mask)
+
+                result["metrics"]["graph_similarity"] = similarity
+            except Exception as e:
+                # Should hopefully not happen
+                result["metrics"]["graph_similarity"] = None
+                result["metrics"]["error"] = f'Graph comparison failed: {str(e)}'
+
+        data["results"].append(result)
+
+
+    with open(f'./evaluations/{run_start}/evaluation_results.json', "w") as f:
+        json.dump(data, f, indent=2)
