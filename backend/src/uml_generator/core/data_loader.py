@@ -145,4 +145,4 @@ def load_examples(location: str) -> dict[str, tuple[Message, Message]]:
 
     return example_files
 
-examples: dict[str, tuple[Message, Message]] = load_examples("./resources/datasets/polimi/")
+examples: dict[str, tuple[Message, Message]] = load_examples("./resources/datasets/")

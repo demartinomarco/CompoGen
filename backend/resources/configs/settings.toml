@@ -4,10 +4,10 @@ From each description extract:
 - The main system components and their interfaces
 - The relationships between components
 Format the output as a PlantUML diagram."""
-examples=['20200904','20210113']
+examples=['polimi/20200904','polimi/20210113']
 
 [LLM]
-inference=['20210624',  '20210726',  '20210903',  '20220124',  '20220214',  '20220610',  '20220701',  '20220907',  '20230113',  '20240719']
+inference=['polimi/20210624',  'polimi/20210726',  'polimi/20210903',  'polimi/20220124',  'polimi/20220214',  'polimi/20220610',  'polimi/20220701',  'polimi/20220907',  'polimi/20230113',  'polimi/20240719']
 model_host='local' # or 'ollama'
 log=true
 

@@ -205,4 +205,4 @@ class Parser:
             raise Exception('Missing @enduml at end of code')
         self.consume_n(7)
         # for now, ignore what comes after @enduml, like methods
-        return ComponentDiagram(self.nodes, self.edges).print_graph_info()
+        return ComponentDiagram(self.nodes, self.edges)
