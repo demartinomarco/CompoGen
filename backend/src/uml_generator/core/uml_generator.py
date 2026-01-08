@@ -3,13 +3,20 @@ from datetime import datetime
 
 from uml_generator import OLLama, LocalModel
 from uml_generator.core.data_loader import get_examples
+from uml_generator.llm_providers.llama_cpp_model import LlamaCppModel
 from uml_generator.llm_providers.llm_query import LLMQuery
 from uml_generator.utils.chat_message import Message
 from uml_generator.utils.config import settings
 
 
 def run_experiment():
-    llm: LLMQuery = OLLama() if settings.get('LLM.model_host') == 'ollama' else LocalModel()
+    llm: LLMQuery
+    model_host = settings.get('LLM.model_host')
+    if model_host == 'ollama': llm = OLLama()
+    elif  model_host == 'local': llm = LocalModel()
+    elif model_host == 'llama_cpp': llm = LlamaCppModel()
+    else: raise ValueError(f"Unsupported model host: {model_host}")
+
     # flatten list[tuple[Message, Message]] to  list[Message, Message]
     few_shot: list[Message] = [
         message
