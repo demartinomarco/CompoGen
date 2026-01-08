@@ -1,5 +1,6 @@
 from llama_cpp import Llama
 from typing import List
+from jinja2 import Template
 from uml_generator.llm_providers.llm_query import LLMQuery
 from uml_generator.utils.chat_message import Message
 
@@ -12,6 +13,8 @@ class LlamaCppModel(LLMQuery):
         n_ctx = self.config.get("n_ctx", 2048)
         n_threads = self.config.get("n_threads", 8)
         use_cpu = self.config.get("cpu", False)
+        with open(self.config.get("text_completion_messages_template_file"), "r", encoding="utf-8") as f:
+            self.completion_template = Template(f.read())
 
         if not model_path:
             raise ValueError("LLM config must include `model_path` pointing to a local GGUF file")
@@ -25,16 +28,34 @@ class LlamaCppModel(LLMQuery):
         )
 
     def send(self, prompt: List[Message], log: bool = False) -> str:
-        messages = [msg.to_dict() for msg in prompt]
+        mode = self.config.get("mode", "chat")
+        stop = self.config.get("stop", None)
+        if mode == "chat":
+            messages = [m.to_dict() for m in prompt]
+            response = self.llm.create_chat_completion(
+                messages=messages,
+                max_tokens=self.config.get("max_new_tokens", 512),
+                temperature=self.config.get("temperature", 0.2),
+                stop=stop,
+            )
+            output = response["choices"][0]["message"]["content"]
+        elif mode == "completion":
+            chat_dicts = [m.to_dict() for m in prompt]
+            rendered = self.completion_template.render(messages=chat_dicts)
+            res = self.llm(
+                rendered,
+                max_tokens=self.config.get("max_new_tokens", 512),
+                temperature=self.config.get("temperature", 0.2),
+                stop=stop,
+                echo=False
+            )
+            output = res["choices"][0]["text"]
 
-        response = self.llm.create_chat_completion(
-            messages=messages,
-            max_tokens=self.config.get("max_new_tokens", 512),
-            temperature=self.config.get("temperature", 0.2),
-            stop=self.config.get("stop", None),
-        )
-
-        output = response["choices"][0]["message"]["content"]
+        if stop:
+            if isinstance(stop, (list, tuple)):
+                output += stop[0]
+            else:
+                output += stop
 
         if log:
             print(output)
