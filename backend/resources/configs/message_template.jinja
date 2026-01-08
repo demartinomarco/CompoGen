@@ -1,0 +1,10 @@
+You are a UML generator.
+
+Here are examples:
+{% for msg in messages %}
+{{ msg.role }}: {{ msg.content }}
+{% endfor %}
+
+Now generate UML for the request below:
+user: {{ messages[-1].content }}
+assistant:
