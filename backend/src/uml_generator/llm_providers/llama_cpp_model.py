@@ -1,4 +1,5 @@
 from llama_cpp import Llama
+from llama_cpp.llama import LlamaGrammar
 from typing import List
 from jinja2 import Template
 from uml_generator.llm_providers.llm_query import LLMQuery
@@ -16,6 +17,10 @@ class LlamaCppModel(LLMQuery):
         with open(self.config.get("text_completion_messages_template_file"), "r", encoding="utf-8") as f:
             self.completion_template = Template(f.read())
 
+        self.use_grammar = self.config.get("grammar_constrained_generation", False)
+        if self.use_grammar:
+            self.grammar = LlamaGrammar.from_file(self.config.get("grammar_file"))
+
         if not model_path:
             raise ValueError("LLM config must include `model_path` pointing to a local GGUF file")
 
@@ -30,12 +35,14 @@ class LlamaCppModel(LLMQuery):
     def send(self, prompt: List[Message], log: bool = False) -> str:
         mode = self.config.get("mode", "chat")
         stop = self.config.get("stop", None)
+
         if mode == "chat":
             messages = [m.to_dict() for m in prompt]
             response = self.llm.create_chat_completion(
                 messages=messages,
                 max_tokens=self.config.get("max_new_tokens", 512),
                 temperature=self.config.get("temperature", 0.2),
+                grammar=self.grammar if self.use_grammar else None,
                 stop=stop,
             )
             output = response["choices"][0]["message"]["content"]
@@ -47,6 +54,7 @@ class LlamaCppModel(LLMQuery):
                 max_tokens=self.config.get("max_new_tokens", 512),
                 temperature=self.config.get("temperature", 0.2),
                 stop=stop,
+                grammar=self.grammar if self.use_grammar else None,
                 echo=False
             )
             output = res["choices"][0]["text"]

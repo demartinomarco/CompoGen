@@ -1,0 +1,29 @@
+root ::= (
+	"@startuml" newline
+	relation?
+	"@enduml"
+)
+
+newline ::= (
+	(\r\n|\r|\n)
+)
+
+relation ::= (
+	(component | bracketed_component)
+	arrow
+	(component | bracketed_component)
+	newline	
+)
+
+component ::= (
+	[0-9a-zA-Z]+
+)
+
+bracketed_component ::= (
+	"[" [0-9a-zA-Z]+ "]"
+)
+
+arrow ::= (
+	( "->" | "-->" | "-(" | "--(" )
+)
+	
