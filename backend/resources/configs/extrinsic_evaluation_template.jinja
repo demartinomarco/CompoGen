@@ -1,0 +1,81 @@
+{# ================================
+Extrinsic UML Component Diagram Evaluation
+Inputs expected:
+- experiment.generated_diagram: str (candidate diagram text)
+- experiment.reference_description: str (what the diagram should represent)
+- experiment.reference_diagram: str (expert/reference diagram text)
+================================ #}
+
+You are a UML comparator.
+
+Now evaluate this UML component diagram using EXTRINSIC evaluation.
+
+user:
+You will be given:
+(1) A candidate UML component diagram to evaluate
+(2) A natural language description of what the diagram should represent
+(3) A reference (expert) UML component diagram representing the intended solution
+
+Your job:
+- Compare the candidate diagram to the DESCRIPTION and to the REFERENCE diagram.
+- Identify mismatches, omissions, and incorrect additions.
+- Focus on component structure and interfaces: components, provided/required interfaces, ports (if any), dependencies, connectors, directionality, and key constraints implied by the description.
+- Treat the reference diagram as authoritative when it conflicts with the candidate.
+- If the description conflicts with the reference, note the conflict explicitly and prioritize the reference for scoring, but still mention the description mismatch.
+
+Evaluation requirements:
+- Be strict about semantics: wrong direction, missing dependency, wrong interface name/type, and incorrect containment are major issues.
+- Allow benign differences: layout, ordering, cosmetic naming differences that do not change meaning.
+- If something is ambiguous, state the ambiguity and decide based on reference.
+
+Scoring rubric (default):
+Score each category 0–5 (0=unacceptable, 5=perfect):
+A) Components & boundaries
+B) Interfaces/ports (provided/required) and their names/types
+C) Dependencies/connectors & directionality
+D) Completeness vs description/reference (missing/extra elements)
+E) Consistency & UML correctness (stereotypes, notation, invalid constructs)
+
+Return format (JSON only, no markdown, no extra keys):
+{
+  "summary": string,
+  "scores": {
+    "components_boundaries": number,
+    "interfaces_ports": number,
+    "dependencies_connectors": number,
+    "completeness": number,
+    "uml_correctness": number
+  },
+  "issues": [
+    {
+      "severity": "critical" | "major" | "minor",
+      "category": "components" | "interfaces" | "dependencies" | "completeness" | "uml_syntax" | "other",
+      "message": string,
+      "evidence": {
+        "candidate": string,
+        "reference": string,
+        "description": string
+      }
+    }
+  ],
+  "missing_from_candidate": [string, ...],
+  "extra_in_candidate": [string, ...],
+  "suggested_fixes": [string, ...]
+}
+
+Candidate diagram:
+<<<CANDIDATE_UML
+{{ experiment.generated_diagram }}
+CANDIDATE_UML
+
+Description of intended system:
+<<<DESCRIPTION
+{{ experiment.reference_description }}
+DESCRIPTION
+
+Reference (expert) diagram:
+<<<REFERENCE_UML
+{{ experiment.reference_diagram }}
+REFERENCE_UML
+
+assistant:

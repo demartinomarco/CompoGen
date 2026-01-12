@@ -2,9 +2,12 @@ import json
 import os
 from datetime import datetime
 
+from uml_generator import OLLama, LocalModel
 from uml_generator.core.data_loader import load_data_to_evaluate, parse_rfc3339
 from uml_generator.evalutation.graph_similarity import GraphSimilarity
 from uml_generator.evalutation.plantuml_parser import Parser, ComponentDiagram
+from uml_generator.llm_providers.llama_cpp_model import LlamaCppModel
+from uml_generator.llm_providers.llm_query import LLMQuery
 from uml_generator.utils.config import settings
 
 
@@ -22,6 +25,7 @@ def run_evaluation():
 
     do_syntax = settings.get("Evaluation.syntax_check")
     do_graph = settings.get("Evaluation.graph_comparison")
+    do_llm_eval = settings.get("Evaluation.LLM.semantic_evaluation")
     use_mask = settings.get("Evaluation.use_name_mask")
 
     for experiment in experiments:
@@ -58,6 +62,16 @@ def run_evaluation():
                 # Should hopefully not happen
                 result["metrics"]["graph_similarity"] = None
                 result["metrics"]["error"] = f'Graph comparison failed: {str(e)}'
+
+        if do_llm_eval:
+            llm: LLMQuery
+            model_host = settings.get('LLM.model_host')
+            if model_host == 'ollama': llm = OLLama()
+            elif model_host == 'local': llm = LocalModel()
+            elif model_host == 'llama_cpp': llm = LlamaCppModel()
+            else: raise ValueError(f"Unsupported model host: {model_host}")
+
+            result["metrics"]["graph_similarity"] = llm.send(experiment=experiment, log=settings.get('LLM.log'))
 
         data["results"].append(result)
 
