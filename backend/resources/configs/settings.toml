@@ -29,6 +29,8 @@ cpu = false
 temperature = 0.3
 max_new_tokens = 512
 stop = ["@enduml"]
+grammar_constrained_generation = true
+grammar_file = "resources/configs/plantuml_component_diagram.gbnf"
 
 [Evaluation]
 from_date='2025-12-17T11:16:35+01:00'
