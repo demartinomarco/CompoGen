@@ -40,3 +40,7 @@ components_names_similarity_threshold=0.75
 syntax_check=true
 graph_comparison=true
 graph_masking=true
+# The model will use the same settings as defined in the [LLM.LLamaCPPModel] section and subsections
+# Instric or extrinsic evaluation depends on the presence of reference component diagrams in the Jinja2 temaplate
+# Currently, this evaluation can only be run using LlamaCPP as a model host
+semantic_evaluation=true

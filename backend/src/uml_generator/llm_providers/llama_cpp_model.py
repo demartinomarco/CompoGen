@@ -2,6 +2,8 @@ from llama_cpp import Llama
 from llama_cpp.llama import LlamaGrammar
 from typing import List
 from jinja2 import Template
+
+from uml_generator.core.data_loader import Experiment
 from uml_generator.llm_providers.llm_query import LLMQuery
 from uml_generator.utils.chat_message import Message
 
@@ -32,12 +34,14 @@ class LlamaCppModel(LLMQuery):
             verbose=False,
         )
 
-    def send(self, prompt: List[Message], log: bool = False) -> str:
+    def send(self, prompt: List[Message], experiment: Experiment, log: bool = False) -> str:
         mode = self.config.get("mode", "chat")
         stop = self.config.get("stop", None)
 
         if mode == "chat":
             messages = [m.to_dict() for m in prompt]
+            if len(messages) == 0:
+                messages.append(Message.system(self.completion_template.render(experiment=experiment)))
             response = self.llm.create_chat_completion(
                 messages=messages,
                 max_tokens=self.config.get("max_new_tokens", 512),
@@ -48,7 +52,7 @@ class LlamaCppModel(LLMQuery):
             output = response["choices"][0]["message"]["content"]
         elif mode == "completion":
             chat_dicts = [m.to_dict() for m in prompt]
-            rendered = self.completion_template.render(messages=chat_dicts)
+            rendered = self.completion_template.render(messages=chat_dicts, experiment=experiment)
             res = self.llm(
                 rendered,
                 max_tokens=self.config.get("max_new_tokens", 512),

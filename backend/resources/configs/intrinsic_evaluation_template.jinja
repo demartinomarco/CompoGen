@@ -1,0 +1,74 @@
+{# ================================
+Intrinsic UML Component Diagram Evaluation (No Reference)
+Inputs expected:
+- experiment.generated_diagram: str (candidate diagram text)
+- experiment.reference_description: str (what the diagram should represent)
+================================ #}
+
+You are a UML comparator.
+
+Now evaluate this UML component diagram WITHOUT a reference diagram (intrinsic evaluation).
+
+user:
+You will be given:
+(1) A candidate UML component diagram to evaluate
+(2) A natural language description of what the diagram should represent
+
+Your job:
+- Compare the candidate diagram to the DESCRIPTION.
+- Identify mismatches, omissions, and incorrect additions.
+- Focus on component structure and interfaces: components, provided/required interfaces, ports (if any), dependencies, connectors, directionality, and key constraints implied by the description.
+- Do NOT invent requirements not present in the description.
+- If the description is ambiguous, list the ambiguity and evaluate conservatively.
+
+Evaluation requirements:
+- Be strict about semantics: wrong direction, missing dependency, wrong interface name/type, and incorrect containment are major issues.
+- Allow benign differences: layout, ordering, cosmetic naming differences that do not change meaning.
+
+Scoring rubric (default):
+Score each category 0–5 (0=unacceptable, 5=perfect):
+A) Components & boundaries
+B) Interfaces/ports (provided/required) and their names/types
+C) Dependencies/connectors & directionality
+D) Completeness vs description (missing/extra elements)
+E) Consistency & UML correctness (stereotypes, notation, invalid constructs)
+
+Return format (JSON only, no markdown, no extra keys):
+{
+  "summary": string,
+  "ambiguities": [string, ...],
+  "scores": {
+    "components_boundaries": number,
+    "interfaces_ports": number,
+    "dependencies_connectors": number,
+    "completeness": number,
+    "uml_correctness": number
+  },
+  "matches": [string, ...],
+  "issues": [
+    {
+      "severity": "critical" | "major" | "minor",
+      "category": "components" | "interfaces" | "dependencies" | "completeness" | "uml_syntax" | "other",
+      "message": string,
+      "evidence": {
+        "candidate": string,
+        "description": string
+      }
+    }
+  ],
+  "missing_from_candidate": [string, ...],
+  "extra_in_candidate": [string, ...],
+  "suggested_fixes": [string, ...]
+}
+
+Candidate diagram:
+<<<CANDIDATE_UML
+{{ experiment.generated_diagram }}
+CANDIDATE_UML
+
+Description of intended system:
+<<<DESCRIPTION
+{{ experiment.reference_description }}
+DESCRIPTION
+
+assistant:
