@@ -1,10 +1,9 @@
 import os
 from dataclasses import dataclass
 from datetime import datetime
-from typing import List, Dict
+from typing import Dict, List
 
 from uml_generator.utils.chat_message import Message
-
 
 
 @dataclass(frozen=True)
@@ -19,6 +18,7 @@ class Experiment:
 def parse_rfc3339(date_str: str) -> datetime:
     # RFC 3339 is ISO 8601 compatible in Python
     return datetime.fromisoformat(date_str)
+
 
 def load_data_to_evaluate(
     datasets_location: str,
@@ -45,7 +45,9 @@ def load_data_to_evaluate(
 
         rel_path = os.path.relpath(root, datasets_location)
 
-        with open(os.path.join(root, "system_specifications.txt"), encoding="utf-8") as f:
+        with open(
+            os.path.join(root, "system_specifications.txt"), encoding="utf-8"
+        ) as f:
             description = f.read().strip()
 
         with open(os.path.join(root, "component_diagram.txt"), encoding="utf-8") as f:
@@ -107,12 +109,14 @@ def load_data_to_evaluate(
 
     return experiments
 
+
 def get_examples(dates: list[str]) -> list[tuple[Message, Message]]:
     return [get_example(date) for date in dates]
 
 
 def get_example(date: str) -> tuple[Message, Message]:
     return examples[date]
+
 
 def load_examples(location: str) -> dict[str, tuple[Message, Message]]:
     example_files = {}
@@ -144,5 +148,6 @@ def load_examples(location: str) -> dict[str, tuple[Message, Message]]:
         example_files[relative_dir] = (user_message, assistant_message)
 
     return example_files
+
 
 examples: dict[str, tuple[Message, Message]] = load_examples("./resources/datasets/")

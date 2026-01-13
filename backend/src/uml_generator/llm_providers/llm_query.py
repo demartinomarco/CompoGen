@@ -11,10 +11,15 @@ class LLMQuery(ABC):
 
     def __init__(self):
         """Initialize with configuration from dynaconf."""
-        self.config = settings.get(f'LLM.{self.__class__.__name__.upper()}', {})
+        self.config = settings.get(f"LLM.{self.__class__.__name__.upper()}", {})
 
     @abstractmethod
-    def send(self, prompt: List[Message], experiment: Experiment, log: bool = False) -> str:
+    def send(
+        self,
+        prompt: List[Message],
+        experiment: Experiment | None = None,
+        log: bool = False,
+    ) -> str:
         """Send a prompt to the LLM and return the response.
 
         Args:

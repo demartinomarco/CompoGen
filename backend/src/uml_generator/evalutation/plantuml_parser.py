@@ -1,7 +1,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from enum import Enum
-from typing import List, Tuple
+from typing import List
 
 import numpy as np
 
@@ -10,14 +10,17 @@ class NodeType(Enum):
     COMPONENT = "component"
     INTERFACE = "interface"
 
+
 @dataclass(frozen=True)
 class Node:
     name: str
     type: NodeType
 
+
 class RelationType(Enum):
-    IMPLEMENTS = "implements"   # --(
-    EXTENDS = "extends"         # --
+    IMPLEMENTS = "implements"  # --(
+    EXTENDS = "extends"  # --
+
 
 @dataclass(frozen=True)
 class Edge:
@@ -25,10 +28,12 @@ class Edge:
     target: str
     relation: RelationType
 
+
 @dataclass(frozen=True)
 class Graph:
     adjacency_matrix: List[List[int]]
     component_names: List[str]
+
 
 @dataclass(frozen=True)
 class ComponentDiagram:
@@ -60,9 +65,7 @@ class ComponentDiagram:
     def to_graph(self) -> Graph:
         # 1. Extract components
         components = [
-            node.name
-            for node in self.nodes.values()
-            if node.type == NodeType.COMPONENT
+            node.name for node in self.nodes.values() if node.type == NodeType.COMPONENT
         ]
 
         components.sort()  # deterministic ordering
@@ -98,6 +101,7 @@ class ComponentDiagram:
 
         return Graph(matrix, components)
 
+
 class Parser:
     nodes: dict[str, Node] = {}
     edges: List[Edge] = []
@@ -106,31 +110,32 @@ class Parser:
         if text is not None:
             self.content = text
         elif path is not None:
-            with open(path, 'r') as f:
+            with open(path, "r") as f:
                 self.content = f.read()
         else:
             raise ValueError("Either 'path' or 'text' must be given.")
 
         self.index = 0
-
+        self.nodes = {}
+        self.edges = []
 
     def peek_n(self, n: int = 1):
-        return self.content[self.index:self.index+n]
+        return self.content[self.index : self.index + n]
 
     def consume_n(self, n: int = 1):
-        old_index = self.index;
+        old_index = self.index
         self.index += n
-        return self.content[old_index:self.index]
+        return self.content[old_index : self.index]
 
     def parse_relation(self):
-        if self.peek_n() == '[':
+        if self.peek_n() == "[":
             from_name = self.parse_component()
         else:
             from_name = self.parse_interface()
 
         relation_type = self.parse_arrow()
 
-        if self.peek_n() == '[':
+        if self.peek_n() == "[":
             to_name = self.parse_component()
         else:
             to_name = self.parse_interface()
@@ -143,12 +148,12 @@ class Parser:
         relation_type: RelationType
         self.consume_whitespace()
 
-        self.expect('-')
+        self.expect("-")
         relation_type = RelationType.EXTENDS
         # Apparently, the second dash is optional
-        if self.peek_n() == '-':
+        if self.peek_n() == "-":
             self.consume_n()
-        if self.peek_n() == '(':
+        if self.peek_n() == "(":
             self.consume_n()
             relation_type = RelationType.IMPLEMENTS
 
@@ -160,49 +165,49 @@ class Parser:
             self.consume_n()
 
     def parse_interface(self):
-        interface_name = ''
-        while self.peek_n().isalnum() or self.peek_n() == '_':
+        interface_name = ""
+        while self.peek_n().isalnum() or self.peek_n() == "_":
             interface_name += self.consume_n()
-        if interface_name == '':
-            raise Exception('Interface name cannot be empty.')
+        if interface_name == "":
+            raise Exception("Interface name cannot be empty.")
 
-        if not interface_name in self.nodes:
+        if interface_name not in self.nodes:
             self.nodes[interface_name] = Node(interface_name, NodeType.INTERFACE)
 
         return interface_name
 
     def parse_component(self):
         self.consume_n()
-        interface_name = ''
+        interface_name = ""
         # Interface name can basically contain anything, expect ']'
-        while self.peek_n() != ']':
+        while self.peek_n() != "]":
             interface_name += self.consume_n()
-        self.expect(']')
+        self.expect("]")
 
-        if not interface_name in self.nodes:
+        if interface_name not in self.nodes:
             self.nodes[interface_name] = Node(interface_name, NodeType.COMPONENT)
 
         return interface_name
 
     def expect(self, expected):
         if self.peek_n(len(expected)) != expected:
-            print(self.content[0:self.index])
-            raise Exception('Expected char not found')
+            print(self.content[0 : self.index])
+            raise Exception("Expected char not found")
         self.consume_n(len(expected))
 
     def parse(self):
-        if self.peek_n(9) != '@startuml':
-            raise Exception('Missing @startuml at beginning of code')
+        if self.peek_n(9) != "@startuml":
+            raise Exception("Missing @startuml at beginning of code")
         self.consume_n(9)
 
         self.consume_whitespace()
 
-        while self.peek_n() == '[' or self.peek_n().isalnum():
+        while self.peek_n() == "[" or self.peek_n().isalnum():
             self.parse_relation()
 
         self.consume_whitespace()
-        if self.peek_n(7) != '@enduml':
-            raise Exception('Missing @enduml at end of code')
+        if self.peek_n(7) != "@enduml":
+            raise Exception("Missing @enduml at end of code")
         self.consume_n(7)
         # for now, ignore what comes after @enduml, like methods
         return ComponentDiagram(self.nodes, self.edges)
