@@ -29,15 +29,19 @@ class GraphSimilarity:
         names1 = self.first_graph.component_names
         names2 = self.second_graph.component_names
         mask = torch.zeros((self.n, self.n), dtype=torch.float32)
-        embedder = CodeEmbedding(settings.get('Evaluation.components_names_embedding_model'))
+        embedder = CodeEmbedding(
+            settings.get("Evaluation.components_names_embedding_model")
+        )
 
         for i in range(len(names1)):
             for j in range(len(names2)):
-                if embedder.similarity(names1[i], names2[j]) > settings.get('Evaluation.component_name_similarity_threshold'):
+                if embedder.similarity(names1[i], names2[j]) > settings.get(
+                    "Evaluation.component_name_similarity_threshold"
+                ):
                     mask[i, j] = 1.0
         return torch.tensor(mask, dtype=torch.float32)
 
-    def compute_similarity(self, mask = False) -> float:
+    def compute_similarity(self, mask=False) -> float:
         A_Y = torch.tensor(self.first_graph.adjacency_matrix, dtype=torch.float32)
         A_X = torch.tensor(self.second_graph.adjacency_matrix, dtype=torch.float32)
 

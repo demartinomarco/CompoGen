@@ -2,6 +2,7 @@ import argparse
 
 from dynaconf import Dynaconf
 
+
 def setup_config():
     """Setup configuration with different levels overriding each-other:
     cli-arg > .env > settings.toml
@@ -9,7 +10,7 @@ def setup_config():
     settings = Dynaconf(
         envvar_prefix="LLM",
         load_dotenv=True,
-        settings_files=['./resources/configs/settings.toml'],
+        settings_files=["./resources/configs/settings.toml"],
     )
 
     parser = argparse.ArgumentParser(description="LLM Query Application")
@@ -22,7 +23,9 @@ def setup_config():
                 if isinstance(subvalue, dict):
                     for subsubkey, subsubvalue in subvalue.items():
                         arg_name = f"--{key}--{subkey}--{subsubkey}".lower()
-                        parser.add_argument(arg_name, type=type(subsubvalue), default=subsubvalue)
+                        parser.add_argument(
+                            arg_name, type=type(subsubvalue), default=subsubvalue
+                        )
                 else:
                     arg_name = f"--{key}--{subkey}".lower()
                     parser.add_argument(arg_name, type=type(subvalue), default=subvalue)
@@ -38,13 +41,14 @@ def setup_config():
             continue
         settings_key = key
         # Handle nested settings
-        if '--' in key:
-            settings_key = settings_key.replace('--', '.')
+        if "--" in key:
+            settings_key = settings_key.replace("--", ".")
 
-        settings_key = settings_key.replace('-', '_')
+        settings_key = settings_key.replace("-", "_")
 
         settings.set(settings_key, value)
 
     return settings
+
 
 settings = setup_config()

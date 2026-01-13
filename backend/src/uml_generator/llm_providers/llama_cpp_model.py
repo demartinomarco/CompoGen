@@ -1,7 +1,8 @@
+from typing import List
+
+from jinja2 import Template
 from llama_cpp import Llama
 from llama_cpp.llama import LlamaGrammar
-from typing import List
-from jinja2 import Template
 
 from uml_generator.core.data_loader import Experiment
 from uml_generator.llm_providers.llm_query import LLMQuery
@@ -16,7 +17,11 @@ class LlamaCppModel(LLMQuery):
         n_ctx = self.config.get("n_ctx", 2048)
         n_threads = self.config.get("n_threads", 8)
         use_cpu = self.config.get("cpu", False)
-        with open(self.config.get("text_completion_messages_template_file"), "r", encoding="utf-8") as f:
+        with open(
+            self.config.get("text_completion_messages_template_file"),
+            "r",
+            encoding="utf-8",
+        ) as f:
             self.completion_template = Template(f.read())
 
         self.use_grammar = self.config.get("grammar_constrained_generation", False)
@@ -24,7 +29,9 @@ class LlamaCppModel(LLMQuery):
             self.grammar = LlamaGrammar.from_file(self.config.get("grammar_file"))
 
         if not model_path:
-            raise ValueError("LLM config must include `model_path` pointing to a local GGUF file")
+            raise ValueError(
+                "LLM config must include `model_path` pointing to a local GGUF file"
+            )
 
         self.llm = Llama(
             model_path=model_path,
@@ -34,14 +41,23 @@ class LlamaCppModel(LLMQuery):
             verbose=False,
         )
 
-    def send(self, prompt: List[Message], experiment: Experiment, log: bool = False) -> str:
+    def send(
+        self,
+        prompt: List[Message],
+        experiment: Experiment | None = None,
+        log: bool = False,
+    ) -> str:
         mode = self.config.get("mode", "chat")
         stop = self.config.get("stop", None)
 
         if mode == "chat":
             messages = [m.to_dict() for m in prompt]
             if len(messages) == 0:
-                messages.append(Message.system(self.completion_template.render(experiment=experiment)))
+                messages.append(
+                    Message.system(
+                        self.completion_template.render(experiment=experiment)
+                    )
+                )
             response = self.llm.create_chat_completion(
                 messages=messages,
                 max_tokens=self.config.get("max_new_tokens", 512),
@@ -52,14 +68,16 @@ class LlamaCppModel(LLMQuery):
             output = response["choices"][0]["message"]["content"]
         elif mode == "completion":
             chat_dicts = [m.to_dict() for m in prompt]
-            rendered = self.completion_template.render(messages=chat_dicts, experiment=experiment)
+            rendered = self.completion_template.render(
+                messages=chat_dicts, experiment=experiment
+            )
             res = self.llm(
                 rendered,
                 max_tokens=self.config.get("max_new_tokens", 512),
                 temperature=self.config.get("temperature", 0.2),
                 stop=stop,
                 grammar=self.grammar if self.use_grammar else None,
-                echo=False
+                echo=False,
             )
             output = res["choices"][0]["text"]
 

@@ -6,12 +6,13 @@ __version__ = "0.1.0"
 __author__ = "Marco Demartino"
 __email__ = "marco.demartino@student.kit.edu.com"
 
+from .llm_providers.local_model import LocalModel
+
 # Import key classes for easier access
 from .llm_providers.ollama import OLLama
-from .llm_providers.local_model import LocalModel
 
 # Define what gets imported with "from uml_generator import *"
 __all__ = [
-    'OLLama',
-    'LocalModel',
+    "OLLama",
+    "LocalModel",
 ]
