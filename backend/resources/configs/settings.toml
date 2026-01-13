@@ -1,9 +1,15 @@
 [FewShot]
+# This prompt gets used only for LocalModel and OLLama
 prompt="""Extract the component diagram in PlantUML format from the natural language description of software architecture.
 From each description extract:
 - The main system components and their interfaces
 - The relationships between components
 Format the output as a PlantUML diagram."""
+mode="random" # "random" or "fixed"
+num_examples=3
+seed=23
+examples_pool=['polimi/20210624',  'polimi/20210726',  'polimi/20210903',  'polimi/20220124',  'polimi/20220214',  'polimi/20220610',  'polimi/20220701',  'polimi/20220907',  'polimi/20230113',  'polimi/20240719']
+# If mode is "fixed", specify the examples to use here
 examples=['polimi/20200904','polimi/20210113']
 
 [LLM]

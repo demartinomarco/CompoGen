@@ -1,5 +1,6 @@
 import os
 from datetime import datetime
+import random
 
 from uml_generator import OLLama, LocalModel
 from uml_generator.core.data_loader import get_examples
@@ -10,28 +11,61 @@ from uml_generator.utils.config import settings
 
 
 def run_experiment():
-    llm: LLMQuery
-    model_host = settings.get('LLM.model_host')
-    if model_host == 'ollama': llm = OLLama()
-    elif  model_host == 'local': llm = LocalModel()
-    elif model_host == 'llama_cpp': llm = LlamaCppModel()
-    else: raise ValueError(f"Unsupported model host: {model_host}")
+    llm = initialize_llm()
 
-    # flatten list[tuple[Message, Message]] to  list[Message, Message]
-    few_shot: list[Message] = [
-        message
-        for example in get_examples(settings.get('FewShot.examples'))
-        for message in example
-    ]
-    prompts_id = settings.get('LLM.inference')
-    prompts = get_examples(prompts_id)
+    few_shot_messages = get_few_shot_messages()
+
+    prompts_ids = settings.get('LLM.inference')
+    prompts = get_examples(prompts_ids)
 
     run_start = datetime.now().astimezone().isoformat()
 
     for i, prompt in enumerate(prompts):
         trace = prompt[0]
-        generated_diagram = llm.send(few_shot + [trace], log=settings.get('LLM.log'))
-        dir_path = f'./experiments/{run_start}/{prompts_id[i]}/'
-        os.makedirs(dir_path, exist_ok=True)
-        with open(f'{dir_path}/component_diagram.txt', 'x') as f:
-            f.write(generated_diagram)
+        generated_diagram = llm.send(few_shot_messages + [trace], log=settings.get('LLM.log'))
+        save_diagram_to_file(generated_diagram, prompts_ids[i], run_start)
+
+
+def save_diagram_to_file(generated_diagram: str, prompt_id: int, run_start: str):
+    dir_path = f'./experiments/{run_start}/{prompt_id}/'
+    os.makedirs(dir_path, exist_ok=True)
+    with open(f'{dir_path}/component_diagram.txt', 'x') as f:
+        f.write(generated_diagram)
+
+
+def get_few_shot_messages() -> list[Message]:
+    examples: list[tuple[Message, Message]] = get_examples(settings.get('FewShot.examples_pool'))
+    if settings.get('FewShot.mode') == "random":
+        seed = settings.get('FewShot.seed')
+        examples_number = settings.get('FewShot.num_examples')
+        if examples_number > len(examples):
+            raise ValueError(f"Requested {examples_number} few-shot examples, but only {len(examples)} available.")
+
+        rng = random.Random(seed)
+        few_shot_pairs: list[tuple[Message, Message]] = rng.sample(examples, k=examples_number)
+    elif settings.get('FewShot.mode') == "fixed":
+        few_shot_pairs: list[tuple[Message, Message]] = get_examples(settings.get('FewShot.examples'))
+    else:
+        raise ValueError(f"Unsupported few-shot mode: {settings.get('FewShot.mode')}")
+
+    # flatten list[tuple[Message, Message]] to  list[Message, Message]
+    few_shot_messages: list[Message] = [
+        message
+        for example in few_shot_pairs
+        for message in example
+    ]
+    return few_shot_messages
+
+
+def initialize_llm() -> LLMQuery:
+    llm: LLMQuery
+    model_host = settings.get('LLM.model_host')
+    if model_host == 'ollama':
+        llm = OLLama()
+    elif model_host == 'local':
+        llm = LocalModel()
+    elif model_host == 'llama_cpp':
+        llm = LlamaCppModel()
+    else:
+        raise ValueError(f"Unsupported model host: {model_host}")
+    return llm
