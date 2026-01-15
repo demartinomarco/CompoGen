@@ -2,11 +2,14 @@ root ::= "@startuml" newline relation* "@enduml"
 
 newline ::= "\r\n" | "\r" | "\n"
 
-comp ::= component | bracketed_component
 relation ::= comp arrow comp newline
 
-component ::= ([1-9] [a-z])+
+comp ::= component | bracketed-component
 
-bracketed_component ::= "[" ([1-9] [a-z])+ "]"
+component ::= non-space-char char*
+bracketed-component ::= "[" component "]"
+
+char ::= " " | non-space-char
+non-space-char ::= [A-Za-z_-]
 
 arrow ::=  "->" | "-->" | "-(" | "--("
