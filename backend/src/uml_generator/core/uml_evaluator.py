@@ -32,7 +32,7 @@ def run_evaluation():
 
     do_syntax = settings.get("Evaluation.syntax_check")
     do_graph = settings.get("Evaluation.graph_comparison")
-    do_llm_eval = settings.get("Evaluation.LLM.semantic_evaluation")
+    do_llm_eval = settings.get("Evaluation.semantic_evaluation")
     use_mask = settings.get("Evaluation.use_name_mask")
 
     for experiment in experiments:
@@ -86,7 +86,7 @@ def run_evaluation():
                 raise ValueError(f"Unsupported model host: {model_host}")
 
             result["metrics"]["llm_semantic_score"] = llm.send(
-                experiment=experiment, log=settings.get("LLM.log")
+                prompt=[], experiment=experiment, log=settings.get("LLM.log")
             )
 
         data["results"].append(result)
