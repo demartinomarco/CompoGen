@@ -33,7 +33,7 @@ def run_evaluation():
     do_syntax = settings.get("Evaluation.syntax_check")
     do_graph = settings.get("Evaluation.graph_comparison")
     do_llm_eval = settings.get("Evaluation.semantic_evaluation")
-    use_mask = settings.get("Evaluation.use_name_mask")
+    use_mask = settings.get("Evaluation.graph_masking")
 
     for experiment in experiments:
         result = {
