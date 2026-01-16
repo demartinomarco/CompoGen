@@ -180,7 +180,7 @@ class Parser:
         self.consume_n()
         interface_name = ""
         # Interface name can basically contain anything, expect ']'
-        while self.peek_n() != "]":
+        while self.peek_n().isalnum() or self.peek_n() == "_":
             interface_name += self.consume_n()
         self.expect("]")
 
