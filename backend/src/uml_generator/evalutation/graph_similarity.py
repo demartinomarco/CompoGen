@@ -1,6 +1,5 @@
 import torch
 from isographs import fit_two_sided_partial, discretize_hungarian_with_slack
-from torch import Tensor
 
 from uml_generator.evalutation.code_embedding import CodeEmbedding
 from uml_generator.evalutation.plantuml_parser import Graph
