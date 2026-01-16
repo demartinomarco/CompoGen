@@ -7,7 +7,7 @@ from uml_generator.core.data_loader import get_examples
 from uml_generator.llm_providers.llama_cpp_model import LlamaCppModel
 from uml_generator.llm_providers.llm_query import LLMQuery
 from uml_generator.utils.chat_message import Message
-from uml_generator.utils.config import settings
+from uml_generator.utils.config import settings, save_config
 
 
 def run_experiment():
@@ -19,19 +19,21 @@ def run_experiment():
     prompts = get_examples(prompts_ids)
 
     run_start = datetime.now().astimezone().isoformat()
+    dir_path = f"./experiments/{run_start}/"
+    os.makedirs(dir_path, exist_ok=True)
+    save_config(dir_path + "experiment_config.toml")
 
     for i, prompt in enumerate(prompts):
         trace_message = prompt[0]
         generated_diagram = llm.send(
             few_shot_messages + [trace_message], log=settings.get("LLM.log")
         )
-        save_diagram_to_file(generated_diagram, prompts_ids[i], run_start)
+        save_diagram_to_file(generated_diagram, dir_path, prompts_ids[i])
 
 
-def save_diagram_to_file(generated_diagram: str, prompt_id: int, run_start: str):
-    dir_path = f"./experiments/{run_start}/{prompt_id}/"
-    os.makedirs(dir_path, exist_ok=True)
-    with open(f"{dir_path}/component_diagram.txt", "x") as f:
+def save_diagram_to_file(generated_diagram: str, dir_path: str, prompt_id: int):
+    os.makedirs(f"{dir_path}/{prompt_id}", exist_ok=True)
+    with open(f"{dir_path}/{prompt_id}/component_diagram.txt", "x") as f:
         f.write(generated_diagram)
 
 

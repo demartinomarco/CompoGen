@@ -1,6 +1,12 @@
 import argparse
 
-from dynaconf import Dynaconf
+from dynaconf import Dynaconf, loaders
+from dynaconf.utils.boxing import DynaBox
+
+def save_config(file_path: str):
+    data = settings.to_dict()
+
+    loaders.write(file_path, DynaBox(data).to_dict())
 
 
 def setup_config():
@@ -24,6 +30,7 @@ def setup_config():
                     for subsubkey, subsubvalue in subvalue.items():
                         arg_name = f"--{key}--{subkey}--{subsubkey}".lower()
                         parser.add_argument(
+                            # TODO could parse "false" as "True"
                             arg_name, type=type(subsubvalue), default=subsubvalue
                         )
                 else:

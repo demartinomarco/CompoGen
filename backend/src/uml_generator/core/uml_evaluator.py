@@ -8,7 +8,7 @@ from uml_generator.evalutation.graph_similarity import GraphSimilarity
 from uml_generator.evalutation.plantuml_parser import ComponentDiagram, Parser
 from uml_generator.llm_providers.llama_cpp_model import LlamaCppModel
 from uml_generator.llm_providers.llm_query import LLMQuery
-from uml_generator.utils.config import settings
+from uml_generator.utils.config import settings, save_config
 
 
 def run_evaluation():
@@ -27,6 +27,9 @@ def run_evaluation():
     )
 
     run_start = datetime.now().astimezone().isoformat()
+    dir_path = f"./evaluations/{run_start}/"
+    os.makedirs(dir_path, exist_ok=True)
+    save_config(dir_path + "evaluation_config.toml")
 
     data = {"schema_version": "1.0", "results": []}
 
@@ -91,7 +94,5 @@ def run_evaluation():
 
         data["results"].append(result)
 
-    dir_path = f"./evaluations/{run_start}/"
-    os.makedirs(dir_path, exist_ok=True)
     with open(f"{dir_path}evaluation_results.json", "x") as f:
         json.dump(data, f, indent=2)
