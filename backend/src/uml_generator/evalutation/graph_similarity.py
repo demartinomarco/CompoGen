@@ -61,7 +61,7 @@ class GraphSimilarity:
             row_entropy_weight=0.02,
             col_overuse_weight=0.2,
             verbose_every=500,
-            seed=0,
+            seed=settings.get("seed", 23),
         )
 
         assign_h, P_hung = discretize_hungarian_with_slack(W_soft, n_real=A.shape[0], unmatched_cost=0.2)
