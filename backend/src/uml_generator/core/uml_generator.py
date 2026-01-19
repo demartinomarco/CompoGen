@@ -48,7 +48,7 @@ def get_few_shot_messages() -> list[Message]:
     examples: list[tuple[Message, Message]] = get_examples(settings.get("FewShot.examples_pool"))
     if settings.get("FewShot.mode") == "random":
         logger.info("Loading few-shot examples in random mode")
-        seed = settings.get("FewShot.seed")
+        seed = settings.get("seed", 23)
         examples_number = settings.get("FewShot.num_examples")
         if examples_number > len(examples):
             logger.error(f"Requested {examples_number} few-shot examples, but only {len(examples)} available.")

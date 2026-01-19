@@ -8,6 +8,7 @@ from llama_cpp.llama import LlamaGrammar
 from uml_generator.core.data_loader import Experiment
 from uml_generator.llm_providers.llm_query import LLMQuery
 from uml_generator.utils.chat_message import Message
+from uml_generator.utils.config import settings
 
 
 class LlamaCppModel(LLMQuery):
@@ -41,6 +42,7 @@ class LlamaCppModel(LLMQuery):
             n_threads=n_threads,
             n_gpu_layers=0 if use_cpu else -1,
             verbose=False,
+            seed=settings.get("seed", 23),
         )
 
     def send(
