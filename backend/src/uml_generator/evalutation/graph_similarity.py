@@ -1,6 +1,7 @@
 import logging
+
 import torch
-from isographs import fit_two_sided_partial, discretize_hungarian_with_slack
+from isographs import discretize_hungarian_with_slack, fit_two_sided_partial
 
 from uml_generator.evalutation.code_embedding import CodeEmbedding
 from uml_generator.evalutation.plantuml_parser import Graph
@@ -36,15 +37,9 @@ class GraphSimilarity:
         return mask
 
     def compute_similarity(self, use_name_prior: bool = True) -> float:
-        A = torch.tensor(
-            self.first_graph.adjacency_matrix,
-            dtype=torch.float32
-        )
+        A = torch.tensor(self.first_graph.adjacency_matrix, dtype=torch.float32)
 
-        B = torch.tensor(
-            self.second_graph.adjacency_matrix,
-            dtype=torch.float32
-        )
+        B = torch.tensor(self.second_graph.adjacency_matrix, dtype=torch.float32)
 
         # A: n x n, B: m x m
         n = A.shape[0]

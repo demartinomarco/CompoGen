@@ -1,6 +1,6 @@
+import logging
 import os
 import random
-import logging
 from pathlib import Path
 
 from uml_generator import LocalModel, OLLama
@@ -8,10 +8,11 @@ from uml_generator.core.data_loader import get_examples
 from uml_generator.llm_providers.llama_cpp_model import LlamaCppModel
 from uml_generator.llm_providers.llm_query import LLMQuery
 from uml_generator.utils.chat_message import Message
-from uml_generator.utils.config import settings, save_config
+from uml_generator.utils.config import save_config, settings
 from uml_generator.utils.logger import init_logger
 
 logger = logging.getLogger(__name__)
+
 
 def run_experiment():
     dir_path, datetime = init_logger(
@@ -44,9 +45,7 @@ def save_diagram_to_file(generated_diagram: str, dir_path: Path, prompt_id: int)
 
 
 def get_few_shot_messages() -> list[Message]:
-    examples: list[tuple[Message, Message]] = get_examples(
-        settings.get("FewShot.examples_pool")
-    )
+    examples: list[tuple[Message, Message]] = get_examples(settings.get("FewShot.examples_pool"))
     if settings.get("FewShot.mode") == "random":
         logger.info("Loading few-shot examples in random mode")
         seed = settings.get("FewShot.seed")
@@ -56,22 +55,16 @@ def get_few_shot_messages() -> list[Message]:
             raise ValueError(f"Requested {examples_number} few-shot examples, but only {len(examples)} available.")
 
         rng = random.Random(seed)
-        few_shot_pairs: list[tuple[Message, Message]] = rng.sample(
-            examples, k=examples_number
-        )
+        few_shot_pairs: list[tuple[Message, Message]] = rng.sample(examples, k=examples_number)
     elif settings.get("FewShot.mode") == "fixed":
         logger.info("Loading few-shot examples in fixed mode")
-        few_shot_pairs: list[tuple[Message, Message]] = get_examples(
-            settings.get("FewShot.examples")
-        )
+        few_shot_pairs: list[tuple[Message, Message]] = get_examples(settings.get("FewShot.examples"))
     else:
         logger.error(f"Unsupported few-shot mode: {settings.get('FewShot.mode')}")
         raise ValueError(f"Unsupported few-shot mode: {settings.get('FewShot.mode')}")
 
     # flatten list[tuple[Message, Message]] to  list[Message, Message]
-    few_shot_messages: list[Message] = [
-        message for example in few_shot_pairs for message in example
-    ]
+    few_shot_messages: list[Message] = [message for example in few_shot_pairs for message in example]
     return few_shot_messages
 
 

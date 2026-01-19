@@ -1,3 +1,3 @@
-from core.uml_generator import run_experiment
+from uml_generator.utils.config import settings
 
-run_experiment()
+print(settings.to_dict())

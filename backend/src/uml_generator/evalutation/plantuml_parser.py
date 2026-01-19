@@ -64,9 +64,7 @@ class ComponentDiagram:
 
     def to_graph(self) -> Graph:
         # 1. Extract components
-        components = [
-            node.name for node in self.nodes.values() if node.type == NodeType.COMPONENT
-        ]
+        components = [node.name for node in self.nodes.values() if node.type == NodeType.COMPONENT]
 
         components.sort()  # deterministic ordering
         index = {name: i for i, name in enumerate(components)}
