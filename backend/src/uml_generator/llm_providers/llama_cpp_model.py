@@ -1,3 +1,4 @@
+import logging
 from typing import List
 
 from jinja2 import Template
@@ -11,6 +12,8 @@ from uml_generator.utils.chat_message import Message
 
 class LlamaCppModel(LLMQuery):
     def __init__(self):
+        logger = logging.getLogger(__name__)
+        logger.info("Initializing llama-cpp")
         super().__init__()
 
         model_path = self.config.get("model_path")
@@ -29,6 +32,7 @@ class LlamaCppModel(LLMQuery):
             self.grammar = LlamaGrammar.from_file(self.config.get("grammar_file"))
 
         if not model_path:
+            logger.info("LLM config must include `model_path` pointing to a local GGUF file")
             raise ValueError(
                 "LLM config must include `model_path` pointing to a local GGUF file"
             )
@@ -45,7 +49,6 @@ class LlamaCppModel(LLMQuery):
         self,
         prompt: List[Message],
         experiment: Experiment | None = None,
-        log: bool = False,
     ) -> str:
         mode = self.config.get("mode", "chat")
         stop = self.config.get("stop", None)
@@ -86,8 +89,5 @@ class LlamaCppModel(LLMQuery):
                 output += stop[0]
             else:
                 output += stop
-
-        if log:
-            print(output)
 
         return output

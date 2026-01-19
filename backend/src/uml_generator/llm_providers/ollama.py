@@ -18,7 +18,6 @@ class OLLama(LLMQuery):
         self,
         prompt: List[Message],
         experiment: Experiment | None = None,
-        log: bool = False,
     ) -> str:
         data = {"model": self.model, "messages": [msg.to_dict() for msg in prompt]}
         output: str = ""
@@ -29,7 +28,4 @@ class OLLama(LLMQuery):
                 event = json.loads(line.decode("utf-8"))
                 if "message" in event:
                     output += event["message"]["content"]
-                    if not log:
-                        continue
-                    print(event["message"]["content"], end="", flush=True)
         return output

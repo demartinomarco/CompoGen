@@ -1,6 +1,7 @@
 import os
 import random
-from datetime import datetime
+import logging
+from pathlib import Path
 
 from uml_generator import LocalModel, OLLama
 from uml_generator.core.data_loader import get_examples
@@ -8,9 +9,16 @@ from uml_generator.llm_providers.llama_cpp_model import LlamaCppModel
 from uml_generator.llm_providers.llm_query import LLMQuery
 from uml_generator.utils.chat_message import Message
 from uml_generator.utils.config import settings, save_config
+from uml_generator.utils.logger import init_logger
 
+logger = logging.getLogger(__name__)
 
 def run_experiment():
+    dir_path, datetime = init_logger(
+        run_type="experiments",
+        log_filename="uml_gen.log",
+    )
+
     llm = initialize_llm()
 
     few_shot_messages = get_few_shot_messages()
@@ -18,22 +26,20 @@ def run_experiment():
     prompts_ids = settings.get("LLM.inference")
     prompts = get_examples(prompts_ids)
 
-    run_start = datetime.now().astimezone().isoformat()
-    dir_path = f"./experiments/{run_start}/"
-    os.makedirs(dir_path, exist_ok=True)
-    save_config(dir_path + "experiment_config.toml")
+    logger.info(f"Saving confing in {dir_path} experiment_config.toml")
+    save_config(dir_path / "experiment_config.toml")
 
     for i, prompt in enumerate(prompts):
         trace_message = prompt[0]
-        generated_diagram = llm.send(
-            few_shot_messages + [trace_message], log=settings.get("LLM.log")
-        )
+        logger.info(f"Generating diagram for prompt {prompts_ids[i]}/{len(prompts_ids)}")
+        generated_diagram = llm.send(few_shot_messages + [trace_message])
+        logger.info("Saving generated diagram to file")
         save_diagram_to_file(generated_diagram, dir_path, prompts_ids[i])
 
 
-def save_diagram_to_file(generated_diagram: str, dir_path: str, prompt_id: int):
-    os.makedirs(f"{dir_path}/{prompt_id}", exist_ok=True)
-    with open(f"{dir_path}/{prompt_id}/component_diagram.txt", "x") as f:
+def save_diagram_to_file(generated_diagram: str, dir_path: Path, prompt_id: int):
+    os.makedirs(dir_path / str(prompt_id), exist_ok=True)
+    with open(dir_path / str(prompt_id) / "component_diagram.txt", "x") as f:
         f.write(generated_diagram)
 
 
@@ -42,22 +48,24 @@ def get_few_shot_messages() -> list[Message]:
         settings.get("FewShot.examples_pool")
     )
     if settings.get("FewShot.mode") == "random":
+        logger.info("Loading few-shot examples in random mode")
         seed = settings.get("FewShot.seed")
         examples_number = settings.get("FewShot.num_examples")
         if examples_number > len(examples):
-            raise ValueError(
-                f"Requested {examples_number} few-shot examples, but only {len(examples)} available."
-            )
+            logger.error(f"Requested {examples_number} few-shot examples, but only {len(examples)} available.")
+            raise ValueError(f"Requested {examples_number} few-shot examples, but only {len(examples)} available.")
 
         rng = random.Random(seed)
         few_shot_pairs: list[tuple[Message, Message]] = rng.sample(
             examples, k=examples_number
         )
     elif settings.get("FewShot.mode") == "fixed":
+        logger.info("Loading few-shot examples in fixed mode")
         few_shot_pairs: list[tuple[Message, Message]] = get_examples(
             settings.get("FewShot.examples")
         )
     else:
+        logger.error(f"Unsupported few-shot mode: {settings.get('FewShot.mode')}")
         raise ValueError(f"Unsupported few-shot mode: {settings.get('FewShot.mode')}")
 
     # flatten list[tuple[Message, Message]] to  list[Message, Message]

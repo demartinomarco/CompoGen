@@ -18,14 +18,12 @@ class LLMQuery(ABC):
         self,
         prompt: List[Message],
         experiment: Experiment | None = None,
-        log: bool = False,
     ) -> str:
         """Send a prompt to the LLM and return the response.
 
         Args:
             prompt: List of Message objects representing the conversation
             experiment: The experiment context for the template
-            log: Whether to log the response as it streams
 
         Returns:
             The complete response from the LLM as a string

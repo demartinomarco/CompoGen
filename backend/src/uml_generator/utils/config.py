@@ -1,12 +1,13 @@
 import argparse
+from pathlib import Path
 
 from dynaconf import Dynaconf, loaders
 from dynaconf.utils.boxing import DynaBox
 
-def save_config(file_path: str):
+def save_config(file_path: Path):
     data = settings.to_dict()
 
-    loaders.write(file_path, DynaBox(data).to_dict())
+    loaders.write(str(file_path), DynaBox(data).to_dict())
 
 
 def setup_config():
