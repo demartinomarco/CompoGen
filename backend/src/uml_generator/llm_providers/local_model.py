@@ -56,7 +56,6 @@ class LocalModel(LLMQuery):
         self,
         prompt: List[Message],
         experiment: Experiment | None = None,
-        log: bool = False,
     ) -> str:
         messages = [msg.to_dict() for msg in prompt]
 
@@ -79,8 +78,5 @@ class LocalModel(LLMQuery):
         output = self.tokeniser.decode(
             output_ids[0, input_ids.size(1) :], skip_special_tokens=True
         )
-
-        if log:
-            print(output)
 
         return output

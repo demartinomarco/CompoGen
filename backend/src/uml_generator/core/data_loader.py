@@ -1,3 +1,4 @@
+import logging
 import os
 from dataclasses import dataclass
 from datetime import datetime
@@ -15,10 +16,8 @@ class Experiment:
     date: datetime
 
 
-def parse_rfc3339(date_str: str) -> datetime:
-    # RFC 3339 is ISO 8601 compatible in Python
-    return datetime.fromisoformat(date_str)
-
+def parse_timestamp(date_str: str) -> datetime:
+    return datetime.strptime(date_str, "%Y-%m-%d_%H-%M-%S")
 
 def load_data_to_evaluate(
     datasets_location: str,
@@ -36,6 +35,7 @@ def load_data_to_evaluate(
     # ---------------------------------------------------------
     references: Dict[str, tuple[str, str]] = {}
 
+    logging.info("Loading reference diagrams")
     for root, _, files in os.walk(datasets_location):
         if (
             "system_specifications.txt" not in files
@@ -61,13 +61,14 @@ def load_data_to_evaluate(
     # ---------------------------------------------------------
     experiments: List[Experiment] = []
 
+    logging.info(f"Loading experiments from {from_date} to {to_date}")
     for experiment_date in os.listdir(experiments_location):
         experiment_root = os.path.join(experiments_location, experiment_date)
 
         if not os.path.isdir(experiment_root):
             continue
 
-        experiment_date = parse_rfc3339(experiment_date)
+        experiment_date = parse_timestamp(experiment_date)
         if from_date and experiment_date < from_date:
             continue
         if to_date and experiment_date > to_date:
@@ -84,6 +85,7 @@ def load_data_to_evaluate(
 
             # Must exist in reference datasets
             if rel_path not in references:
+                logging.warning("Reference diagram not found for " + rel_path)
                 continue
 
             with open(
@@ -107,6 +109,7 @@ def load_data_to_evaluate(
                 )
             )
 
+    logging.info(f"Loaded {len(experiments)} experiments for evaluation")
     return experiments
 
 
