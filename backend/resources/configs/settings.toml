@@ -1,3 +1,7 @@
+# Small comment stating what is the purpose of the next run, so that I don't go crazy trying to remember later
+comment="""
+Trying out different few-shot examples sizes to see their impact on the quality of the output.
+"""
 seed=23
 
 [FewShot]
