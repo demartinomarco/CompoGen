@@ -7,7 +7,6 @@ __author__ = "Marco Demartino"
 __email__ = "marco.demartino@student.kit.edu.com"
 
 from .llm_providers.local_model import LocalModel
-
 # Import key classes for easier access
 from .llm_providers.ollama import OLLama
 

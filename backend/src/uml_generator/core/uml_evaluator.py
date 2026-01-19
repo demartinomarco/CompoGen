@@ -1,16 +1,15 @@
 import json
 import logging
 
-from uml_generator.utils.logger import init_logger
-
-
 from uml_generator import LocalModel, OLLama
-from uml_generator.core.data_loader import load_data_to_evaluate, parse_timestamp
+from uml_generator.core.data_loader import (load_data_to_evaluate,
+                                            parse_timestamp)
 from uml_generator.evalutation.graph_similarity import GraphSimilarity
 from uml_generator.evalutation.plantuml_parser import ComponentDiagram, Parser
 from uml_generator.llm_providers.llama_cpp_model import LlamaCppModel
 from uml_generator.llm_providers.llm_query import LLMQuery
-from uml_generator.utils.config import settings, save_config
+from uml_generator.utils.config import save_config, settings
+from uml_generator.utils.logger import init_logger
 
 
 def run_evaluation():
@@ -23,20 +22,9 @@ def run_evaluation():
     logger.info(f"Saving confing in {dir_path} evaluation_config.toml")
     save_config(dir_path / "evaluation_config.toml")
 
-    from_date = (
-        parse_timestamp(settings.get("Evaluation.from_date"))
-        if settings.get("Evaluation.from_date")
-        else None
-    )
-    to_date = (
-        parse_timestamp(settings.get("Evaluation.to_date"))
-        if settings.get("Evaluation.to_date")
-        else None
-    )
-    experiments = load_data_to_evaluate(
-        "./resources/datasets/", "./experiments/", from_date, to_date
-    )
-
+    from_date = parse_timestamp(settings.get("Evaluation.from_date")) if settings.get("Evaluation.from_date") else None
+    to_date = parse_timestamp(settings.get("Evaluation.to_date")) if settings.get("Evaluation.to_date") else None
+    experiments = load_data_to_evaluate("./resources/datasets/", "./experiments/", from_date, to_date)
 
     data = {"schema_version": "1.0", "results": []}
 
@@ -70,16 +58,12 @@ def run_evaluation():
         if do_graph:
             logger.info("Starting the graph comparison")
             try:
-                generated: ComponentDiagram = Parser(
-                    text=experiment.generated_diagram
-                ).parse()
-                reference: ComponentDiagram = Parser(
-                    text=experiment.reference_diagram
-                ).parse()
+                generated: ComponentDiagram = Parser(text=experiment.generated_diagram).parse()
+                reference: ComponentDiagram = Parser(text=experiment.reference_diagram).parse()
 
-                similarity = GraphSimilarity(
-                    generated.to_graph(), reference.to_graph()
-                ).compute_similarity(use_name_prior=use_mask)
+                similarity = GraphSimilarity(generated.to_graph(), reference.to_graph()).compute_similarity(
+                    use_name_prior=use_mask
+                )
 
                 result["metrics"]["graph_similarity"] = similarity
             except Exception as e:

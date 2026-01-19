@@ -1,7 +1,8 @@
 from typing import List
 
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+from transformers import (AutoModelForCausalLM, AutoTokenizer,
+                          BitsAndBytesConfig)
 
 from uml_generator.core.data_loader import Experiment
 from uml_generator.llm_providers.llm_query import LLMQuery
@@ -42,12 +43,8 @@ class LocalModel(LLMQuery):
                 ),
             }
 
-        self.model = AutoModelForCausalLM.from_pretrained(
-            self.config.get("model"), **self.model_configs
-        )
-        self.tokeniser = AutoTokenizer.from_pretrained(
-            self.config.get("model"), **self.tokeniser_configs
-        )
+        self.model = AutoModelForCausalLM.from_pretrained(self.config.get("model"), **self.model_configs)
+        self.tokeniser = AutoTokenizer.from_pretrained(self.config.get("model"), **self.tokeniser_configs)
 
         if self.tokeniser.pad_token is None:
             self.tokeniser.pad_token = self.tokeniser.eos_token
@@ -75,8 +72,6 @@ class LocalModel(LLMQuery):
             max_new_tokens=512,
         )
 
-        output = self.tokeniser.decode(
-            output_ids[0, input_ids.size(1) :], skip_special_tokens=True
-        )
+        output = self.tokeniser.decode(output_ids[0, input_ids.size(1) :], skip_special_tokens=True)
 
         return output

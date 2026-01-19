@@ -19,6 +19,7 @@ class Experiment:
 def parse_timestamp(date_str: str) -> datetime:
     return datetime.strptime(date_str, "%Y-%m-%d_%H-%M-%S")
 
+
 def load_data_to_evaluate(
     datasets_location: str,
     experiments_location: str,
@@ -37,17 +38,12 @@ def load_data_to_evaluate(
 
     logging.info("Loading reference diagrams")
     for root, _, files in os.walk(datasets_location):
-        if (
-            "system_specifications.txt" not in files
-            or "component_diagram.txt" not in files
-        ):
+        if "system_specifications.txt" not in files or "component_diagram.txt" not in files:
             continue
 
         rel_path = os.path.relpath(root, datasets_location)
 
-        with open(
-            os.path.join(root, "system_specifications.txt"), encoding="utf-8"
-        ) as f:
+        with open(os.path.join(root, "system_specifications.txt"), encoding="utf-8") as f:
             description = f.read().strip()
 
         with open(os.path.join(root, "component_diagram.txt"), encoding="utf-8") as f:
@@ -125,10 +121,7 @@ def load_examples(location: str) -> dict[str, tuple[Message, Message]]:
     example_files = {}
 
     for root, dirs, files in os.walk(location):
-        if (
-            "system_specifications.txt" not in files
-            or "component_diagram.txt" not in files
-        ):
+        if "system_specifications.txt" not in files or "component_diagram.txt" not in files:
             continue
 
         system_spec_file = os.path.join(root, "system_specifications.txt")

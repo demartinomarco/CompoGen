@@ -33,9 +33,7 @@ class LlamaCppModel(LLMQuery):
 
         if not model_path:
             logger.info("LLM config must include `model_path` pointing to a local GGUF file")
-            raise ValueError(
-                "LLM config must include `model_path` pointing to a local GGUF file"
-            )
+            raise ValueError("LLM config must include `model_path` pointing to a local GGUF file")
 
         self.llm = Llama(
             model_path=model_path,
@@ -56,11 +54,7 @@ class LlamaCppModel(LLMQuery):
         if mode == "chat":
             messages = [m.to_dict() for m in prompt]
             if len(messages) == 0:
-                messages.append(
-                    Message.system(
-                        self.completion_template.render(experiment=experiment)
-                    )
-                )
+                messages.append(Message.system(self.completion_template.render(experiment=experiment)))
             response = self.llm.create_chat_completion(
                 messages=messages,
                 max_tokens=self.config.get("max_new_tokens", 512),
@@ -71,9 +65,7 @@ class LlamaCppModel(LLMQuery):
             output = response["choices"][0]["message"]["content"]
         elif mode == "completion":
             chat_dicts = [m.to_dict() for m in prompt]
-            rendered = self.completion_template.render(
-                messages=chat_dicts, experiment=experiment
-            )
+            rendered = self.completion_template.render(messages=chat_dicts, experiment=experiment)
             res = self.llm(
                 rendered,
                 max_tokens=self.config.get("max_new_tokens", 512),

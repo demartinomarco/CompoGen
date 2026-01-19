@@ -1,15 +1,13 @@
 import logging
 import sys
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
 
 
 class ClassNameFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         # Use explicit classname if provided, otherwise fall back to logger name
-        record.shortname = getattr(
-            record, "classname", record.name.split(".")[-1]
-        )
+        record.shortname = getattr(record, "classname", record.name.split(".")[-1])
         return super().format(record)
 
 
