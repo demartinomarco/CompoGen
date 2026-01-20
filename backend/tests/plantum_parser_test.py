@@ -7,9 +7,13 @@ from uml_generator.evalutation.plantuml_parser import Parser
 class TestParser(unittest.TestCase):
 
     def assertInvalid(self, text):
-        """Helper: parsing must raise exception."""
-        with self.assertRaises(Exception):
+        with self.assertRaises(Exception) as ctx:
             Parser(text=text).parse()
+
+        # Print the exception
+        print("\n--- Parser exception ---")
+        print(ctx.exception)
+        print("------------------------\n")
 
     # 1. Missing @startuml
     def test_missing_startuml(self):
@@ -103,9 +107,7 @@ class TestParser(unittest.TestCase):
         )
 
     def test_component_diagrams(self):
-        base_path = os.path.join(
-            os.path.dirname(__file__), "..", "resources", "datasets", "polimi"
-        )
+        base_path = os.path.join(os.path.dirname(__file__), "..", "resources", "datasets", "polimi")
 
         for root, dirs, files in os.walk(base_path):
             for file in files:
@@ -113,9 +115,7 @@ class TestParser(unittest.TestCase):
                     continue
                 file_path = os.path.join(root, file)
                 parser = Parser(path=file_path)
-                self.assertTrue(
-                    parser.parse(), msg=f"Parsing failed for file: {file_path}"
-                )
+                self.assertTrue(parser.parse(), msg=f"Parsing failed for file: {file_path}")
 
 
 if __name__ == "__main__":
