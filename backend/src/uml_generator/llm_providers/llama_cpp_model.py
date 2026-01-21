@@ -13,8 +13,8 @@ from uml_generator.utils.config import settings
 
 class LlamaCppModel(LLMQuery):
     def __init__(self):
-        logger = logging.getLogger(__name__)
-        logger.info("Initializing llama-cpp")
+        self.logger = logging.getLogger(__name__)
+        self.logger.info("Initializing llama-cpp")
         super().__init__()
 
         model_path = self.config.get("model_path")
@@ -33,7 +33,7 @@ class LlamaCppModel(LLMQuery):
             self.grammar = LlamaGrammar.from_file(self.config.get("grammar_file"))
 
         if not model_path:
-            logger.info("LLM config must include `model_path` pointing to a local GGUF file")
+            self.logger.info("LLM config must include `model_path` pointing to a local GGUF file")
             raise ValueError("LLM config must include `model_path` pointing to a local GGUF file")
 
         self.llm = Llama(
@@ -68,6 +68,7 @@ class LlamaCppModel(LLMQuery):
         elif mode == "completion":
             chat_dicts = [m.to_dict() for m in prompt]
             rendered = self.completion_template.render(messages=chat_dicts, experiment=experiment)
+            self.logger.info("Rendered completion prompt, length: %d", len(rendered))
             res = self.llm(
                 rendered,
                 max_tokens=self.config.get("max_new_tokens", 512),
