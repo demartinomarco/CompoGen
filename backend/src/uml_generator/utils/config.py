@@ -3,7 +3,13 @@ import ast
 from pathlib import Path
 from typing import Any, Dict, Iterable, Optional, Tuple
 
-from dynaconf import Dynaconf
+from dynaconf import Dynaconf, loaders
+from dynaconf.utils.boxing import DynaBox
+
+
+def save_config(file_path: Path):
+    data = settings.to_dict()
+    loaders.write(str(file_path), DynaBox(data).to_dict())
 
 # -----------------------------
 # Parsing helpers
