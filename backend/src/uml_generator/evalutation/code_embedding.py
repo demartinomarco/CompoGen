@@ -10,7 +10,7 @@ class CodeEmbedding:
         self.model = SentenceTransformer(model_name)
 
     def embed(self, text: str):
-        return self.model.encode(text, convert_to_tensor=True)
+        return self.model.encode(text, convert_to_tensor=True, show_progress_bar=False)
 
     def similarity(self, code1: str, code2: str) -> float:
         emb1 = self.embed(code1)
