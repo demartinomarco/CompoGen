@@ -2,14 +2,23 @@ root ::= "@startuml" newline relation* "@enduml"
 
 newline ::= "\r\n" | "\r" | "\n"
 
-relation ::= comp arrow comp newline
+relation ::= endpoint ws-opt arrow ws-opt endpoint newline
 
-comp ::= component | bracketed-component
+endpoint ::= component | interface
 
-component ::= non-space-char char*
-bracketed-component ::= "[" component "]"
+component ::= "[" component-name "]"
 
-char ::= " " | non-space-char
-non-space-char ::= [A-Za-z_-]
+component-name ::= component-token component-name-tail
+component-name-tail ::= " " component-token component-name-tail | ""
 
-arrow ::=  "->" | "-->" | "-(" | "--("
+component-token ::= comp-char component-token-tail
+component-token-tail ::= comp-char component-token-tail | ""
+comp-char ::= [A-Za-z_-]
+
+interface ::= letter interface-tail
+interface-tail ::= letter interface-tail | ""
+letter ::= [A-Za-z]
+
+ws-opt ::= " " ws-opt | ""
+
+arrow ::= "->" | "-->" | "-(" | "--("
