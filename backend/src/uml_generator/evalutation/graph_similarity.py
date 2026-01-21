@@ -9,20 +9,17 @@ from uml_generator.utils.config import settings
 
 
 class GraphSimilarity:
-    def __init__(self, first_graph: Graph, second_graph: Graph):
+    def __init__(self):
         self.logger = logging.getLogger(__name__)
-        self.first_graph = first_graph
-        self.second_graph = second_graph
-        self.n = None
+        self.embedder = CodeEmbedding(settings.get("Evaluation.components_names_embedding_model"))
 
-    def compute_mask(self, m: int, n: int) -> torch.Tensor:
+    def compute_mask(self, first_graph: Graph, second_graph: Graph, m: int, n: int) -> torch.Tensor:
         self.logger.info("Computing name-based mask for graph matching")
-        names_A = self.first_graph.component_names
-        names_B = self.second_graph.component_names
+        names_A = first_graph.component_names
+        names_B = second_graph.component_names
 
         mask = torch.zeros((m, n), dtype=torch.float32)
 
-        embedder = CodeEmbedding(settings.get("Evaluation.components_names_embedding_model"))
         thr = settings.get("Evaluation.components_names_similarity_threshold")
 
         # Fill only real-name region; keep padded nodes as zeros.
@@ -31,15 +28,15 @@ class GraphSimilarity:
 
         for i in range(h):  # B index (row)
             for j in range(w):  # A index (col)
-                if embedder.similarity(names_A[j], names_B[i]) > thr:
+                if self.embedder.similarity(names_A[j], names_B[i]) > thr:
                     mask[i, j] = 1.0
 
         return mask
 
-    def compute_similarity(self, use_name_prior: bool = True) -> float:
-        A = torch.tensor(self.first_graph.adjacency_matrix, dtype=torch.float32)
+    def compute_similarity(self, first_graph: Graph, second_graph: Graph, use_name_prior: bool = True) -> float:
+        A = torch.tensor(first_graph.adjacency_matrix, dtype=torch.float32)
 
-        B = torch.tensor(self.second_graph.adjacency_matrix, dtype=torch.float32)
+        B = torch.tensor(second_graph.adjacency_matrix, dtype=torch.float32)
 
         # A: n x n, B: m x m
         n = A.shape[0]
@@ -47,7 +44,7 @@ class GraphSimilarity:
 
         mask_soft = None
         if use_name_prior:
-            mask_soft = self.compute_mask(m=m, n=n).to(A.device).to(A.dtype)
+            mask_soft = self.compute_mask(first_graph, second_graph, m=m, n=n).to(A.device).to(A.dtype)
 
         self.logger.info("Fitting two-sided partial graph matching model")
         W_soft, model, hist = fit_two_sided_partial(

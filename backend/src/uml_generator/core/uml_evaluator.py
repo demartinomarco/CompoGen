@@ -33,10 +33,12 @@ def run_evaluation():
     do_llm_eval = settings.get("Evaluation.semantic_evaluation")
     use_mask = settings.get("Evaluation.graph_masking")
 
+    if do_graph:
+        graph_similarity = GraphSimilarity()
     for experiment in experiments:
-        logger.info(f"Evaluating experiment: {datetime}/{experiment.reference_name}")
+        logger.info(f"Evaluating experiment: {experiment.date}/{experiment.reference_name}")
         result = {
-            "experiment_id": f"{datetime}/{experiment.reference_name}",
+            "experiment_id": f"{experiment.date}/{experiment.reference_name}",
             "metrics": {},
             "checks": {},
         }
@@ -61,7 +63,7 @@ def run_evaluation():
                 generated: ComponentDiagram = Parser(text=experiment.generated_diagram).parse()
                 reference: ComponentDiagram = Parser(text=experiment.reference_diagram).parse()
 
-                similarity = GraphSimilarity(generated.to_graph(), reference.to_graph()).compute_similarity(
+                similarity = graph_similarity.compute_similarity(generated.to_graph(), reference.to_graph(),
                     use_name_prior=use_mask
                 )
 
