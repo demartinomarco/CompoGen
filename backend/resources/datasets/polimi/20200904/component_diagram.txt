@@ -22,13 +22,3 @@
 [UserProfile] -- DataHandlingI
 [Request] -- DataHandlingI
 @enduml
-
-@startmethods
-RegistrationI: register()
-LoginI: login(), logout()
-ProfileHandlingI: insert_information()
-RequestHandlingI: create_request(), read_request(), update_request(), delete_request()
-MatchingHandlingI: browse_requests()
-MatchingI: find_matches()
-GetterSetterI: get_attribute(), set_attribute() 
-@endmethods

@@ -18,14 +18,3 @@
 [NotificationManager] -- NotificationManagerI
 [NotificationManager] --( NotificationI
 @enduml
-
-@startmethods
-UserI: informParkingAvailable(), informParkingNotAvailable(), requestNotifications(), requestStopNotifications(), setParameter()
-NotificationI: getNotification()
-DataStorageI: createData(), readData(), updateData(), deleteData()
-DataCollectionI: getCarPosition(), getCarStatus()
-ParkingI: getParking()
-UserUpdateI: parkingAvailable(), parkingNotAvailable()
-UserRequestI: parkingAvailable(), parkingNotAvailable(), requestNotifications(), requestStopNotifications(), setParameter()
-ParkUpdateI: newParking()
-NotificationManagerI: sendNotification()

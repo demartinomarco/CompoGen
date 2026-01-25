@@ -3,6 +3,4 @@ The system allows for the creation of “neighborhood communities” of people l
 Users can make books available to their community (by putting them on the shelf), and they can borrow available books, much like in a library. Whenever is book is made available/borrowed/returned, users signal this through the system. Users can also take a book from the library permanently; in this case, unless they own the book, so they are simply removing it from the sharing, they must also, at the same time, “release” to the community another book that they own (not necessarily another copy of the book that they took, it could be a totally separate book).
 Users who have read a book can start or participate to a discussion on the book. There can be different discussions ongoing on a book, on different topics. A reader can decide which discussions are more interesting for them and participate only to them.
 
-Q5 (3 points)
-Assuming you need to implement system VirtualBookClub analyzed above, identify the most relevant components and interfaces describing them through a UML Component Diagrams.
-Provide a brief description of each component.
+Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.

@@ -10,13 +10,3 @@
 [RobotTaskEngine] --( BatteryCheckAPI
 [RobotTaskEngine] --( RobotControlSystemAPI
 @enduml
-
-@startmethods
-EndUserI: defineTask(), isTaskTerminated(), getResultsOfTask()
-InsertAndGetI: insertTask(), getTask(), insertRobotState(), getState(), taskCompleted(), checkTaskStatus()
-RobotControlSystemAPI: moveTo(), goToBaseStation()
-BatteryCheckAPI: getBatteryLevel()
-GPSAPI: getGPSPosition()
-HumidityAPI: startMeasuring(), stopMeasuring()
-CameraAPI: startAcquiring(), stopAcquiring()
-@endmethods

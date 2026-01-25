@@ -8,13 +8,4 @@ The system allows auction organizers to set up the auction, by inserting/modifyi
 
 The system also allows third-party applications to access the information about future and past auctions, to allow interested stakeholders to build statistics regarding auctions (e.g., determine which items are most likely to draw interests from bidders), and to advertise auctions.
 
-DD_Q1+Q2 (2+3 points)
-Assuming you need to implement system AuctionManager analyzed above:
-
-    1. Identify the most relevant components and interfaces and describe them through a UML Component diagram.
-    2. Provide a brief description of each identified component.
-    3. For each component, list the operations it provides through its interfaces.
-
-In defining the components and the operations, focus on those that are relevant to set up and manage auctions.
-
-NB: For each operation, you do not need to precisely specify its parameters; however, you should give each operation a meaningful enough name to understand what it does; you can also briefly describe what information operations use/produce.
+Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.

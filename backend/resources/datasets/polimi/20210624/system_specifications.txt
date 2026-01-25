@@ -3,6 +3,4 @@ For simplicity, we consider only rooms that have rectangular shape. Users can de
 Users register with the application to be able to store and retrieve their designs. After a user finalizes his/her kitchen design, he/she can ask to have the kitchen delivered to a desired address; in this case, the kitchen is sent to production, and the user is given a probable date of delivery (producing a kitchen can take a few days, or even weeks). For simplicity, we do not consider payment. When the kitchen is ready to be delivered, the user is notified of the confirmed date of delivery.
 The system keeps track of the designs created by users, to identify the most common combinations of pieces of furniture and appliances. Hence, upon request by a user, given a draft layout for the kitchen, the system returns a list of possible pieces of furniture and appliances that might be added to that kitchen.
 
-Q4 (4 points)
-Assuming you need to implement system KitchenDesigner analyzed above, identify the most relevant components and interfaces describing them through a UML Component Diagram.
-Provide a brief description of each component.
+Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.

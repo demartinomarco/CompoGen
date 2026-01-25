@@ -1,26 +1,7 @@
 Copilot is a driver-assistance system that helps car drivers with some autonomous operations: lane keeping, cruise control, and emergency braking. To achieve autonomous capabilities, the car is equipped with a combination of sensors and actuators interacting with the software pieces of Copilot to perceive the environment and make driving decisions. In particular, the vehicle has one or more camera sensors (for visual perception) and one or more Lidar sensors (to measure distances). All sensors collect data and periodically wake up Copilot, which  can then retrieve the data from them. Copilot logs the data and calculates proper commands to be issued to (external) actuators uniquely identified through an alphanumeric ID. A command includes the ID of the target actuator, a set of numeric values (quantities to be actuated) and a timestamp. The car may be equipped with several actuators; for instance, the Braking System (BS) is expected to reduce the cruise speed up to a certain given value.
 Copilot requires the driver to always monitor the driving and be prepared to take control at a moment's notice. The driver can engage (activate) or disengage (deactivate) the autonomous operations at will using hard buttons on the steering wheel. When the autonomous mode is disengaged, Copilot keeps logging data, but it does not issue any commands. When the autonomous mode is engaged, Copilot periodically prompts the driver to take control of the steering wheel by initiating small movements. If the driver responds with a slight movement, the autonomous mode remains engaged. If the driver applies too much force (exceeding a pre-defined threshold), Copilot disengages immediately the autonomous mode. If the driver does not take control of the steering wheel within a certain time frame, Copilot emits an alarm until the driver resumes full control of the car.
 
-RASD_Q1 (4 points)
-Considering the following goal:
-G1: “The driver wants to travel by car with minimal driving effort.”
-
-1) Define all relevant phenomena involved in the achievement of the goal. Group the phenomena by category: world-only, shared world-controlled, and shared machine-controlled. For simplicity, consider sensors and actuators as broad categories, without distinguishing between the specificities of individual sensors and actuators.
-
-2) Define a minimal set of requirements and domain assumptions that are necessary to achieve the goal.
-
-DD_Q1 (2 points)
-Define the Copilot programming interface to realize the world-controlled shared phenomena you defined in question RASD_Q1.
-
-Interface definition shall include:
-    • Name of the operation and brief description
-    • Arguments and corresponding types
-    • Return type
-    • Mapping to the corresponding requirement
-
-
-DD_Q2 (2 points)
-Use a UML Component Diagram to design the structure of Copilot. The diagram must include all interfaces necessary to realize the operations defined in DD_Q1 and must consider the following information.
-
-All sensors collect data and periodically wake up one or more Copilot components called consumer that can retrieve the data from them. The set of consumers include a simple logger (in charge of storing historical data) and a feature coordinator component. The feature coordinator uses one or more driving features which calculate proper commands to be issued to actuators. The currently foreseen features are: Automated Lane Keeping (ALK), Adaptive Cruise Control (ACC) and Automated Emergency Braking (AEB). 
+All sensors collect data and periodically wake up one or more Copilot components called consumer that can retrieve the data from them. The set of consumers include a simple logger (in charge of storing historical data) and a feature coordinator component. The feature coordinator uses one or more driving features which calculate proper commands to be issued to actuators. The currently foreseen features are: Automated Lane Keeping (ALK), Adaptive Cruise Control (ACC) and Automated Emergency Braking (AEB).
 Based on the commands produced by the driving features, the feature coordinator determines the sequence of commands to be sent to one or more actuators.
+
+Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.
