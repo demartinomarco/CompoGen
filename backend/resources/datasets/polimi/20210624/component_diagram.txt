@@ -1,5 +1,4 @@
 @startuml
-
 [UserApp] -- UserAppI
 [UserApp] --( UserManagerI
 [UserApp] --( KitchenManagerI
@@ -18,19 +17,4 @@
 [NotificationManager] -- NotificationManagerI
 [NotificationManager] -- EmailServiceI
 [DataManager] -- DataManagerI
-
 @enduml
-
-
-@startmethods
-
-UserAppI: Register(), Login(), Create_kitchen_project(), Set_kitchen_dimentions(), Add_item_to_kitchen(), Move_item_to_kitchen(), Remove_item_form_kitchen(), Ask_suggestion(), Finalize_kitchen, Place_oredr()
-UserManagerI: Register(), Login()
-KitchenManagerI: Create_kitchen_project(), Set_kitchen_dimentions(), Add_item_to_kitchen(), Move_item_to_kitchen(), Remove_item_form_kitchen(), Ask_suggestion(), Finalize_kitchen
-SuggestionsManagerI: Get_suggestion()
-OrderManagerI: Place_order()
-OrderManager2FactoryI: Kitchen_completed()
-NotificationManagerI: Notify_user ()
-DataManagerI: Create_data(), Read_data(), Update_data(), Delete_data()
-
-@endmethods

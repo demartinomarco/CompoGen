@@ -17,14 +17,3 @@
 [StorageManager] -- StorageI
 [StorageManager] -- Info2ExternalAppI
 @enduml
-
-@startmethods
-NotificationsI: receiveNewBid()
-ParticipantI: joinAuction(), bidOneItem()
-BidManagerI: newBid()
-NotifManagerI: notifyNewBid()
-PanelI: showNewBid()
-OrganizerI: bidOneItem(), createAuction(), addItem(), modifyItem(), removeItem(), openAuction()
-AuctionManagerI: createAuction(), addItem(), modifyItem(), removeItem(), openAuction()
-Info2ExternalAppI: getAuctionData()
-@endmethods

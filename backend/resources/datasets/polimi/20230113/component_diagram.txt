@@ -24,17 +24,3 @@
 [NotificationHandler] --( ProfNotificationI
 [NotificationHandler] --( StudNotificationI
 @enduml
-
-@startmethods
-StudentI: createGroup(), leaveGroup(), inviteStudentToGroup(), openPublication(), closePublication(), goToPositionInPub(), addAnnotation(), postMessage(), getMessage(), convertTextualPub()
-StudNotificationI: getNotification()
-PublicationI: openPublication(), createAnnotation(), closePublication(), goToPositionInPub(), convertTextualPub()
-GroupI: createGroup(), joinGroup(), leaveGroup(), inviteStudentToGroup()
-PublicationStorageI:
-GroupStorageI:
-ChatStorageI:
-NotificationI: sendNotification()
-ChatI: postMessage(), sendMessages()
-ProfNotificationI: getNotification()
-ProfessorI: joinGroup(), leaveGroup(), postMessage(), getMessages()
-@endmethods

@@ -1,5 +1,4 @@
 @startuml
-
 [ConfigurationApp] -- UserInterface
 [ConfigurationApp] --( ConfigFC_I
 [FieldConfiguration] -- ConfigFC_I
@@ -25,26 +24,4 @@
 [ImageRecognitionSystem] -- ImageRecognition_I
 [BellActuator] -- Bell_I
 [SMSService] -- SMS_I
-
 @enduml
-
-
-@startmethods
-
-UserInterface: AddNewPlant(), ModifyPlant(), DeletePlant(), InsertSensorsConfiguration(), InsertCameraConfiguration()
-Query_I: Create_Data(), Read_Data(), Update_Data(), Delete_Data()
-ConfigFC_I: AddNewPlant(), ModifyPlant(), DeletePlant(), InsertSensorsConfiguration(), InsertCameraConfiguration()
-WateringS_I: Active_irrigation(), Disactive_irragation(), Regulate_water_flow()
-SensorD_I: ConfigureSensor(), AcquireNewlyProducedData(), GetSensorConfiguration()
-CameraD_I: ConfigureCollectionFrequency(), AcquireNewlyProducedImages(), ModifyCameraZoomRatio(), ModifyCameraAngle(), GetCameraConfiguration()
-Alarm_I: SendAlert()
-Bell_I: Activate_bell(), Deactivate_bell()
-SMS_I: Send_message()
-ConfigHA_I: ConnectToSensorDriver()
-ImageRecognition_I: RecognizeHumanBeing(), RecognizeAnimal(), RecognizeParasite()
-ConfigFS_I: ConnectToCameraDriver()
-
-@endmethods
-
-
-

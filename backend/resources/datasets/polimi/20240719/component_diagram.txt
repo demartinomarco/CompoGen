@@ -15,15 +15,3 @@
 [AdaptiveCruiseControl] -- FeatureI
 [AutomatedLaneKeeping] -- FeatureI
 @enduml
-
-@startmethods
-EngagementButtonI: engage(), disengage()
-SensorManagerI: wakeUp()
-SensorI: getData()
-SteeringWheelDetectionI: moveDetected()
-SteeringWheelI: move()
-DataI: receiveData()
-ActuatorManagerI: actuateCommand()
-ActuatorI: actuateCommand()
-FeatureI: computeCommand()
-@endmethods

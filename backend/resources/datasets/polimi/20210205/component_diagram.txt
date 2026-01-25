@@ -18,17 +18,3 @@
 [NotificationManager] --( ReaderNotificationI
 [DataManager] -- DataManagerI
 @enduml
-
-@startmethods
-
-ReaderI: Register(), Login(), Set_up_community(), Request_join_community(), Request_handlers(), add_book(), Search_book(), Borrow_book(), Return_book(), Take_book_permanently(), Create_discussion(), Subsctibe_to_discussion, Unsubscribe_to_discussion(), Post_comment(), Visualize_received_comment(), Visualize_join_community_request_status()
-ReaderNotificationI: Receive_notification_message()
-UserManagerI, Register_user(), Login_user()
-
-CommunityManagerI: Create_community(), Receive_join_request(), Visualize_join_requests(), Accept_join_request(), Reject_join_request()
-BookManagerI: Add_book(), Borrow_book(), Take_book_permantently(), Return_book()
-DiscussionManagerI: Create_discussion(), Subscibe_to_discussion(), Unsubscribe_to_discussion(), post_comment_on_discussion()
-NotificationManagerI: Send_message()
-DataManagerI: Create_data(), Read_data(), Update_data(), Delete_data()
-
-@endmethods
