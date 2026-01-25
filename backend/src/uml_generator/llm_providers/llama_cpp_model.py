@@ -43,6 +43,9 @@ class LlamaCppModel(LLMQuery):
             n_gpu_layers=0 if use_cpu else -1,
             verbose=False,
             seed=settings.get("seed", 23),
+            repeat_penalty=self.config.get("repeat_penalty", 1.15),
+            repeat_last_n=self.config.get("repeat_last_n", 256),
+            top_k=self.config.get("top_k", 1),
         )
 
     def send(
