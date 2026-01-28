@@ -1,6 +1,6 @@
 root ::= "@startuml" newline relation* "@enduml"
 
-newline ::= "\r\n" | "\r" | "\n"
+newline ::= "\n"
 
 relation ::= endpoint ws-opt arrow ws-opt endpoint newline
 
@@ -21,4 +21,4 @@ letter ::= [A-Za-z]
 
 ws-opt ::= " " ws-opt | ""
 
-arrow ::= "->" | "-->" | "-(" | "--("
+arrow ::= "-->" | "--(" | "--"
