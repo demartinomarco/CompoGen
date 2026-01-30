@@ -1,12 +1,14 @@
 import logging
 import os
 import random
+import sys
 from pathlib import Path
 
 from uml_generator import LocalModel, OLLama
 from uml_generator.core.data_loader import get_examples
 from uml_generator.llm_providers.llama_cpp_model import LlamaCppModel
 from uml_generator.llm_providers.llm_query import LLMQuery
+from uml_generator.llm_providers.remote.gemini import Gemini
 from uml_generator.utils.chat_message import Message
 from uml_generator.utils.config import save_config, settings
 from uml_generator.utils.logger import init_logger
@@ -32,10 +34,19 @@ def run_experiment():
 
     for i, prompt in enumerate(prompts):
         trace_message = prompt[0]
-        logger.info(f"Generating diagram for prompt {prompts_ids[i]}/{len(prompts_ids)}")
-        generated_diagram = llm.send(few_shot_messages + [trace_message])
-        logger.info("Saving generated diagram to file")
-        save_diagram_to_file(generated_diagram, dir_path, prompts_ids[i])
+        prompt_id = prompts_ids[i]
+
+        try:
+            logger.info("Generating diagram for prompt %s/%s", prompt_id, len(prompts_ids))
+            generated_diagram = llm.send(few_shot_messages + [trace_message])
+
+            logger.info("Saving generated diagram to file")
+            save_diagram_to_file(generated_diagram, dir_path, prompt_id)
+        except Exception:
+            # Mostly remote models are the ones to throw exceptions.
+            # In this case, terminate immediately to avoid causing high API cost
+            logger.exception("Failed processing prompt_id=%s (index=%d)", prompt_id, i)
+            sys.exit(1)
 
 
 def save_diagram_to_file(generated_diagram: str, dir_path: Path, prompt_id: int):
@@ -77,6 +88,8 @@ def initialize_llm() -> LLMQuery:
         llm = LocalModel()
     elif model_host == "llama_cpp":
         llm = LlamaCppModel()
+    elif model_host == "gemini":
+        llm = Gemini()
     else:
         raise ValueError(f"Unsupported model host: {model_host}")
     return llm

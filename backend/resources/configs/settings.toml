@@ -41,7 +41,7 @@ inference = [
   'polimi/20230113',
   'polimi/20240719',
 ]
-model_host = 'llama_cpp' # 'ollama', 'local', or 'llama_cpp'
+model_host = 'gemini' # 'ollama', 'local', 'llama_cpp', or 'gemini'
 
 [LLM.LocalModel]
 model = 'mistralai/Mistral-7B-Instruct-v0.3'
@@ -79,3 +79,8 @@ graph_masking = true
 # Instric or extrinsic evaluation depends on the presence of reference component diagrams in the Jinja2 temaplate
 # Currently, this evaluation can only be run using LlamaCPP as a model host
 semantic_evaluation = true
+
+[LLM.Gemini]
+model = 'gemini-3-pro-preview'
+temperature = 1.0
+top_k = 1
