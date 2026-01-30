@@ -9,6 +9,7 @@ from uml_generator.core.data_loader import get_examples
 from uml_generator.llm_providers.llama_cpp_model import LlamaCppModel
 from uml_generator.llm_providers.llm_query import LLMQuery
 from uml_generator.llm_providers.remote.gemini import Gemini
+from uml_generator.llm_providers.remote.openai import OpenAI
 from uml_generator.utils.chat_message import Message
 from uml_generator.utils.config import save_config, settings
 from uml_generator.utils.logger import init_logger
@@ -90,6 +91,8 @@ def initialize_llm() -> LLMQuery:
         llm = LlamaCppModel()
     elif model_host == "gemini":
         llm = Gemini()
+    elif model_host == "openai":
+        llm = OpenAI()
     else:
         raise ValueError(f"Unsupported model host: {model_host}")
     return llm

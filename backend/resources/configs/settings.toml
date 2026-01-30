@@ -41,7 +41,7 @@ inference = [
   'polimi/20230113',
   'polimi/20240719',
 ]
-model_host = 'gemini' # 'ollama', 'local', 'llama_cpp', or 'gemini'
+model_host = 'gemini' # 'ollama', 'local', 'llama_cpp', 'gemini', or 'openai'
 
 [LLM.LocalModel]
 model = 'mistralai/Mistral-7B-Instruct-v0.3'
@@ -84,3 +84,7 @@ semantic_evaluation = true
 model = 'gemini-3-pro-preview'
 temperature = 1.0
 top_k = 1
+
+[LLM.OpenAI]
+model = 'gpt-5.2-2025-12-11' # Use snapshot for consistent performance
+temperature = 1.0
