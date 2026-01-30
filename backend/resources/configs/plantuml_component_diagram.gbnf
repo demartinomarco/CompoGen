@@ -1,24 +1,13 @@
-root ::= "@startuml" newline relation* "@enduml"
+# Force at least one relation
+root ::= "@startuml" "\n" relation "\n" relation* "@enduml"
 
-newline ::= "\n"
-
-relation ::= endpoint ws-opt arrow ws-opt endpoint newline
+relation ::= endpoint " " arrow " " endpoint "\n"
 
 endpoint ::= component | interface
 
-component ::= "[" component-name "]"
+# Generate component name token by token, forcing UpperCamelCase
+component ::= "[" component-name-token "]"
 
-component-name ::= component-token component-name-tail
-component-name-tail ::= " " component-token component-name-tail | ""
-
-component-token ::= comp-char component-token-tail
-component-token-tail ::= comp-char component-token-tail | ""
-comp-char ::= [A-Za-z_-]
-
-interface ::= letter interface-tail
-interface-tail ::= letter interface-tail | ""
-letter ::= [A-Za-z]
-
-ws-opt ::= " " ws-opt | ""
+component-name-token ::= [A-Z] [a-z] [a-z]*
 
 arrow ::= "-->" | "--(" | "--"
