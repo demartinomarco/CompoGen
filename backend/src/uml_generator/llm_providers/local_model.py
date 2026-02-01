@@ -49,7 +49,7 @@ class LocalModel(LLMQuery):
         if self.tokeniser.pad_token is None:
             self.tokeniser.pad_token = self.tokeniser.eos_token
 
-    def send(
+    def _send_impl(
         self,
         prompt: List[Message],
         experiment: Experiment | None = None,

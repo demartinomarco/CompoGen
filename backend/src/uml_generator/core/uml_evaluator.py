@@ -94,6 +94,6 @@ def run_evaluation():
 
         data["results"].append(result)
 
-    logger.info("Saving evaluation results to {dir_path} evaluation_results.json")
+    logger.info(f"Saving evaluation results to {dir_path}/evaluation_results.json")
     with open(dir_path / "evaluation_results.json", "x") as f:
         json.dump(data, f, indent=2)

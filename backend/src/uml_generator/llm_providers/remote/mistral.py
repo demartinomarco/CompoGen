@@ -16,7 +16,7 @@ class MistralAI(LLMQuery):
         self.client = Mistral(api_key=self.config.get("api_key"))
         self.model = self.config.get("model")
 
-    def send(
+    def _send_impl(
         self,
         prompt: List[Message],
         experiment: Experiment | None = None,

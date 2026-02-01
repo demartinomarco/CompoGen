@@ -13,9 +13,8 @@ from uml_generator.utils.config import settings
 
 class LlamaCppModel(LLMQuery):
     def __init__(self):
-        self.logger = logging.getLogger(__name__)
-        self.logger.info("Initializing llama-cpp")
         super().__init__()
+        self.logger.info("Initializing llama-cpp")
 
         model_path = self.config.get("model_path")
         n_ctx = self.config.get("n_ctx", 2048)
@@ -48,7 +47,7 @@ class LlamaCppModel(LLMQuery):
             top_k=self.config.get("top_k", 1),
         )
 
-    def send(
+    def _send_impl(
         self,
         prompt: List[Message],
         experiment: Experiment | None = None,

@@ -1,3 +1,5 @@
+import logging
+import time
 from abc import ABC, abstractmethod
 from typing import List
 
@@ -7,25 +9,31 @@ from uml_generator.utils.config import settings
 
 
 class LLMQuery(ABC):
-    """Abstract base class for LLM query implementations."""
-
     def __init__(self):
-        """Initialize with configuration from dynaconf."""
+        self.logger = logging.getLogger(self.__class__.__name__)
         self.config = settings.get(f"LLM.{self.__class__.__name__.upper()}", {})
 
-    @abstractmethod
     def send(
         self,
         prompt: List[Message],
-        experiment: Experiment | None = None,
+        experiment: "Experiment | None" = None,
     ) -> str:
-        """Send a prompt to the LLM and return the response.
+        start = time.perf_counter()
 
-        Args:
-            prompt: List of Message objects representing the conversation
-            experiment: The experiment context for the template
+        try:
+            result = self._send_impl(prompt, experiment)
+            return result
+        finally:
+            self.last_exec_time = time.perf_counter() - start
+            self.logger.info(
+                "Query to LLM executed in %.3f seconds",
+                self.last_exec_time,
+            )
 
-        Returns:
-            The complete response from the LLM as a string
-        """
+    @abstractmethod
+    def _send_impl(
+        self,
+        prompt: List[Message],
+        experiment: "Experiment | None" = None,
+    ) -> str:
         pass
