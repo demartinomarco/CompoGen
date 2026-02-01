@@ -5,6 +5,7 @@ import random
 import sys
 import time
 from pathlib import Path
+from typing import List
 
 from uml_generator import LocalModel, OLLama
 from uml_generator.core.data_loader import get_examples
@@ -28,8 +29,6 @@ def run_experiment():
 
     llm = initialize_llm()
 
-    few_shot_messages = get_few_shot_messages()
-
     prompts_ids = settings.get("LLM.inference")
     prompts = get_examples(prompts_ids)
 
@@ -45,6 +44,8 @@ def run_experiment():
         prompt_id = prompts_ids[i]
 
         try:
+            few_shot_messages = get_few_shot_messages(trace_message)
+
             logger.info("Generating diagram for prompt %s (%s/%s)", prompt_id, i + 1, len(prompts_ids))
             generated_diagram = llm.send(few_shot_messages + [trace_message])
             result = {"experiment_id": f"{datetime}/{prompt_id}", "generation_time": f"{llm.last_exec_time}"}
@@ -70,8 +71,15 @@ def save_diagram_to_file(generated_diagram: str, dir_path: Path, prompt_id: int)
         f.write(generated_diagram)
 
 
-def get_few_shot_messages() -> list[Message]:
-    examples: list[tuple[Message, Message]] = get_examples(settings.get("FewShot.examples_pool"))
+few_shot_examples = get_examples(settings.get("FewShot.examples_pool"))
+
+
+def get_few_shot_messages(to_be_excluded: Message) -> list[Message]:
+    # to_be_excluded is the prompt message, so the first element of the tuple
+    examples: list[tuple[Message, Message]] = [
+        ex for ex in few_shot_examples if ex[0].content != to_be_excluded.content
+    ]
+
     if settings.get("FewShot.mode") == "random":
         logger.info("Loading few-shot examples in random mode")
         seed = settings.get("seed", 23)
