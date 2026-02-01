@@ -52,7 +52,7 @@ def run_experiment():
             data["generation"].append(result)
 
             logger.info("Saving generated diagram to file")
-            save_diagram_to_file(generated_diagram, dir_path, prompt_id)
+            save_diagram_and_prompt_to_file(generated_diagram, dir_path, prompt_id, llm)
         except Exception:
             # Mostly remote models are the ones to throw exceptions.
             # In this case, terminate immediately to avoid causing high API cost
@@ -65,8 +65,10 @@ def run_experiment():
         json.dump(data, f, indent=2)
 
 
-def save_diagram_to_file(generated_diagram: str, dir_path: Path, prompt_id: int):
+def save_diagram_and_prompt_to_file(generated_diagram: str, dir_path: Path, prompt_id: int, llm: LLMQuery):
     os.makedirs(dir_path / str(prompt_id), exist_ok=True)
+    with open(dir_path / str(prompt_id) / "prompt.txt", "x", encoding="utf-8", newline="\n") as f:
+        f.write(llm.last_prompt)
     with open(dir_path / str(prompt_id) / "component_diagram.txt", "x") as f:
         f.write(generated_diagram)
 
