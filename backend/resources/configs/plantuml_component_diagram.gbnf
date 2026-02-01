@@ -1,5 +1,5 @@
 # Force at least one relation
-root ::= "@startuml" "\n" relation "\n" relation* "@enduml"
+root ::= "@startuml" "\n" relation relation* "@enduml"
 
 relation ::= endpoint " " arrow " " endpoint "\n"
 
