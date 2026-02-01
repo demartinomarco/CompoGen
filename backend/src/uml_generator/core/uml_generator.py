@@ -1,7 +1,9 @@
+import json
 import logging
 import os
 import random
 import sys
+import time
 from pathlib import Path
 
 from uml_generator import LocalModel, OLLama
@@ -34,13 +36,19 @@ def run_experiment():
     logger.info(f"Saving confing in {dir_path} experiment_config.toml")
     save_config(dir_path / "experiment_config.toml")
 
+    data = {"schema_version": "1.0", "generation": []}
+
+    start = time.perf_counter()
+
     for i, prompt in enumerate(prompts):
         trace_message = prompt[0]
         prompt_id = prompts_ids[i]
 
         try:
-            logger.info("Generating diagram for prompt %s/%s", prompt_id, len(prompts_ids))
+            logger.info("Generating diagram for prompt %s (%s/%s)", prompt_id, i + 1, len(prompts_ids))
             generated_diagram = llm.send(few_shot_messages + [trace_message])
+            result = {"experiment_id": f"{datetime}/{prompt_id}", "generation_time": f"{llm.last_exec_time}"}
+            data["generation"].append(result)
 
             logger.info("Saving generated diagram to file")
             save_diagram_to_file(generated_diagram, dir_path, prompt_id)
@@ -49,6 +57,11 @@ def run_experiment():
             # In this case, terminate immediately to avoid causing high API cost
             logger.exception("Failed processing prompt_id=%s (index=%d)", prompt_id, i)
             sys.exit(1)
+
+    data["total_generation_time"] = time.perf_counter() - start
+    logger.info(f"Saving experiments metadata to {dir_path}/experiment_results.json")
+    with open(dir_path / "experiment_results.json", "x") as f:
+        json.dump(data, f, indent=2)
 
 
 def save_diagram_to_file(generated_diagram: str, dir_path: Path, prompt_id: int):

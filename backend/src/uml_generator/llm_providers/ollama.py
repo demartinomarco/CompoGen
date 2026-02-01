@@ -14,7 +14,7 @@ class OLLama(LLMQuery):
         self.url = self.config.get("URL")
         self.model = self.config.get("MODEL")
 
-    def send(
+    def _send_impl(
         self,
         prompt: List[Message],
         experiment: Experiment | None = None,
