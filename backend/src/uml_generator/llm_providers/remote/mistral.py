@@ -21,6 +21,8 @@ class MistralAI(LLMQuery):
         prompt: List[Message],
         experiment: Experiment | None = None,
     ) -> str:
+        if self.use_system_prompt:
+            prompt = [self.system_message] + prompt
         chat_dicts = [m.to_dict() for m in prompt]
         stop = self.config.get("stop")
         self.last_prompt = msgs_to_str(prompt)

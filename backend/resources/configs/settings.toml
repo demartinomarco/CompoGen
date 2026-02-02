@@ -44,6 +44,8 @@ inference = [
 model_host = 'gemini' # 'ollama', 'local', 'llama_cpp', 'gemini', 'openai', or 'mistralai'
 grammar_in_prompt = true
 grammar_file = "resources/configs/plantuml_component_diagram.gbnf"
+use_system_prompt = true
+system_prompt_file = "resources/configs/system_messages/diagram_generation.jinja"
 
 [LLM.LocalModel]
 model = 'mistralai/Mistral-7B-Instruct-v0.3'
