@@ -13,6 +13,10 @@ class LLMQuery(ABC):
         self.logger = logging.getLogger(self.__class__.__name__)
         self.config = settings.get(f"LLM.{self.__class__.__name__.upper()}", {})
         self.last_prompt = None
+        self.grammar_file_path = settings.get("LLM.grammar_file")
+        self.grammar_in_prompt = settings.get("LLM.grammar_in_prompt")
+        with open(self.grammar_file_path, "r", encoding="utf-8") as f:
+            self.grammar_text = f.read()
 
     def send(
         self,

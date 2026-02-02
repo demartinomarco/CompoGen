@@ -42,6 +42,8 @@ inference = [
   'polimi/20240719',
 ]
 model_host = 'gemini' # 'ollama', 'local', 'llama_cpp', 'gemini', 'openai', or 'mistralai'
+grammar_in_prompt = true
+grammar_file = "resources/configs/plantuml_component_diagram.gbnf"
 
 [LLM.LocalModel]
 model = 'mistralai/Mistral-7B-Instruct-v0.3'
@@ -65,7 +67,6 @@ repeat_penalty = 1.15 # try 1.10–1.25
 repeat_last_n = 256
 stop = ["@enduml"]
 grammar_constrained_generation = true
-grammar_file = "resources/configs/plantuml_component_diagram.gbnf"
 
 [Evaluation]
 from_date = '2025-12-17T11:16:35+01:00'
