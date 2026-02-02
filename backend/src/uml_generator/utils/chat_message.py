@@ -21,10 +21,8 @@ class Message(BaseModel):
     def system(cls, content: str) -> "Message":
         return cls(role="system", content=content)
 
-    def print(self):
-        nl = "\n"
-        nlt = "\n    "
-        print(f"{self.role.capitalize()}: {self.content.replace(nl, nlt)}")
+    def to_str(self):
+        return f"{self.role}: {self.content}"
 
     def to_dict(self) -> dict[str, str]:
         """Convert Message object to regular dictionary with two strings"""
@@ -35,6 +33,5 @@ def msg_to_dict(messages: list[Message]) -> list[dict[str, str]]:
     return [msg.to_dict() for msg in messages]
 
 
-def print_chat(messages: list[Message]):
-    for message in messages:
-        message.print()
+def msgs_to_str(messages: list[Message]):
+    return "\n".join(message.to_str() for message in messages)

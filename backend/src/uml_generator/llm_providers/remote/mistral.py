@@ -5,7 +5,7 @@ from mistralai import Mistral
 
 from uml_generator.core.data_loader import Experiment
 from uml_generator.llm_providers.llm_query import LLMQuery
-from uml_generator.utils.chat_message import Message
+from uml_generator.utils.chat_message import Message, msgs_to_str
 
 
 class MistralAI(LLMQuery):
@@ -23,6 +23,7 @@ class MistralAI(LLMQuery):
     ) -> str:
         chat_dicts = [m.to_dict() for m in prompt]
         stop = self.config.get("stop")
+        self.last_prompt = msgs_to_str(prompt)
 
         response = self.client.chat.complete(
             model=self.model,
