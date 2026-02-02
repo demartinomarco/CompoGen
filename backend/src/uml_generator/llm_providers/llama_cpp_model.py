@@ -34,7 +34,7 @@ class LlamaCppModel(LLMQuery):
 
         self.use_grammar = self.config.get("grammar_constrained_generation", False)
         if self.use_grammar:
-            self.grammar = LlamaGrammar.from_file(self.config.get("grammar_file"))
+            self.grammar = LlamaGrammar.from_file(self.grammar_file_path)
 
         if not model_path:
             self.logger.info("LLM config must include `model_path` pointing to a local GGUF file")
@@ -77,7 +77,7 @@ class LlamaCppModel(LLMQuery):
             output = response["choices"][0]["message"]["content"]
         elif mode == "completion":
             chat_dicts = [m.to_dict() for m in prompt]
-            rendered = self.completion_template.render(messages=chat_dicts, experiment=experiment)
+            rendered = self.completion_template.render(messages=chat_dicts, experiment=experiment, grammar=self.grammar_text)
             self.last_prompt = rendered
             res = self.llm(
                 rendered,
