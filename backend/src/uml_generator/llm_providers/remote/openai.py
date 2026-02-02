@@ -6,7 +6,7 @@ from openai.types.responses import ResponseInputItemParam, ResponseInputMessageC
 
 from uml_generator.core.data_loader import Experiment
 from uml_generator.llm_providers.llm_query import LLMQuery
-from uml_generator.utils.chat_message import Message
+from uml_generator.utils.chat_message import Message, msgs_to_str
 
 
 class OpenAI(LLMQuery):
@@ -23,6 +23,7 @@ class OpenAI(LLMQuery):
         experiment: Experiment | None = None,
     ) -> str:
         contents, system_instruction = self._messages_to_contents(prompt)
+        self.last_prompt = msgs_to_str(prompt)
 
         response = self.client.responses.create(
             model=self.model,

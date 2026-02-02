@@ -12,6 +12,7 @@ class LLMQuery(ABC):
     def __init__(self):
         self.logger = logging.getLogger(self.__class__.__name__)
         self.config = settings.get(f"LLM.{self.__class__.__name__.upper()}", {})
+        self.last_prompt = None
 
     def send(
         self,

@@ -67,8 +67,9 @@ def run_experiment():
 
 def save_diagram_and_prompt_to_file(generated_diagram: str, dir_path: Path, prompt_id: int, llm: LLMQuery):
     os.makedirs(dir_path / str(prompt_id), exist_ok=True)
-    with open(dir_path / str(prompt_id) / "prompt.txt", "x", encoding="utf-8", newline="\n") as f:
-        f.write(llm.last_prompt)
+    if llm.last_prompt is not None:
+        with open(dir_path / str(prompt_id) / "prompt.txt", "x", encoding="utf-8", newline="\n") as f:
+            f.write(llm.last_prompt)
     with open(dir_path / str(prompt_id) / "component_diagram.txt", "x") as f:
         f.write(generated_diagram)
 
