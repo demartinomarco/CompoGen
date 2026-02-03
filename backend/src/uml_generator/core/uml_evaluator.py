@@ -1,9 +1,12 @@
 import json
 import logging
+from collections import defaultdict
 
+import numpy as np
+
+from src.uml_generator.evalutation.code_embedding import CodeEmbedding
 from uml_generator import LocalModel, OLLama
-from uml_generator.core.data_loader import (load_data_to_evaluate,
-                                            parse_timestamp)
+from uml_generator.core.data_loader import load_data_to_evaluate, parse_timestamp
 from uml_generator.evalutation.graph_similarity import GraphSimilarity
 from uml_generator.evalutation.plantuml_parser import ComponentDiagram, Parser
 from uml_generator.llm_providers.llama_cpp_model import LlamaCppModel
@@ -26,73 +29,109 @@ def run_evaluation():
     to_date = parse_timestamp(settings.get("Evaluation.to_date")) if settings.get("Evaluation.to_date") else None
     experiments = load_data_to_evaluate("./resources/datasets/", "./experiments/", from_date, to_date)
 
-    data = {"schema_version": "1.0", "results": []}
+    data = {"schema_version": "2.0", "results": []}
 
     do_syntax = settings.get("Evaluation.syntax_check")
     do_graph = settings.get("Evaluation.graph_comparison")
     do_llm_eval = settings.get("Evaluation.semantic_evaluation")
+    do_embedding_matrix = settings.get("Evaluation.embedding_matrix")
     use_mask = settings.get("Evaluation.graph_masking")
 
-    if do_graph:
-        graph_similarity = GraphSimilarity()
-    for experiment in experiments:
-        logger.info(f"Evaluating experiment: {experiment.date}/{experiment.reference_name}")
-        result = {
-            "experiment_id": f"{experiment.date}/{experiment.reference_name}",
-            "metrics": {},
-            "checks": {},
+    graph_similarity = GraphSimilarity() if do_graph else None
+
+    # Group by datetime
+    experiments_by_date = defaultdict(list)
+    for exp in experiments:
+        experiments_by_date[exp.date].append(exp)
+
+    embedder_model = settings.get("Evaluation.components_diagrams_embedding_model")
+    embedder = CodeEmbedding(model_name=embedder_model) if do_embedding_matrix else None
+
+    for date, group in experiments_by_date.items():
+        logger.info("Evaluating group: date=%s | experiments=%d", date, len(group))
+
+        group_entry = {
+            "experiment_date": str(date),
+            "experiments": [],
         }
 
-        # Syntax check
-        if do_syntax:
-            logger.info("Starting the syntax check")
-            try:
-                Parser(text=experiment.generated_diagram).parse()
-                result["checks"]["syntax_correct"] = True
-                logger.info("Syntax check passed")
-            except Exception as e:
-                result["checks"]["syntax_correct"] = False
-                logger.warning(f"Syntax check failed: {str(e)}")
-                # Could log the error message, when parser gets improved
-                # result["checks"]["syntax_error"] = str(e)
+        # per-experiment (folder) evaluation
+        for experiment in group:
+            logger.info(f"Evaluating experiment: {experiment.date}/{experiment.reference_name}")
 
-        # Graph comparison
-        if do_graph:
-            logger.info("Starting the graph comparison")
-            try:
-                generated: ComponentDiagram = Parser(text=experiment.generated_diagram).parse()
-                reference: ComponentDiagram = Parser(text=experiment.reference_diagram).parse()
+            exp_entry = {
+                "data_id": experiment.reference_name,  # e.g. polimi/20220214
+                "metrics": {},
+                "checks": {},
+            }
 
-                similarity = graph_similarity.compute_similarity(generated.to_graph(), reference.to_graph(),
-                    use_name_prior=use_mask
+            # Syntax check
+            if do_syntax:
+                logger.info("Starting the syntax check")
+                try:
+                    Parser(text=experiment.generated_diagram).parse()
+                    exp_entry["checks"]["syntax_correct"] = True
+                    logger.info("Syntax check passed")
+                except Exception as e:
+                    exp_entry["checks"]["syntax_correct"] = False
+                    logger.warning(f"Syntax check failed: {str(e)}")
+
+            # Graph comparison
+            if do_graph:
+                logger.info("Starting the graph comparison")
+                try:
+                    generated: ComponentDiagram = Parser(text=experiment.generated_diagram).parse()
+                    reference: ComponentDiagram = Parser(text=experiment.reference_diagram).parse()
+
+                    similarity = graph_similarity.compute_similarity(
+                        generated.to_graph(), reference.to_graph(), use_name_prior=use_mask
+                    )
+                    exp_entry["metrics"]["graph_similarity"] = similarity
+                except Exception as e:
+                    exp_entry["metrics"]["graph_similarity"] = None
+                    exp_entry["metrics"]["error"] = f"Graph comparison failed: {str(e)}"
+                    logger.warning(f"Graph comparison failed: {str(e)}")
+
+            # LLM evaluation
+            if do_llm_eval:
+                model_host = settings.get("LLM.model_host")
+                if model_host == "ollama":
+                    llm: LLMQuery = OLLama()
+                elif model_host == "local":
+                    llm = LocalModel()
+                elif model_host == "llama_cpp":
+                    llm = LlamaCppModel()
+                else:
+                    raise ValueError(f"Unsupported model host: {model_host}")
+
+                logger.info("Starting the LLM-based semantic evaluation")
+                exp_entry["metrics"]["llm_semantic_score"] = llm.send(
+                    prompt=[], experiment=experiment, log=settings.get("LLM.log")
                 )
+                logger.info("LLM-based semantic evaluation completed")
 
-                result["metrics"]["graph_similarity"] = similarity
-            except Exception as e:
-                # Should hopefully not happen
-                result["metrics"]["graph_similarity"] = None
-                result["metrics"]["error"] = f"Graph comparison failed: {str(e)}"
-                logger.warning(f"Graph comparison failed: {str(e)}")
+            group_entry["experiments"].append(exp_entry)
 
-        if do_llm_eval:
-            llm: LLMQuery
-            model_host = settings.get("LLM.model_host")
-            if model_host == "ollama":
-                llm = OLLama()
-            elif model_host == "local":
-                llm = LocalModel()
-            elif model_host == "llama_cpp":
-                llm = LlamaCppModel()
-            else:
-                raise ValueError(f"Unsupported model host: {model_host}")
+        # Rows = reference diagrams
+        # Cols = generated diagrams
+        if do_embedding_matrix:
+            logger.info("Computing embedding matrix for date=%s", date)
+            n = len(group)
+            embedding_matrix = np.zeros((n, n), dtype=float)
 
-            logger.info("Starting the LLM-based semantic evaluation")
-            result["metrics"]["llm_semantic_score"] = llm.send(
-                prompt=[], experiment=experiment, log=settings.get("LLM.log")
-            )
-            logger.info("LLM-based semantic evaluation completed")
+            for i, exp_i in enumerate(group):
+                for j, exp_j in enumerate(group):
+                    embedding_matrix[i, j] = embedder.similarity(
+                        exp_i.reference_diagram,
+                        exp_j.generated_diagram,
+                    )
 
-        data["results"].append(result)
+            group_entry["embedding_matrix"] = embedding_matrix.tolist()
+            group_entry["embedding_order"] = [exp.reference_name for exp in group]
+
+            logger.info("Computed embedding matrix shape=%s for date=%s", embedding_matrix.shape, date)
+
+        data["results"].append(group_entry)
 
     logger.info(f"Saving evaluation results to {dir_path}/evaluation_results.json")
     with open(dir_path / "evaluation_results.json", "x") as f:

@@ -73,6 +73,7 @@ grammar_constrained_generation = true
 [Evaluation]
 from_date = '2025-12-17T11:16:35+01:00'
 to_date = '2025-12-17T12:16:35+01:00'
+components_diagrams_embedding_model = 'Qwen/Qwen3-Embedding-0.6B'
 components_names_embedding_model = 'sentence-transformers/all-MiniLM-L6-v2' # Used to compare semantic meaning of names of components from two different component diagrams
 components_names_similarity_threshold = 0.75
 syntax_check = true
@@ -82,6 +83,7 @@ graph_masking = true
 # Instric or extrinsic evaluation depends on the presence of reference component diagrams in the Jinja2 temaplate
 # Currently, this evaluation can only be run using LlamaCPP as a model host
 semantic_evaluation = true
+embedding_matrix = true
 
 [LLM.Gemini]
 model = 'gemini-3-pro-preview'
