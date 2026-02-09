@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import random
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -27,13 +28,16 @@ def run_experiment():
         log_filename="uml_gen.log",
     )
 
-    llm = initialize_llm()
-
     prompts_ids = settings.get("LLM.inference")
     prompts = get_examples(prompts_ids)
 
-    logger.info(f"Saving confing in {dir_path} experiment_config.toml")
+    logger.info(f"Saving config in {dir_path}/experiment_config.toml")
     save_config(dir_path / "experiment_config.toml")
+
+    logger.info(f"Copying config folder to {dir_path}/configs")
+    shutil.copytree(Path("./resources/configs"), dir_path / "configs")
+
+    llm = initialize_llm()
 
     data = {"schema_version": "1.0", "generation": []}
 
