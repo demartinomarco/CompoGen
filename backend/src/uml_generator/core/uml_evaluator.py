@@ -2,6 +2,8 @@ import json
 import logging
 from collections import defaultdict
 from math import isnan
+from pathlib import Path
+import shutil
 
 import numpy as np
 
@@ -23,9 +25,12 @@ def run_evaluation():
     )
 
     logger = logging.getLogger(__name__)
-    logger.info(f"Saving confing in {dir_path} evaluation_config.toml")
+    logger.info(f"Saving config in {dir_path}/evaluation_config.toml")
     save_config(dir_path / "evaluation_config.toml")
 
+    logger.info(f"Copying config folder to {dir_path}/configs")
+    shutil.copytree(Path("./resources/configs"), dir_path / "configs")
+    
     from_date = parse_timestamp(settings.get("Evaluation.from_date")) if settings.get("Evaluation.from_date") else None
     to_date = parse_timestamp(settings.get("Evaluation.to_date")) if settings.get("Evaluation.to_date") else None
     experiments = load_data_to_evaluate("./resources/datasets/", "./experiments/", from_date, to_date)
