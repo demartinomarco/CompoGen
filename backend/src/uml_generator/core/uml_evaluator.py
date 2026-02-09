@@ -1,6 +1,7 @@
 import json
 import logging
 from collections import defaultdict
+from math import isnan
 
 import numpy as np
 
@@ -86,11 +87,18 @@ def run_evaluation():
                     similarity = graph_similarity.compute_similarity(
                         generated.to_graph(), reference.to_graph(), use_name_prior=use_mask
                     )
-                    exp_entry["metrics"]["graph_similarity"] = similarity
+                    graph_simil = exp_entry["metrics"].setdefault("graph_similarity", {})
+                    graph_simil["projection_matrix_similarity"] = (
+                        similarity.proj_matrix_sim
+                        if not isnan(similarity.proj_matrix_sim)
+                        else "Error: Tried to divide by 0"
+                    )
+                    graph_simil["greedy_matched_fraction"] = similarity.greedy_matched_frac
+                    graph_simil["hungarian_matched_fraction"] = similarity.hungarian_matched_frac
                 except Exception as e:
                     exp_entry["metrics"]["graph_similarity"] = None
                     exp_entry["metrics"]["error"] = f"Graph comparison failed: {str(e)}"
-                    logger.warning(f"Graph comparison failed: {str(e)}")
+                    logger.exception("Graph comparison failed: %s", e)
 
             # LLM evaluation
             if do_llm_eval:
