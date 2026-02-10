@@ -18,8 +18,8 @@ class LLMQuery(ABC):
 
         self.grammar_in_prompt = settings.get("LLM.grammar_in_prompt")
         self.grammar_text = None
+        self.grammar_file_path = settings.get("LLM.grammar_file")
         if self.grammar_in_prompt:
-            self.grammar_file_path = settings.get("LLM.grammar_file")
             with open(self.grammar_file_path, "r", encoding="utf-8") as f:
                 self.grammar_text = f.read()
 
