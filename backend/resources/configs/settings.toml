@@ -6,11 +6,6 @@ seed = 23
 
 [FewShot]
 # This prompt gets used only for LocalModel and OLLama
-prompt = """Extract the component diagram in PlantUML format from the natural language description of software architecture.
-From each description extract:
-- The main system components and their interfaces
-- The relationships between components
-Format the output as a PlantUML diagram."""
 mode = "random" # "random" or "fixed"
 num_examples = 3
 examples_pool = [
@@ -57,7 +52,7 @@ model = 'llama3.1:8b'
 
 [LLM.LLamaCPPModel]
 mode = "completion"
-text_completion_messages_template_file = "resources/configs/message_template.jinja"
+text_completion_messages_template_file = "resources/configs/templates/diagram_generation.jinja"
 model_path = "models/Llama-3.2-3B-Instruct-Q4_K_M.gguf"
 n_ctx = 4096
 n_threads = 12
@@ -74,7 +69,7 @@ grammar_constrained_generation = true
 from_date = '2025-12-17T11:16:35+01:00'
 to_date = '2025-12-17T12:16:35+01:00'
 components_diagrams_embedding_model = 'Qwen/Qwen3-Embedding-0.6B'
-components_names_embedding_model = 'sentence-transformers/all-MiniLM-L6-v2' # Used to compare semantic meaning of names of components from two different component diagrams
+components_names_embedding_model = 'Qwen/Qwen3-Embedding-0.6B' # Used to compare semantic meaning of names of components from two different component diagrams
 components_names_similarity_threshold = 0.75
 syntax_check = true
 graph_comparison = true
