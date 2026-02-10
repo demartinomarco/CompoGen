@@ -13,6 +13,14 @@ The component diagrams are created according to the following guidelines:
 - Ensure that each relationship must be unique.
 - Naming convention: names should be broad and intention-revealing.
 
+{% if grammar  %}
+The PlantUML syntax used to generate the diagrams is based on the following generative grammar expressed in *Backus-Naur Form* (BNF):
+
+```
+{{ grammar }}
+```
+{% endif %}
+
 ---
 
 {% for message in messages %}{% if message.role == "user"  %}## System {{ (loop.index0 // 2) + 1 }}

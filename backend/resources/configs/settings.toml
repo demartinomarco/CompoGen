@@ -9,6 +9,9 @@ seed = 23
 mode = "random" # "random" or "fixed"
 num_examples = 3
 examples_pool = [
+  'polimi/20200904',
+  'polimi/20210113',
+  'polimi/20210205',
   'polimi/20210624',
   'polimi/20210726',
   'polimi/20210903',
@@ -25,6 +28,9 @@ examples = ['polimi/20200904', 'polimi/20210113']
 
 [LLM]
 inference = [
+  'polimi/20200904',
+  'polimi/20210113',
+  'polimi/20210205',
   'polimi/20210624',
   'polimi/20210726',
   'polimi/20210903',
