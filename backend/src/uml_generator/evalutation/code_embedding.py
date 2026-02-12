@@ -4,6 +4,8 @@ import torch
 from sentence_transformers import SentenceTransformer, util
 from transformers import BitsAndBytesConfig
 
+from uml_generator.core.data_loader import Experiment
+
 
 class CodeEmbedding:
     def __init__(self, model_name="sentence-transformers/all-MiniLM-L6-v2"):
@@ -32,3 +34,26 @@ class CodeEmbedding:
         emb1 = self.embed(code1)
         emb2 = self.embed(code2)
         return float(util.cos_sim(emb1, emb2))
+
+    def compute_embedding_matrix(self, group: [Experiment]):
+        ref_texts = [exp.reference_diagram for exp in group]
+        gen_texts = [exp.generated_diagram for exp in group]
+
+        # Encode in batches on GPU
+        E_ref = self.model.encode(
+            ref_texts,
+            convert_to_tensor=True,
+            show_progress_bar=False,
+            normalize_embeddings=True,
+        )
+        E_gen = self.model.encode(
+            gen_texts,
+            convert_to_tensor=True,
+            show_progress_bar=False,
+            normalize_embeddings=True,
+        )
+
+        # Since embeddings are normalized, cosine sim = dot product
+        S = E_ref @ E_gen.T  # shape [n, n]
+
+        return S.float().cpu().numpy()

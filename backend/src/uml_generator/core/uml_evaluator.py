@@ -1,9 +1,10 @@
 import json
 import logging
+import shutil
+import time
 from collections import defaultdict
 from math import isnan
 from pathlib import Path
-import shutil
 
 import numpy as np
 
@@ -30,7 +31,7 @@ def run_evaluation():
 
     logger.info(f"Copying config folder to {dir_path}/configs")
     shutil.copytree(Path("./resources/configs"), dir_path / "configs")
-    
+
     from_date = parse_timestamp(settings.get("Evaluation.from_date")) if settings.get("Evaluation.from_date") else None
     to_date = parse_timestamp(settings.get("Evaluation.to_date")) if settings.get("Evaluation.to_date") else None
     experiments = load_data_to_evaluate("./resources/datasets/", "./experiments/", from_date, to_date)
@@ -129,20 +130,18 @@ def run_evaluation():
         # Cols = generated diagrams
         if do_embedding_matrix:
             logger.info("Computing embedding matrix for date=%s", date)
+            start = time.perf_counter()
+
             n = len(group)
             embedding_matrix = np.zeros((n, n), dtype=float)
-
-            for i, exp_i in enumerate(group):
-                for j, exp_j in enumerate(group):
-                    embedding_matrix[i, j] = embedder.similarity(
-                        exp_i.reference_diagram,
-                        exp_j.generated_diagram,
-                    )
+            embedding_matrix = embedder.compute_embedding_matrix(group)
 
             group_entry["embedding_matrix"] = embedding_matrix.tolist()
             group_entry["embedding_order"] = [exp.reference_name for exp in group]
 
+            end = time.perf_counter() - start
             logger.info("Computed embedding matrix shape=%s for date=%s", embedding_matrix.shape, date)
+            logger.info("Embedding matrix computation took %.2f seconds", end)
 
         data["results"].append(group_entry)
 
