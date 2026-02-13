@@ -85,6 +85,7 @@ graph_masking = true
 # Currently, this evaluation can only be run using LlamaCPP as a model host
 semantic_evaluation = true
 embedding_matrix = true
+text_code_embedding_similarity = true
 
 [LLM.Gemini]
 model = 'gemini-3-pro-preview'

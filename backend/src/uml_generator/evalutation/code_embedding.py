@@ -1,4 +1,5 @@
 import logging
+from typing import List
 
 import torch
 from sentence_transformers import SentenceTransformer, util
@@ -34,20 +35,41 @@ class CodeEmbedding:
         emb1 = self.embed(code1)
         emb2 = self.embed(code2)
         return float(util.cos_sim(emb1, emb2))
+        
+    def computer_text_diagram_embedding(self, group: List[Experiment]):
+        ref_descriptions = [exp.reference_description for exp in group]
+        gen_diagrams = [exp.generated_diagram for exp in group]
+    
+        E_ref = self.model.encode(
+            ref_descriptions,
+            convert_to_tensor=True,
+            show_progress_bar=False,
+            normalize_embeddings=True,
+        )
+    
+        E_gen = self.model.encode(
+            gen_diagrams,
+            convert_to_tensor=True,
+            show_progress_bar=False,
+            normalize_embeddings=True,
+        )
+        
+        return torch.sum(E_ref * E_gen, dim=1).cpu().numpy()
+    
 
-    def compute_embedding_matrix(self, group: [Experiment]):
-        ref_texts = [exp.reference_diagram for exp in group]
-        gen_texts = [exp.generated_diagram for exp in group]
+    def compute_embedding_matrix(self, group: List[Experiment]):
+        ref_diagrams = [exp.reference_diagram for exp in group]
+        gen_diagrams = [exp.generated_diagram for exp in group]
 
         # Encode in batches on GPU
         E_ref = self.model.encode(
-            ref_texts,
+            ref_diagrams,
             convert_to_tensor=True,
             show_progress_bar=False,
             normalize_embeddings=True,
         )
         E_gen = self.model.encode(
-            gen_texts,
+            gen_diagrams,
             convert_to_tensor=True,
             show_progress_bar=False,
             normalize_embeddings=True,
