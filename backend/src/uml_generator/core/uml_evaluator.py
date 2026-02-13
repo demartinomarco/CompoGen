@@ -25,6 +25,7 @@ class EvaluationFlags:
     graph_comparison: bool
     semantic_evaluation: bool
     embedding_matrix: bool
+    text_code_embedding: bool
     graph_masking: bool
 
 
@@ -36,7 +37,7 @@ def run_evaluation() -> None:
     graph_similarity = GraphSimilarity() if flags.graph_comparison else None
 
     embedder = None
-    if flags.embedding_matrix:
+    if flags.embedding_matrix or flags.text_code_embedding:
         model_name = settings.get("Evaluation.components_diagrams_embedding_model")
         embedder = CodeEmbedding(model_name=model_name)
 
@@ -92,6 +93,12 @@ def run_evaluation() -> None:
             group_entry["embedding_matrix"] = matrix
             group_entry["embedding_order"] = order
 
+        if flags.text_code_embedding and embedder is not None:
+            text_code_scores = embedder.computer_text_diagram_embedding(group)
+            group_entry["text_code_embedding_similarity"] = text_code_scores.tolist()
+            if "embedding_order" not in group_entry:
+                group_entry["embedding_order"] = [exp.reference_name for exp in group]
+
         data["results"].append(group_entry)
 
     out_path = dir_path / "evaluation_results.json"
@@ -126,6 +133,7 @@ def _get_flags() -> EvaluationFlags:
         graph_comparison=bool(settings.get("Evaluation.graph_comparison")),
         semantic_evaluation=bool(settings.get("Evaluation.semantic_evaluation")),
         embedding_matrix=bool(settings.get("Evaluation.embedding_matrix")),
+        text_code_embedding=bool(settings.get("Evaluation.text_code_embedding_similarity")),
         graph_masking=bool(settings.get("Evaluation.graph_masking")),
     )
 
