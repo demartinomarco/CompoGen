@@ -3,10 +3,10 @@ import logging
 import shutil
 import time
 from collections import defaultdict
+from dataclasses import dataclass
 from math import isnan
 from pathlib import Path
-
-import numpy as np
+from typing import Any, Optional
 
 from src.uml_generator.evalutation.code_embedding import CodeEmbedding
 from uml_generator import LocalModel, OLLama
@@ -19,132 +19,198 @@ from uml_generator.utils.config import save_config, settings
 from uml_generator.utils.logger import init_logger
 
 
-def run_evaluation():
-    dir_path, datetime = init_logger(
-        run_type="evaluations",
-        log_filename="uml_eval.log",
-    )
+@dataclass(frozen=True)
+class EvaluationFlags:
+    syntax_check: bool
+    graph_comparison: bool
+    semantic_evaluation: bool
+    embedding_matrix: bool
+    graph_masking: bool
 
-    logger = logging.getLogger(__name__)
-    logger.info(f"Saving config in {dir_path}/evaluation_config.toml")
-    save_config(dir_path / "evaluation_config.toml")
 
-    logger.info(f"Copying config folder to {dir_path}/configs")
-    shutil.copytree(Path("./resources/configs"), dir_path / "configs")
+def run_evaluation() -> None:
+    dir_path, _run_datetime, logger = _setup_run_dir()
+    experiments = _load_experiments()
 
-    from_date = parse_timestamp(settings.get("Evaluation.from_date")) if settings.get("Evaluation.from_date") else None
-    to_date = parse_timestamp(settings.get("Evaluation.to_date")) if settings.get("Evaluation.to_date") else None
-    experiments = load_data_to_evaluate("./resources/datasets/", "./experiments/", from_date, to_date)
+    flags = _get_flags()
+    graph_similarity = GraphSimilarity() if flags.graph_comparison else None
 
-    data = {"schema_version": "2.0", "results": []}
+    embedder = None
+    if flags.embedding_matrix:
+        model_name = settings.get("Evaluation.components_diagrams_embedding_model")
+        embedder = CodeEmbedding(model_name=model_name)
 
-    do_syntax = settings.get("Evaluation.syntax_check")
-    do_graph = settings.get("Evaluation.graph_comparison")
-    do_llm_eval = settings.get("Evaluation.semantic_evaluation")
-    do_embedding_matrix = settings.get("Evaluation.embedding_matrix")
-    use_mask = settings.get("Evaluation.graph_masking")
-
-    graph_similarity = GraphSimilarity() if do_graph else None
-
-    # Group by datetime
-    experiments_by_date = defaultdict(list)
-    for exp in experiments:
-        experiments_by_date[exp.date].append(exp)
-
-    embedder_model = settings.get("Evaluation.components_diagrams_embedding_model")
-    embedder = CodeEmbedding(model_name=embedder_model) if do_embedding_matrix else None
+    data: dict[str, Any] = {"schema_version": "2.0", "results": []}
+    experiments_by_date = _group_by_date(experiments)
 
     for date, group in experiments_by_date.items():
         logger.info("Evaluating group: date=%s | experiments=%d", date, len(group))
 
-        group_entry = {
+        group_entry: dict[str, Any] = {
             "experiment_date": str(date),
             "experiments": [],
         }
 
-        # per-experiment (folder) evaluation
         for experiment in group:
-            logger.info(f"Evaluating experiment: {experiment.date}/{experiment.reference_name}")
+            logger.info("Evaluating experiment: %s/%s", experiment.date, experiment.reference_name)
 
-            exp_entry = {
-                "data_id": experiment.reference_name,  # e.g. polimi/20220214
+            exp_entry: dict[str, Any] = {
+                "data_id": experiment.reference_name,
                 "metrics": {},
                 "checks": {},
             }
 
-            # Syntax check
-            if do_syntax:
+            if flags.syntax_check:
                 logger.info("Starting the syntax check")
-                try:
-                    Parser(text=experiment.generated_diagram).parse()
-                    exp_entry["checks"]["syntax_correct"] = True
+                ok, err = _syntax_check(logger, experiment)
+                exp_entry["checks"]["syntax_correct"] = ok
+                if ok:
                     logger.info("Syntax check passed")
-                except Exception as e:
-                    exp_entry["checks"]["syntax_correct"] = False
-                    logger.warning(f"Syntax check failed: {str(e)}")
-
-            # Graph comparison
-            if do_graph:
-                logger.info("Starting the graph comparison")
-                try:
-                    generated: ComponentDiagram = Parser(text=experiment.generated_diagram).parse()
-                    reference: ComponentDiagram = Parser(text=experiment.reference_diagram).parse()
-
-                    similarity = graph_similarity.compute_similarity(
-                        generated.to_graph(), reference.to_graph(), use_name_prior=use_mask
-                    )
-                    graph_simil = exp_entry["metrics"].setdefault("graph_similarity", {})
-                    graph_simil["projection_matrix_similarity"] = (
-                        similarity.proj_matrix_sim
-                        if not isnan(similarity.proj_matrix_sim)
-                        else "Error: Tried to divide by 0"
-                    )
-                    graph_simil["greedy_matched_fraction"] = similarity.greedy_matched_frac
-                    graph_simil["hungarian_matched_fraction"] = similarity.hungarian_matched_frac
-                except Exception as e:
-                    exp_entry["metrics"]["graph_similarity"] = None
-                    exp_entry["metrics"]["error"] = f"Graph comparison failed: {str(e)}"
-                    logger.exception("Graph comparison failed: %s", e)
-
-            # LLM evaluation
-            if do_llm_eval:
-                model_host = settings.get("LLM.model_host")
-                if model_host == "ollama":
-                    llm: LLMQuery = OLLama()
-                elif model_host == "local":
-                    llm = LocalModel()
-                elif model_host == "llama_cpp":
-                    llm = LlamaCppModel()
                 else:
-                    raise ValueError(f"Unsupported model host: {model_host}")
+                    logger.warning("Syntax check failed: %s", err)
+                    exp_entry["checks"]["syntax_error"] = err
 
-                logger.info("Starting the LLM-based semantic evaluation")
-                exp_entry["metrics"]["llm_semantic_score"] = llm.send(
-                    prompt=[], experiment=experiment, log=settings.get("LLM.log")
+            if flags.graph_comparison and graph_similarity is not None:
+                logger.info("Starting the graph comparison")
+                metrics, error = _graph_compare(
+                    logger=logger,
+                    graph_similarity=graph_similarity,
+                    experiment=experiment,
+                    use_mask=flags.graph_masking,
                 )
-                logger.info("LLM-based semantic evaluation completed")
+                exp_entry["metrics"]["graph_similarity"] = metrics
+                if error:
+                    exp_entry["metrics"]["error"] = error
+
+            if flags.semantic_evaluation:
+                exp_entry["metrics"]["llm_semantic_score"] = _llm_semantic_eval(logger, experiment)
 
             group_entry["experiments"].append(exp_entry)
 
-        # Rows = reference diagrams
-        # Cols = generated diagrams
-        if do_embedding_matrix:
-            logger.info("Computing embedding matrix for date=%s", date)
-            start = time.perf_counter()
-
-            n = len(group)
-            embedding_matrix = np.zeros((n, n), dtype=float)
-            embedding_matrix = embedder.compute_embedding_matrix(group)
-
-            group_entry["embedding_matrix"] = embedding_matrix.tolist()
-            group_entry["embedding_order"] = [exp.reference_name for exp in group]
-
-            end = time.perf_counter() - start
-            logger.info("Computed embedding matrix shape=%s for date=%s", embedding_matrix.shape, date)
-            logger.info("Embedding matrix computation took %.2f seconds", end)
+        if flags.embedding_matrix and embedder is not None:
+            matrix, order = _compute_embedding_matrix(logger, embedder, date, group)
+            group_entry["embedding_matrix"] = matrix
+            group_entry["embedding_order"] = order
 
         data["results"].append(group_entry)
 
-    logger.info(f"Saving evaluation results to {dir_path}/evaluation_results.json")
-    with open(dir_path / "evaluation_results.json", "x") as f:
+    out_path = dir_path / "evaluation_results.json"
+    logger.info("Saving evaluation results to %s", out_path)
+    with open(out_path, "x") as f:
         json.dump(data, f, indent=2)
+
+
+def _setup_run_dir() -> tuple[Path, str, logging.Logger]:
+    dir_path, run_datetime = init_logger(run_type="evaluations", log_filename="uml_eval.log")
+
+    logger = logging.getLogger(__name__)
+    logger.info("Saving config in %s/evaluation_config.toml", dir_path)
+    save_config(dir_path / "evaluation_config.toml")
+
+    logger.info("Copying config folder to %s/configs", dir_path)
+    shutil.copytree(Path("./resources/configs"), dir_path / "configs")
+    return dir_path, run_datetime, logger
+
+
+def _load_experiments() -> list:
+    from_raw = settings.get("Evaluation.from_date")
+    to_raw = settings.get("Evaluation.to_date")
+    from_date = parse_timestamp(from_raw) if from_raw else None
+    to_date = parse_timestamp(to_raw) if to_raw else None
+    return load_data_to_evaluate("./resources/datasets/", "./experiments/", from_date, to_date)
+
+
+def _get_flags() -> EvaluationFlags:
+    return EvaluationFlags(
+        syntax_check=bool(settings.get("Evaluation.syntax_check")),
+        graph_comparison=bool(settings.get("Evaluation.graph_comparison")),
+        semantic_evaluation=bool(settings.get("Evaluation.semantic_evaluation")),
+        embedding_matrix=bool(settings.get("Evaluation.embedding_matrix")),
+        graph_masking=bool(settings.get("Evaluation.graph_masking")),
+    )
+
+
+def _group_by_date(experiments: list) -> dict:
+    grouped: dict = defaultdict(list)
+    for exp in experiments:
+        grouped[exp.date].append(exp)
+    return grouped
+
+
+def _parse_diagram(text: str) -> ComponentDiagram:
+    return Parser(text=text).parse()
+
+
+def _syntax_check(logger: logging.Logger, experiment: Any) -> tuple[bool, Optional[str]]:
+    try:
+        _parse_diagram(experiment.generated_diagram)
+        return True, None
+    except Exception as e:
+        return False, str(e)
+
+
+def _graph_compare(
+    logger: logging.Logger,
+    graph_similarity: GraphSimilarity,
+    experiment: Any,
+    use_mask: bool,
+) -> tuple[Optional[dict], Optional[str]]:
+    try:
+        generated = _parse_diagram(experiment.generated_diagram)
+        reference = _parse_diagram(experiment.reference_diagram)
+
+        similarity = graph_similarity.compute_similarity(
+            generated.to_graph(),
+            reference.to_graph(),
+            use_name_prior=use_mask,
+        )
+
+        proj_sim = similarity.proj_matrix_sim
+        return (
+            {
+                "projection_matrix_similarity": proj_sim if not isnan(proj_sim) else "Error: Tried to divide by 0",
+                "greedy_matched_fraction": similarity.greedy_matched_frac,
+                "hungarian_matched_fraction": similarity.hungarian_matched_frac,
+            },
+            None,
+        )
+    except Exception as e:
+        logger.exception("Graph comparison failed: %s", e)
+        return None, f"Graph comparison failed: {str(e)}"
+
+
+def _get_llm() -> LLMQuery:
+    model_host = settings.get("LLM.model_host")
+    if model_host == "ollama":
+        return OLLama()
+    if model_host == "local":
+        return LocalModel()
+    if model_host == "llama_cpp":
+        return LlamaCppModel()
+    raise ValueError(f"Unsupported model host: {model_host}")
+
+
+def _llm_semantic_eval(logger: logging.Logger, experiment: Any) -> Any:
+    llm = _get_llm()
+    logger.info("Starting the LLM-based semantic evaluation")
+    result = llm.send(prompt=[], experiment=experiment, log=settings.get("LLM.log"))
+    logger.info("LLM-based semantic evaluation completed")
+    return result
+
+
+def _compute_embedding_matrix(
+    logger: logging.Logger,
+    embedder: CodeEmbedding,
+    date: Any,
+    group: list,
+) -> tuple[list[list[float]], list[str]]:
+    logger.info("Computing embedding matrix for date=%s", date)
+    start = time.perf_counter()
+
+    matrix = embedder.compute_embedding_matrix(group)
+    elapsed = time.perf_counter() - start
+
+    logger.info("Computed embedding matrix shape=%s for date=%s", matrix.shape, date)
+    logger.info("Embedding matrix computation took %.2f seconds", elapsed)
+
+    return matrix.tolist(), [exp.reference_name for exp in group]
