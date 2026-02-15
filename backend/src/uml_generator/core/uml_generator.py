@@ -23,10 +23,8 @@ logger = logging.getLogger(__name__)
 
 
 def run_experiment():
-    dir_path, datetime = init_logger(
-        run_type="experiments",
-        log_filename="uml_gen.log",
-    )
+    run_type = settings.get("RUN.run_type", "experiments")
+    dir_path, datetime = init_logger(run_type=run_type, log_filename="uml_gen.log")
 
     prompts_ids = settings.get("LLM.inference")
     prompts = get_examples(prompts_ids)
