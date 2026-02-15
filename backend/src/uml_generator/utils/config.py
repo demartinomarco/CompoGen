@@ -167,7 +167,7 @@ def setup_config(argv: Optional[list[str]] = None) -> Dynaconf:
             metavar=metavar,
         )
 
-    args = parser.parse_args(argv)
+    args, _ = parser.parse_known_args(argv)
 
     # Apply CLI overrides (ignore --config)
     for dest, value in vars(args).items():
