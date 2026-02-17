@@ -42,11 +42,11 @@ inference = [
   'polimi/20230113',
   'polimi/20240719',
 ]
-model_host = 'gemini' # 'ollama', 'local', 'llama_cpp', 'gemini', 'openai', or 'mistralai'
+model_host = 'mistralai' # 'ollama', 'local', 'llama_cpp', 'gemini', 'openai', or 'mistralai'
 grammar_in_prompt = true
 grammar_file = "resources/configs/plantuml_component_diagram.gbnf"
 use_system_prompt = true
-system_prompt_file = "resources/configs/system_messages/diagram_generation.jinja"
+system_prompt_file = "resources/configs/generation/chat.system.jinja"
 
 [LLM.LocalModel]
 model = 'mistralai/Mistral-7B-Instruct-v0.3'
@@ -57,15 +57,15 @@ url = 'http://100.104.96.232:11434/api/chat'
 model = 'llama3.1:8b'
 
 [LLM.LLamaCPPModel]
-mode = "completion"
-text_completion_messages_template_file = "resources/configs/templates/diagram_generation.jinja"
+mode = "chat"
+text_completion_messages_template_file = "resources/configs/evaluation/chat.extrinsic.jinja"
 model_path = "models/Llama-3.2-3B-Instruct-Q4_K_M.gguf"
 n_ctx = 4096
 n_threads = 12
 cpu = false
 temperature = 0.3
 top_k = 1
-max_new_tokens = 512
+max_new_tokens = 256
 repeat_penalty = 1.15 # try 1.10–1.25
 repeat_last_n = 256
 stop = ["@enduml"]
@@ -80,10 +80,10 @@ components_names_similarity_threshold = 0.75
 syntax_check = true
 graph_comparison = true
 graph_masking = true
-# The model will use the same settings as defined in the [LLM.LLamaCPPModel] section and subsections
 # Instric or extrinsic evaluation depends on the presence of reference component diagrams in the Jinja2 temaplate
-# Currently, this evaluation can only be run using LlamaCPP as a model host
+# If using LlamaCPP as a model host, set the template and other LLM settings in the [LLM.LLamaCPPModel] section, otherwise set the template here
 semantic_evaluation = true
+semantic_evaluation_template = "resources/configs/evaluation/chat.extrinsic.jinja"
 embedding_matrix = true
 text_code_embedding_similarity = true
 
@@ -94,9 +94,9 @@ top_k = 1
 
 [LLM.OpenAI]
 model = 'gpt-5.2-2025-12-11' # Use snapshot for consistent performance
-temperature = 1.0
+temperature = 0
 
 [LLM.MistralAI]
 model = 'mistral-large-2512' # Use snapshot for consistent performance
-temperature = 0.7
+temperature = 0
 stop = ["@enduml"]
