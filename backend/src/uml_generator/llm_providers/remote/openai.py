@@ -2,7 +2,10 @@ import logging
 from typing import List, Optional
 
 from openai import OpenAI as OpenAIClient
-from openai.types.responses import ResponseInputItemParam, ResponseInputMessageContentListParam
+from openai.types.responses import (
+    ResponseInputItemParam,
+    ResponseInputMessageContentListParam,
+)
 
 from uml_generator.core.data_loader import Experiment
 from uml_generator.llm_providers.llm_query import LLMQuery
@@ -22,12 +25,12 @@ class OpenAI(LLMQuery):
         prompt: List[Message],
         experiment: Experiment | None = None,
     ) -> str:
-        contents, system_instruction = self._messages_to_contents(prompt)
+        contents = self._messages_to_contents(prompt)
         self.last_prompt = msgs_to_str(prompt)
 
         response = self.client.responses.create(
             model=self.model,
-            instructions=system_instruction or None,
+            instructions=self.system_message if self.use_system_prompt else None,
             input=contents,
             temperature=self.config.get("temperature"),
         )
@@ -35,15 +38,13 @@ class OpenAI(LLMQuery):
         return response.output_text
 
     @staticmethod
-    def _messages_to_contents(messages: List[Message]) -> tuple[List[ResponseInputItemParam], Optional[str]]:
-        system_instruction: str = ""
+    def _messages_to_contents(messages: List[Message]) -> List[ResponseInputItemParam]:
         contents: List[ResponseInputItemParam] = []
 
         for m in messages:
-            if m.role == "system":
-                system_instruction = m.content
-                continue
-            content: ResponseInputMessageContentListParam = [{"type": "input_text", "text": m.content}]
+            content: ResponseInputMessageContentListParam = [
+                {"type": "input_text", "text": m.content}
+            ]
 
             contents.append(
                 {
@@ -52,4 +53,4 @@ class OpenAI(LLMQuery):
                 }
             )
 
-        return contents, system_instruction
+        return contents

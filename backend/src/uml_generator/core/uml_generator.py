@@ -48,9 +48,26 @@ def run_experiment():
         try:
             few_shot_messages = get_few_shot_messages(trace_message)
 
-            logger.info("Generating diagram for prompt %s (%s/%s)", prompt_id, i + 1, len(prompts_ids))
-            generated_diagram = llm.send(few_shot_messages + [trace_message])
-            result = {"experiment_id": f"{datetime}/{prompt_id}", "generation_time": f"{llm.last_exec_time}"}
+            logger.info(
+                "Generating diagram for prompt %s (%s/%s)",
+                prompt_id,
+                i + 1,
+                len(prompts_ids),
+            )
+
+            messages = few_shot_messages + [trace_message]
+            # Only add system prompt if running remote models, of if llama_cpp is running in chat mode
+            if llm.use_system_prompt and (
+                settings.get("LLM.model_host") != "llama_cpp"
+                or settings.get("LLM.LLamaCPPModel.mode") == "chat"
+            ):
+                messages = [llm.system_message] + messages
+
+            generated_diagram = llm.send(messages)
+            result = {
+                "experiment_id": f"{datetime}/{prompt_id}",
+                "generation_time": f"{llm.last_exec_time}",
+            }
             data["generation"].append(result)
 
             logger.info("Saving generated diagram to file")
@@ -67,10 +84,17 @@ def run_experiment():
         json.dump(data, f, indent=2)
 
 
-def save_diagram_and_prompt_to_file(generated_diagram: str, dir_path: Path, prompt_id: int, llm: LLMQuery):
+def save_diagram_and_prompt_to_file(
+    generated_diagram: str, dir_path: Path, prompt_id: int, llm: LLMQuery
+):
     os.makedirs(dir_path / str(prompt_id), exist_ok=True)
     if llm.last_prompt is not None:
-        with open(dir_path / str(prompt_id) / "prompt.txt", "x", encoding="utf-8", newline="\n") as f:
+        with open(
+            dir_path / str(prompt_id) / "prompt.txt",
+            "x",
+            encoding="utf-8",
+            newline="\n",
+        ) as f:
             f.write(llm.last_prompt)
     with open(dir_path / str(prompt_id) / "component_diagram.txt", "x") as f:
         f.write(generated_diagram)
@@ -90,20 +114,30 @@ def get_few_shot_messages(to_be_excluded: Message) -> list[Message]:
         seed = settings.get("seed", 23)
         examples_number = settings.get("FewShot.num_examples")
         if examples_number > len(examples):
-            logger.error(f"Requested {examples_number} few-shot examples, but only {len(examples)} available.")
-            raise ValueError(f"Requested {examples_number} few-shot examples, but only {len(examples)} available.")
+            logger.error(
+                f"Requested {examples_number} few-shot examples, but only {len(examples)} available."
+            )
+            raise ValueError(
+                f"Requested {examples_number} few-shot examples, but only {len(examples)} available."
+            )
 
         rng = random.Random(seed)
-        few_shot_pairs: list[tuple[Message, Message]] = rng.sample(examples, k=examples_number)
+        few_shot_pairs: list[tuple[Message, Message]] = rng.sample(
+            examples, k=examples_number
+        )
     elif settings.get("FewShot.mode") == "fixed":
         logger.info("Loading few-shot examples in fixed mode")
-        few_shot_pairs: list[tuple[Message, Message]] = get_examples(settings.get("FewShot.examples"))
+        few_shot_pairs: list[tuple[Message, Message]] = get_examples(
+            settings.get("FewShot.examples")
+        )
     else:
         logger.error(f"Unsupported few-shot mode: {settings.get('FewShot.mode')}")
         raise ValueError(f"Unsupported few-shot mode: {settings.get('FewShot.mode')}")
 
     # flatten list[tuple[Message, Message]] to  list[Message, Message]
-    few_shot_messages: list[Message] = [message for example in few_shot_pairs for message in example]
+    few_shot_messages: list[Message] = [
+        message for example in few_shot_pairs for message in example
+    ]
     return few_shot_messages
 
 
