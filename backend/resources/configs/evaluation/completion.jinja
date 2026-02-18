@@ -6,12 +6,12 @@ The diagrams, written using the *PlantUML* standard, should represent the archit
 
 For a given system, the evaluation consists of the following parts:
 
-- An informal specification expressed in *natural language* describing a software system.{% if experiment.reference_diagram  %}
+- An informal specification expressed in *natural language* describing a software system.{% if extrinsic  %}
 - A *reference* component diagram, created by experts, that represents the architecture described by the specification.{% endif %}
 - A *candidate* component diagram that *should represent* the architecture described by the specification.
 - An evaluation question to assess the validity of the candidate diagram and the response to that question.
 
-Each candidate diagram for a given system is evaluated asking whether it is correct and complete according to the specification{% if experiment.reference_diagram %} and the solution proposed by the reference diagram{% endif %}.
+Each candidate diagram for a given system is evaluated asking whether it is correct and complete according to the specification{% if extrinsic %} and the solution proposed by the reference diagram{% endif %}.
 The evaluation should be done taking into account both syntax and semantics
 The outcome of the evaluation can be either `True` (meaning the diagram is correct and complete) or `False` (meaning the diagram is incorrect or incomplete).
 
@@ -22,213 +22,28 @@ A diagram is considered:
 
 ---
 
-## System 1
+{% for example in examples %}## System {{ loop.index }}
 
 ### Specification
 
-We want to build an application, KitchenDesigner, that allows users to define the layout of kitchens and to insert in such layouts the furniture and appliances (refrigerators, stoves, dishwashers, etc.) that go in them.
-For simplicity, we consider only rooms that have rectangular shape. Users can define the physical features of the room (length, width, height). Moreover, they can add pieces of furniture and appliances, and move them around. The position of each piece of furniture/appliance is given by the 3D coordinates of the lower left corner of the bottom side of the item, and by its orientation (which is the angle with respect to the x axis, and which can only be a multiple of 90 degrees).
-Users register with the application to be able to store and retrieve their designs. After a user finalizes his/her kitchen design, he/she can ask to have the kitchen delivered to a desired address; in this case, the kitchen is sent to production, and the user is given a probable date of delivery (producing a kitchen can take a few days, or even weeks). For simplicity, we do not consider payment. When the kitchen is ready to be delivered, the user is notified of the confirmed date of delivery.
-The system keeps track of the designs created by users, to identify the most common combinations of pieces of furniture and appliances. Hence, upon request by a user, given a draft layout for the kitchen, the system returns a list of possible pieces of furniture and appliances that might be added to that kitchen.
-
-Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.
-{% if experiment.reference_diagram  %}
+{{ example.specification }}
+{% if extrinsic  %}
 ### Reference Diagram
 
 ```plantuml
-@startuml
-[UserApp] -- UserAppI
-[UserApp] --( UserManagerI
-[UserApp] --( KitchenManagerI
-[UserApp] --( OrderManagerI
-[UserManager] -- UserManagerI
-[UserManager] --( DataManagerI
-[KitchenManager] -- KitchenManagerI
-[KitchenManager] --( SuggestionManagerI
-[KitchenManager] --( DataManagerI
-[SuggestionManager] -- SuggestionManagerI
-[SuggestionManager] --( DataManagerI
-[OrderManager] -- OrderManagerI
-[OrderManager] -- OrderManager2FactoryI
-[OrderManager] --( DataManagerI
-[OrderManager] --( NotificationManagerI
-[NotificationManager] -- NotificationManagerI
-[NotificationManager] -- EmailServiceI
-[DataManager] -- DataManagerI
-@enduml
+{{ example.reference }}
 ```
 {% endif %}
 ### Candidate Diagram
 
 ```plantuml
-@startuml
-[User] --> Authenticate
-[User] --> KitchenDesigner
-[User] --> KitchenDesigner
-[User] --> KitchenDesigner
-[User] --> KitchenDesigner
-[User] --> KitchenDesigner
-[User] --> KitchenDesigner
-[User] --> KitchenDesigner
-@enduml
+{{ example.candidate }}
 ```
 
 ### Evaluation
 
-Q: Is the candidate diagram correct and complete according to the specification{% if experiment.reference_diagram %} and the solution proposed by the reference diagram{% endif %}?
+Q: Is the candidate diagram correct and complete according to the specification{% if extrinsic %} and the solution proposed by the reference diagram{% endif %}?
 
-A: False
+A:{% if example.label %} {{ example.label }}
 
-## System 2
-
-### Specification
-
-Your company has been tasked to develop a system that handles the admission applications that parents send, on behalf of their children, to the high schools of a metropolitan area. Parents can send admission applications to multiple schools. Before sending an application, they must register their child in the system; the registration includes login credentials (username and password), the personal data of the child (first name, last name, birth date, etc.), the name of at least one parent, contact information (which must include an email address and a phone number), the name of the last school they attended, and the list of grades (which includes the obtained score, from 1 to 10, for each subject). Each application is assigned an identifier by the system, to allow parents to check its status after sending it (which can be “accepted”, “rejected”, or “not evaluated”). Parents can withdraw applications previously sent. They can also ask the system to be notified by email when the outcome of the evaluation of an application is available.
-School administrators use the system to check the applications sent to their schools and to approve/reject them. In particular, they can retrieve the list of applications sent to their schools that have yet to be evaluated; they can also leave comments on the applications, and they can decide to accept or reject the applications. Administrators can also set a preference to receive a notification, in the form of an email, when a new application is sent to their school.
-
-Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.
-{% if experiment.reference_diagram  %}
-### Reference Diagram
-
-```plantuml
-@startuml
-[SystemAdminUI] --( SystemAdminOps
-[SystemAdminUI] --( UserManagerI
-[UserManager] --( UserManagerI
-[ParentUI] --( UserManagerI
-[ParentUI] --( ParentOps
-[ParentUI] --( ApplicationManager2ParentI
-[SchoolAdminUI] --( SchoolAdminOps
-[SchoolAdminUI] --( ApplicationManager2SchoolAminI
-[SchoolAdminUI] --( UserManagerI
-[ApplicationManager] -- ApplicationManager2ParentI
-[ApplicationManager] -- ApplicationManager2SchoolAminI
-[ApplicationManager] --( NotificationManagerI
-[ApplicationManager] --( StorageI
-[NotificationManager] --( SMTPServer
-[NotificationManager] -- NotificationManagerI
-[Storage] -- StorageI
-@enduml
-```
-{% endif %}
-### Candidate Diagram
-
-```plantuml
-@startuml
-[ParentApp] --( RegistrationI
-[ParentApp] --( LoginI
-[ParentApp] --( ApplicationI
-[ParentApp] --( NotificationI
-[AdminApp] --( LoginI
-[AdminApp] --( ApplicationI
-[AdminApp] --( NotificationI
-[UserManager] -- RegistrationI
-[UserManager] -- LoginI
-[UserManager] --( GetterSetterI
-[ApplicationManager] --( GetterSetterI
-[ApplicationManager] -- ApplicationI
-[ApplicationManager] --( NotificationI
-[NotificationManager] --( GetterSetterI
-[NotificationManager] -- NotificationI
-[NotificationManager] --( EmailI
-[EmailService] -- EmailI
-[DataHandler] -- GetterSetterI
-@enduml
-```
-
-### Evaluation
-
-Q: Is the candidate diagram correct and complete according to the specification{% if experiment.reference_diagram %} and the solution proposed by the reference diagram{% endif %}?
-
-A: True
-
-## System 3
-
-### Specification
-
-Copilot is a driver-assistance system that helps car drivers with some autonomous operations: lane keeping, cruise control, and emergency braking. To achieve autonomous capabilities, the car is equipped with a combination of sensors and actuators interacting with the software pieces of Copilot to perceive the environment and make driving decisions. In particular, the vehicle has one or more camera sensors (for visual perception) and one or more Lidar sensors (to measure distances). All sensors collect data and periodically wake up Copilot, which  can then retrieve the data from them. Copilot logs the data and calculates proper commands to be issued to (external) actuators uniquely identified through an alphanumeric ID. A command includes the ID of the target actuator, a set of numeric values (quantities to be actuated) and a timestamp. The car may be equipped with several actuators; for instance, the Braking System (BS) is expected to reduce the cruise speed up to a certain given value.
-Copilot requires the driver to always monitor the driving and be prepared to take control at a moment's notice. The driver can engage (activate) or disengage (deactivate) the autonomous operations at will using hard buttons on the steering wheel. When the autonomous mode is disengaged, Copilot keeps logging data, but it does not issue any commands. When the autonomous mode is engaged, Copilot periodically prompts the driver to take control of the steering wheel by initiating small movements. If the driver responds with a slight movement, the autonomous mode remains engaged. If the driver applies too much force (exceeding a pre-defined threshold), Copilot disengages immediately the autonomous mode. If the driver does not take control of the steering wheel within a certain time frame, Copilot emits an alarm until the driver resumes full control of the car.
-
-All sensors collect data and periodically wake up one or more Copilot components called consumer that can retrieve the data from them. The set of consumers include a simple logger (in charge of storing historical data) and a feature coordinator component. The feature coordinator uses one or more driving features which calculate proper commands to be issued to actuators. The currently foreseen features are: Automated Lane Keeping (ALK), Adaptive Cruise Control (ACC) and Automated Emergency Braking (AEB).
-Based on the commands produced by the driving features, the feature coordinator determines the sequence of commands to be sent to one or more actuators.
-
-Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.
-{% if experiment.reference_diagram  %}
-### Reference Diagram
-
-```plantuml
-@startuml
-[ExternalInputsManager] -- SteeringWheelDetectionI
-[ExternalInputsManager] -- EngagementButtonI
-[ExternalInputsManager] -- SensorManagerI
-[ExternalInputsManager] --( SensorI
-[ExternalInputsManager] --( SteeringWheelI
-[ExternalInputsManager] --( DataI
-[SimpleLogger] -- DataI
-[FeatureCoordinator] -- DataI
-[FeatureCoordinator] --( ActuatorManagerI
-[FeatureCoordinator] --( FeatureI
-[ActuatorManager] -- ActuatorManagerI
-[ActuatorManager] --( ActuatorI
-[AutomatedEmergencyBraking] -- FeatureI
-[AdaptiveCruiseControl] -- FeatureI
-[AutomatedLaneKeeping] -- FeatureI
-@enduml
-```
-{% endif %}
-### Candidate Diagram
-
-```plantuml
-@startuml
-[SensorManager] --( SensorDataI
-[SensorManager] --( SensorControlI
-[SensorManager] --( SensorStatusI
-[SensorManager] --( SensorEventI
-[SensorManager] --( SensorConfigI
-[SensorManager] --( SensorLogI
-[SensorManager] --( SensorAlertI
-[SensorManager] --( SensorDiagnosisI
-[SensorManager] --( SensorEventAlertI
-[SensorManager] --( SensorEventCommandI
-[SensorManager] --( SensorEventFeedbackI
-[SensorManager] --( SensorEventStatusI
-[SensorManager] --( SensorEventControlI
-[SensorManager] --( SensorEventConfigurationI
-[SensorManager] --( SensorEventLogI
-[SensorManager] --( SensorEventHealthI
-[SensorManager] --( SensorEventMaintenanceI
-[SensorManager] --( SensorEventCalibrationI
-[SensorManager] --( SensorEventDiagnosisI
-[SensorManager] --( SensorEventUpdateI
-[SensorManager] --( SensorEventUpgradeI
-[SensorManager] --( SensorEventFirmwareI
-@enduml
-```
-
-## Evaluation
-
-Q: Is the candidate diagram correct and complete according to the specification{% if experiment.reference_diagram %} and the solution proposed by the reference diagram{% endif %}?
-
-A: False
-
-## Specification
-
-{{ experiment.reference_description }}
-{% if experiment.reference_diagram  %}
-## Reference Diagram
-
-```plantuml
-{{ experiment.reference_diagram }}
-```
-{% endif %}
-## Candidate Diagram
-
-```plantuml
-{{ experiment.generated_diagram }}
-```
-
-## Evaluation
-
-Q: Is the candidate diagram correct and complete according to the specification{% if experiment.reference_diagram %} and the solution proposed by the reference diagram{% endif %}?
-
-A:
+{% else %}{% endif %}{% endfor %}
