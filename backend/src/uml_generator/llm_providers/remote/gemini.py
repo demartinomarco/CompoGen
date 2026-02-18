@@ -22,7 +22,7 @@ class Gemini(LLMQuery):
         prompt: List[Message],
         experiment: Experiment | None = None,
     ) -> str:
-        contents, system_instruction = self._messages_to_contents(prompt)
+        contents = self._messages_to_contents(prompt)
         self.last_prompt = msgs_to_str(prompt)
 
         response = self.client.models.generate_content(
@@ -30,24 +30,23 @@ class Gemini(LLMQuery):
             config=types.GenerateContentConfig(
                 temperature=self.config.get("temperature"),
                 top_k=self.config.get("top_k"),
-                system_instruction=system_instruction,
+                system_instruction=self.system_message
+                if self.use_system_prompt
+                else None,
             ),
             contents=contents,
         )
-        
+
         return response.text
 
     @staticmethod
-    def _messages_to_contents(messages: List[Message]) -> tuple[List[types.Content], Optional[str]]:
-        system_instruction: str = ""
+    def _messages_to_contents(messages: List[Message]) -> List[types.Content]:
         contents: list[types.Content] = []
 
         for m in messages:
-            if m.role == "system":
-                system_instruction = m.content
-                continue
-
             role = "user" if m.role == "user" else "model"  # assistant -> model
-            contents.append(types.Content(role=role, parts=[types.Part.from_text(text=m.content)]))
+            contents.append(
+                types.Content(role=role, parts=[types.Part.from_text(text=m.content)])
+            )
 
-        return contents, system_instruction
+        return contents

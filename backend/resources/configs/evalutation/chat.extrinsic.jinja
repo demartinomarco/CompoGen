@@ -1,24 +1,18 @@
-{# ================================
-Intrinsic UML Component Diagram Coverage Check (Boolean Output)
-Inputs expected:
-- experiment.generated_diagram: str (candidate PlantUML component diagram text)
-- experiment.reference_description: str (informal natural-language specification of the software system)
-================================ #}
+<system># Component Diagram Coverage Check
 
-# Component Diagram Coverage Check
-
-You are an *intrinsic* evaluator for UML *component diagrams*.
+You are an *extrinsic* evaluator for UML *component diagrams*.
 
 You will receive:
 
 - An *informal specification* expressed in *natural language* describing a software system.
+- A *reference component diagram* (PlantUML text), created by experts, that represents the architecture described by the specification.
 - A *candidate component diagram* (PlantUML text) that *should represent* the architecture described by the specification.
 
 ## Task
 
-Evaluate whether the *candidate diagram* is *correct and complete* with respect to the *informal specification*.
+Evaluate whether the *candidate diagram* is *correct and complete* with respect to the *informal specification* and the *reference component diagram*.
 
-That means you must check, based *only* on what the specification states or clearly implies, that the diagram:
+That means you must check, based only on what the *specification states or clearly implies*, and using the *reference diagram* as the authoritative structural interpretation, that the candidate diagram:
 
 - Includes the *necessary components and interfaces*.
 - Does *not* introduce *incorrect* or *unjustified* elements that contradict the specification.
@@ -29,10 +23,8 @@ Output *exactly one token*:
 
 - `true` if the diagram *covers all required aspects* of the specification and is *semantically correct*.
 - `false` otherwise.
-
----
-
-## Specification
+</system>
+<user>## Specification
 
 We want to build an application, KitchenDesigner, that allows users to define the layout of kitchens and to insert in such layouts the furniture and appliances (refrigerators, stoves, dishwashers, etc.) that go in them.
 For simplicity, we consider only rooms that have rectangular shape. Users can define the physical features of the room (length, width, height). Moreover, they can add pieces of furniture and appliances, and move them around. The position of each piece of furniture/appliance is given by the 3D coordinates of the lower left corner of the bottom side of the item, and by its orientation (which is the angle with respect to the x axis, and which can only be a multiple of 90 degrees).
@@ -40,6 +32,31 @@ Users register with the application to be able to store and retrieve their desig
 The system keeps track of the designs created by users, to identify the most common combinations of pieces of furniture and appliances. Hence, upon request by a user, given a draft layout for the kitchen, the system returns a list of possible pieces of furniture and appliances that might be added to that kitchen.
 
 Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.
+
+## Reference Diagram
+
+```plantuml
+@startuml
+[UserApp] -- UserAppI
+[UserApp] --( UserManagerI
+[UserApp] --( KitchenManagerI
+[UserApp] --( OrderManagerI
+[UserManager] -- UserManagerI
+[UserManager] --( DataManagerI
+[KitchenManager] -- KitchenManagerI
+[KitchenManager] --( SuggestionManagerI
+[KitchenManager] --( DataManagerI
+[SuggestionManager] -- SuggestionManagerI
+[SuggestionManager] --( DataManagerI
+[OrderManager] -- OrderManagerI
+[OrderManager] -- OrderManager2FactoryI
+[OrderManager] --( DataManagerI
+[OrderManager] --( NotificationManagerI
+[NotificationManager] -- NotificationManagerI
+[NotificationManager] -- EmailServiceI
+[DataManager] -- DataManagerI
+@enduml
+```
 
 ## Candidate Diagram
 
@@ -57,16 +74,36 @@ Define the architecture of the system through a suitable PlantUML component diag
 ```
 
 ## Evaluation
-
-false
-
-
-## Specification
+</user><assistant>false</assistant>
+<user>## Specification
 
 Your company has been tasked to develop a system that handles the admission applications that parents send, on behalf of their children, to the high schools of a metropolitan area. Parents can send admission applications to multiple schools. Before sending an application, they must register their child in the system; the registration includes login credentials (username and password), the personal data of the child (first name, last name, birth date, etc.), the name of at least one parent, contact information (which must include an email address and a phone number), the name of the last school they attended, and the list of grades (which includes the obtained score, from 1 to 10, for each subject). Each application is assigned an identifier by the system, to allow parents to check its status after sending it (which can be “accepted”, “rejected”, or “not evaluated”). Parents can withdraw applications previously sent. They can also ask the system to be notified by email when the outcome of the evaluation of an application is available.
 School administrators use the system to check the applications sent to their schools and to approve/reject them. In particular, they can retrieve the list of applications sent to their schools that have yet to be evaluated; they can also leave comments on the applications, and they can decide to accept or reject the applications. Administrators can also set a preference to receive a notification, in the form of an email, when a new application is sent to their school.
 
 Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.
+
+## Reference Diagram
+
+```plantuml
+@startuml
+[SystemAdminUI] --( SystemAdminOps
+[SystemAdminUI] --( UserManagerI
+[UserManager] --( UserManagerI
+[ParentUI] --( UserManagerI
+[ParentUI] --( ParentOps
+[ParentUI] --( ApplicationManager2ParentI
+[SchoolAdminUI] --( SchoolAdminOps
+[SchoolAdminUI] --( ApplicationManager2SchoolAminI
+[SchoolAdminUI] --( UserManagerI
+[ApplicationManager] -- ApplicationManager2ParentI
+[ApplicationManager] -- ApplicationManager2SchoolAminI
+[ApplicationManager] --( NotificationManagerI
+[ApplicationManager] --( StorageI
+[NotificationManager] --( SMTPServer
+[NotificationManager] -- NotificationManagerI
+[Storage] -- StorageI
+@enduml
+```
 
 ## Candidate Diagram
 
@@ -94,10 +131,8 @@ Define the architecture of the system through a suitable PlantUML component diag
 ```
 
 ## Evaluation
-
-true
-
-
+</user><assistant>true</assistant>
+<user>
 ## Specification
 
 Copilot is a driver-assistance system that helps car drivers with some autonomous operations: lane keeping, cruise control, and emergency braking. To achieve autonomous capabilities, the car is equipped with a combination of sensors and actuators interacting with the software pieces of Copilot to perceive the environment and make driving decisions. In particular, the vehicle has one or more camera sensors (for visual perception) and one or more Lidar sensors (to measure distances). All sensors collect data and periodically wake up Copilot, which  can then retrieve the data from them. Copilot logs the data and calculates proper commands to be issued to (external) actuators uniquely identified through an alphanumeric ID. A command includes the ID of the target actuator, a set of numeric values (quantities to be actuated) and a timestamp. The car may be equipped with several actuators; for instance, the Braking System (BS) is expected to reduce the cruise speed up to a certain given value.
@@ -107,6 +142,28 @@ All sensors collect data and periodically wake up one or more Copilot components
 Based on the commands produced by the driving features, the feature coordinator determines the sequence of commands to be sent to one or more actuators.
 
 Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.
+
+## Reference Diagram
+
+```plantuml
+@startuml
+[ExternalInputsManager] -- SteeringWheelDetectionI
+[ExternalInputsManager] -- EngagementButtonI
+[ExternalInputsManager] -- SensorManagerI
+[ExternalInputsManager] --( SensorI
+[ExternalInputsManager] --( SteeringWheelI
+[ExternalInputsManager] --( DataI
+[SimpleLogger] -- DataI
+[FeatureCoordinator] -- DataI
+[FeatureCoordinator] --( ActuatorManagerI
+[FeatureCoordinator] --( FeatureI
+[ActuatorManager] -- ActuatorManagerI
+[ActuatorManager] --( ActuatorI
+[AutomatedEmergencyBraking] -- FeatureI
+[AdaptiveCruiseControl] -- FeatureI
+[AutomatedLaneKeeping] -- FeatureI
+@enduml
+```
 
 ## Candidate Diagram
 
@@ -138,13 +195,17 @@ Define the architecture of the system through a suitable PlantUML component diag
 ```
 
 ## Evaluation
-
-false
-
-
+</user><assistant>false</assistant>
+<user>
 ## Specification
 
 {{ experiment.reference_description }}
+
+## Candidate Diagram
+
+```plantuml
+{{ experiment.reference_diagram }}
+```
 
 ## Candidate Diagram
 
@@ -153,3 +214,4 @@ false
 ```
 
 ## Evaluation
+</user>

@@ -64,8 +64,6 @@ class LlamaCppModel(LLMQuery):
             if self.use_system_prompt:
                 prompt = [self.system_message] + prompt
             messages = [m.to_dict() for m in prompt]
-            if experiment:
-                messages.append(Message.user(self.completion_template.render(experiment=experiment)).to_dict())
 
             self.last_prompt = format_prompt_like_llamacpp(self.llm, messages)
 
