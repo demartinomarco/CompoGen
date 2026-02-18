@@ -1,32 +1,30 @@
-# Component Diagram Coverage Check
+# Component Diagram Evaluation
 
-You are an *extrinsic* evaluator for UML *component diagrams*.
+The following are examples *component diagrams* evaluations.
+The component diagrams under evaluation are generated from *informal specifications* expressed in *natural language*.
+The diagrams, written using the *PlantUML* standard, should represent the architectural view of the software system described in the specifications.
 
-You will receive:
+For a given system, the evaluation consists of the following parts:
 
-- An *informal specification* expressed in *natural language* describing a software system.
-- A *reference component diagram* (PlantUML text), created by experts, that represents the architecture described by the specification.
-- A *candidate component diagram* (PlantUML text) that *should represent* the architecture described by the specification.
+- An informal specification expressed in *natural language* describing a software system.{% if experiment.reference_diagram  %}
+- A *reference* component diagram, created by experts, that represents the architecture described by the specification.{% endif %}
+- A *candidate* component diagram that *should represent* the architecture described by the specification.
+- An evaluation question to assess the validity of the candidate diagram and the response to such question.
 
-## Task
+Each candidate diagram for a given system is evaluated asking whether it is correct and complete according to the specification{% if experiment.reference_diagram %} and the solution proposed by the reference diagram{% endif %}.
+The evaluation should be done taking into account both syntax and semantics
+The outcome of the evaluation can be either `True` (meaning the diagram is correct and complete) or `False` (meaning the diagram is incorrect or incomplete).
 
-Evaluate whether the *candidate diagram* is *correct and complete* with respect to the *informal specification* and the *reference component diagram*.
+A diagram is considered:
 
-That means you must check, based only on what the *specification states or clearly implies*, and using the *reference diagram* as the authoritative structural interpretation, that the candidate diagram:
-
-- Includes the *necessary components and interfaces*.
-- Does *not* introduce *incorrect* or *unjustified* elements that contradict the specification.
-
-## Output requirement
-
-Output *exactly one token*:
-
-- `true` if the diagram *covers all required aspects* of the specification and is *semantically correct*.
-- `false` otherwise.
+- *Correct* if and only if it represents the architecture described by the specification.
+- *Complete* if and only if it contains all the components and interfaces described by the specification.
 
 ---
 
-## Specification
+## System 1
+
+### Specification
 
 We want to build an application, KitchenDesigner, that allows users to define the layout of kitchens and to insert in such layouts the furniture and appliances (refrigerators, stoves, dishwashers, etc.) that go in them.
 For simplicity, we consider only rooms that have rectangular shape. Users can define the physical features of the room (length, width, height). Moreover, they can add pieces of furniture and appliances, and move them around. The position of each piece of furniture/appliance is given by the 3D coordinates of the lower left corner of the bottom side of the item, and by its orientation (which is the angle with respect to the x axis, and which can only be a multiple of 90 degrees).
@@ -35,7 +33,8 @@ The system keeps track of the designs created by users, to identify the most com
 
 Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.
 
-## Reference Diagram
+{% if experiment.reference_diagram  %}
+### Reference Diagram
 
 ```plantuml
 @startuml
@@ -59,8 +58,9 @@ Define the architecture of the system through a suitable PlantUML component diag
 [DataManager] -- DataManagerI
 @enduml
 ```
+{% endif %}
 
-## Candidate Diagram
+### Candidate Diagram
 
 ```plantuml
 @startuml
@@ -75,19 +75,23 @@ Define the architecture of the system through a suitable PlantUML component diag
 @enduml
 ```
 
-## Evaluation
+### Evaluation
 
-false
+Q: Is the candidate diagram correct and complete according to the specification{% if experiment.reference_diagram %} and the solution proposed by the reference diagram{% endif %}?
 
+A: False
 
-## Specification
+## System 2
+
+### Specification
 
 Your company has been tasked to develop a system that handles the admission applications that parents send, on behalf of their children, to the high schools of a metropolitan area. Parents can send admission applications to multiple schools. Before sending an application, they must register their child in the system; the registration includes login credentials (username and password), the personal data of the child (first name, last name, birth date, etc.), the name of at least one parent, contact information (which must include an email address and a phone number), the name of the last school they attended, and the list of grades (which includes the obtained score, from 1 to 10, for each subject). Each application is assigned an identifier by the system, to allow parents to check its status after sending it (which can be “accepted”, “rejected”, or “not evaluated”). Parents can withdraw applications previously sent. They can also ask the system to be notified by email when the outcome of the evaluation of an application is available.
 School administrators use the system to check the applications sent to their schools and to approve/reject them. In particular, they can retrieve the list of applications sent to their schools that have yet to be evaluated; they can also leave comments on the applications, and they can decide to accept or reject the applications. Administrators can also set a preference to receive a notification, in the form of an email, when a new application is sent to their school.
 
 Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.
 
-## Reference Diagram
+{% if experiment.reference_diagram  %}
+### Reference Diagram
 
 ```plantuml
 @startuml
@@ -109,8 +113,9 @@ Define the architecture of the system through a suitable PlantUML component diag
 [Storage] -- StorageI
 @enduml
 ```
+{% endif %}
 
-## Candidate Diagram
+### Candidate Diagram
 
 ```plantuml
 @startuml
@@ -135,12 +140,15 @@ Define the architecture of the system through a suitable PlantUML component diag
 @enduml
 ```
 
-## Evaluation
+### Evaluation
 
-true
+Q: Is the candidate diagram correct and complete according to the specification{% if experiment.reference_diagram %} and the solution proposed by the reference diagram{% endif %}?
 
+A: True
 
-## Specification
+## System 3
+
+### Specification
 
 Copilot is a driver-assistance system that helps car drivers with some autonomous operations: lane keeping, cruise control, and emergency braking. To achieve autonomous capabilities, the car is equipped with a combination of sensors and actuators interacting with the software pieces of Copilot to perceive the environment and make driving decisions. In particular, the vehicle has one or more camera sensors (for visual perception) and one or more Lidar sensors (to measure distances). All sensors collect data and periodically wake up Copilot, which  can then retrieve the data from them. Copilot logs the data and calculates proper commands to be issued to (external) actuators uniquely identified through an alphanumeric ID. A command includes the ID of the target actuator, a set of numeric values (quantities to be actuated) and a timestamp. The car may be equipped with several actuators; for instance, the Braking System (BS) is expected to reduce the cruise speed up to a certain given value.
 Copilot requires the driver to always monitor the driving and be prepared to take control at a moment's notice. The driver can engage (activate) or disengage (deactivate) the autonomous operations at will using hard buttons on the steering wheel. When the autonomous mode is disengaged, Copilot keeps logging data, but it does not issue any commands. When the autonomous mode is engaged, Copilot periodically prompts the driver to take control of the steering wheel by initiating small movements. If the driver responds with a slight movement, the autonomous mode remains engaged. If the driver applies too much force (exceeding a pre-defined threshold), Copilot disengages immediately the autonomous mode. If the driver does not take control of the steering wheel within a certain time frame, Copilot emits an alarm until the driver resumes full control of the car.
@@ -150,7 +158,8 @@ Based on the commands produced by the driving features, the feature coordinator 
 
 Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.
 
-## Reference Diagram
+{% if experiment.reference_diagram  %}
+### Reference Diagram
 
 ```plantuml
 @startuml
@@ -171,8 +180,9 @@ Define the architecture of the system through a suitable PlantUML component diag
 [AutomatedLaneKeeping] -- FeatureI
 @enduml
 ```
+{% endif %}
 
-## Candidate Diagram
+### Candidate Diagram
 
 ```plantuml
 @startuml
@@ -203,18 +213,21 @@ Define the architecture of the system through a suitable PlantUML component diag
 
 ## Evaluation
 
-false
+Q: Is the candidate diagram correct and complete according to the specification{% if experiment.reference_diagram %} and the solution proposed by the reference diagram{% endif %}?
 
+A: False
 
 ## Specification
 
 {{ experiment.reference_description }}
 
-## Candidate Diagram
+{% if experiment.reference_diagram  %}
+## Reference Diagram
 
 ```plantuml
 {{ experiment.reference_diagram }}
 ```
+{% endif %}
 
 ## Candidate Diagram
 
@@ -223,3 +236,7 @@ false
 ```
 
 ## Evaluation
+
+Q: Is the candidate diagram correct and complete according to the specification{% if experiment.reference_diagram %} and the solution proposed by the reference diagram{% endif %}?
+
+A:
