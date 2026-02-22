@@ -10,7 +10,7 @@
     "Evaluation.components_names_embedding_model": "Qwen/Qwen3-Embedding-0.6B",
     "Evaluation.components_names_similarity_threshold": 0.75,
 
-    "Evaluation.semantic_evaluation_template": "resources/configs/evaluation/chat.extrinsic.jinja",
+    "Evaluation.semantic_evaluation_completion_template": "resources/configs/evaluation/completion.jinja",
 
     "seed": 23
   },
