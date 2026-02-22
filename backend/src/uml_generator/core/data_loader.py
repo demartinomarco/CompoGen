@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 from dataclasses import dataclass
@@ -14,6 +15,68 @@ class Experiment:
     reference_name: str
     generated_diagram: str
     date: datetime
+
+
+@dataclass(frozen=True)
+class ChatTemplateExample:
+    """Single row used by the evaluation chat.jinja template."""
+
+    specification: str
+    candidate: str
+    reference: str | None = None
+    label: str | None = None
+
+
+def load_chat_template_examples_jsonl(path: str) -> list[ChatTemplateExample]:
+    """Load examples from a JSONL file using the builtin json module.
+
+    Each line must be a JSON object containing at least:
+      - specification: str
+      - candidate: str
+    Optional:
+      - reference: str
+      - label: str
+    """
+    examples: list[ChatTemplateExample] = []
+    with open(path, "r", encoding="utf-8") as f:
+        for lineno, line in enumerate(f, start=1):
+            line = line.strip()
+            if not line:
+                continue
+
+            try:
+                obj = json.loads(line)
+            except json.JSONDecodeError as e:
+                raise ValueError(f"Invalid JSON on line {lineno} of {path}: {e}") from e
+
+            if not isinstance(obj, dict):
+                raise ValueError(f"Expected JSON object on line {lineno} of {path}")
+
+            specification = obj.get("specification")
+            candidate = obj.get("candidate")
+            reference = obj.get("reference")
+            label = obj.get("label")
+
+            if not isinstance(specification, str) or not specification.strip():
+                raise ValueError(f"Missing/invalid 'specification' on line {lineno} of {path}")
+            if not isinstance(candidate, str) or not candidate.strip():
+                raise ValueError(f"Missing/invalid 'candidate' on line {lineno} of {path}")
+
+            if reference is not None and not isinstance(reference, str):
+                reference = str(reference)
+            if label is not None and not isinstance(label, str):
+                label = str(label)
+
+            examples.append(
+                ChatTemplateExample(
+                    specification=specification,
+                    candidate=candidate,
+                    reference=reference,
+                    label=label,
+                )
+            )
+
+    return examples
 
 
 def parse_timestamp(date_str: str) -> datetime | None:
@@ -42,17 +105,12 @@ def load_data_to_evaluate(
 
     logging.info("Loading reference diagrams")
     for root, _, files in os.walk(datasets_location):
-        if (
-            "system_specifications.txt" not in files
-            or "component_diagram.txt" not in files
-        ):
+        if "system_specifications.txt" not in files or "component_diagram.txt" not in files:
             continue
 
         rel_path = os.path.relpath(root, datasets_location)
 
-        with open(
-            os.path.join(root, "system_specifications.txt"), encoding="utf-8"
-        ) as f:
+        with open(os.path.join(root, "system_specifications.txt"), encoding="utf-8") as f:
             description = f.read().strip()
 
         with open(os.path.join(root, "component_diagram.txt"), encoding="utf-8") as f:
@@ -133,10 +191,7 @@ def load_examples(location: str) -> dict[str, tuple[Message, Message]]:
     example_files = {}
 
     for root, dirs, files in os.walk(location):
-        if (
-            "system_specifications.txt" not in files
-            or "component_diagram.txt" not in files
-        ):
+        if "system_specifications.txt" not in files or "component_diagram.txt" not in files:
             continue
 
         system_spec_file = os.path.join(root, "system_specifications.txt")

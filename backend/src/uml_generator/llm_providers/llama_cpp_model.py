@@ -52,6 +52,19 @@ class LlamaCppModel(LLMQuery):
             top_k=self.config.get("top_k", 1),
         )
 
+    def _send_raw(
+            self,
+            prompt: str,
+    ) -> str:
+        res = self.llm(
+            prompt,
+            max_tokens=self.config.get("max_new_tokens", 512),
+            temperature=self.config.get("temperature", 0.2),
+            grammar=self.grammar if self.use_grammar else None,
+            echo=False,
+        )
+        return res["choices"][0]["text"]
+
     def _send_impl(
         self,
         prompt: List[Message],

@@ -35,11 +35,15 @@ class LLMQuery(ABC):
         self,
         prompt: List[Message],
         experiment: "Experiment | None" = None,
+        rawText: str | None = None,
     ) -> str:
         start = time.perf_counter()
 
         try:
-            result = self._send_impl(prompt, experiment)
+            if rawText:
+                result = self._send_raw(rawText)
+            else:
+                result = self._send_impl(prompt, experiment)
             return result
         finally:
             self.last_exec_time = time.perf_counter() - start
@@ -53,5 +57,12 @@ class LLMQuery(ABC):
         self,
         prompt: List[Message],
         experiment: "Experiment | None" = None,
+    ) -> str:
+        pass
+
+    @abstractmethod
+    def _send_raw(
+        self,
+        prompt: str,
     ) -> str:
         pass

@@ -11,7 +11,7 @@ from typing import Any, Optional
 from jinja2 import Template
 
 from uml_generator import LocalModel, OLLama
-from uml_generator.core.data_loader import load_data_to_evaluate, parse_timestamp
+from uml_generator.core.data_loader import load_chat_template_examples_jsonl, load_data_to_evaluate, parse_timestamp
 from uml_generator.evalutation.code_embedding import CodeEmbedding
 from uml_generator.evalutation.graph_similarity import GraphSimilarity
 from uml_generator.evalutation.plantuml_parser import ComponentDiagram, Parser
@@ -92,9 +92,7 @@ def run_evaluation() -> None:
                     exp_entry["metrics"]["error"] = error
 
             if flags.semantic_evaluation:
-                exp_entry["metrics"]["llm_semantic_score"] = _llm_semantic_eval(
-                    logger, experiment
-                )
+                exp_entry["metrics"]["llm_semantic_score"] = _llm_semantic_eval(logger, experiment)
 
             group_entry["experiments"].append(exp_entry)
 
@@ -118,9 +116,7 @@ def run_evaluation() -> None:
 
 
 def _setup_run_dir() -> tuple[Path, str, logging.Logger]:
-    dir_path, run_datetime = init_logger(
-        run_type="evaluations", log_filename="uml_eval.log"
-    )
+    dir_path, run_datetime = init_logger(run_type="evaluations", log_filename="uml_eval.log")
 
     logger = logging.getLogger(__name__)
     logger.info("Saving config in %s/evaluation_config.toml", dir_path)
@@ -136,9 +132,7 @@ def _load_experiments() -> list:
     to_raw = settings.get("Evaluation.to_date")
     from_date = parse_timestamp(from_raw) if from_raw else None
     to_date = parse_timestamp(to_raw) if to_raw else None
-    return load_data_to_evaluate(
-        "./resources/datasets/", "./experiments/", from_date, to_date
-    )
+    return load_data_to_evaluate("./resources/datasets/", "./experiments/", from_date, to_date)
 
 
 def _get_flags() -> EvaluationFlags:
@@ -147,9 +141,7 @@ def _get_flags() -> EvaluationFlags:
         graph_comparison=bool(settings.get("Evaluation.graph_comparison")),
         semantic_evaluation=bool(settings.get("Evaluation.semantic_evaluation")),
         embedding_matrix=bool(settings.get("Evaluation.embedding_matrix")),
-        text_code_embedding=bool(
-            settings.get("Evaluation.text_code_embedding_similarity")
-        ),
+        text_code_embedding=bool(settings.get("Evaluation.text_code_embedding_similarity")),
         graph_masking=bool(settings.get("Evaluation.graph_masking")),
     )
 
@@ -165,9 +157,7 @@ def _parse_diagram(text: str) -> ComponentDiagram:
     return Parser(text=text).parse()
 
 
-def _syntax_check(
-    logger: logging.Logger, experiment: Any
-) -> tuple[bool, Optional[str]]:
+def _syntax_check(logger: logging.Logger, experiment: Any) -> tuple[bool, Optional[str]]:
     try:
         _parse_diagram(experiment.generated_diagram)
         return True, None
@@ -194,9 +184,7 @@ def _graph_compare(
         proj_sim = similarity.proj_matrix_sim
         return (
             {
-                "projection_matrix_similarity": proj_sim
-                if not isnan(proj_sim)
-                else "Error: Tried to divide by 0",
+                "projection_matrix_similarity": proj_sim if not isnan(proj_sim) else "Error: Tried to divide by 0",
                 "greedy_matched_fraction": similarity.greedy_matched_frac,
                 "hungarian_matched_fraction": similarity.hungarian_matched_frac,
             },
@@ -218,23 +206,28 @@ def _get_llm() -> LLMQuery:
     raise ValueError(f"Unsupported model host: {model_host}")
 
 
+examples = load_chat_template_examples_jsonl("data.jsonl")
 def _llm_semantic_eval(logger: logging.Logger, experiment: Any) -> Any:
     llm = _get_llm()
     logger.info("Starting the LLM-based semantic evaluation")
-    if (
-        settings.get("LLM.model_host") == "llama_cpp"
-        and settings.get("LLM.LLamaCPPModel.mode") == "completion"
-    ):
+
+    if settings.get("LLM.model_host") == "llama_cpp" and settings.get("LLM.LLamaCPPModel.mode") == "completion":
         # Let the class LLamaCppModel handle the prompt rendering internally for completion mode
-        result = llm.send(prompt=[], experiment=experiment)
+        result = llm.send(rawTex)
     else:
         with open(
-            settings.get("Evaluation.semantic_evaluation_template"),
+            settings.get("Evaluation.semantic_evaluation_completion_template"),
             "r",
             encoding="utf-8",
         ) as f:
             # Render the template into a list of messages, with system prompt and hard-coded few-shot examples if applicable
             rendered_template = Template(f.read()).render(experiment=experiment)
+
+        messages = Message.render_from_jinja(
+            settings.get("Evaluation.semantic_evaluation_chat_template"),
+            examples=examples,
+            extrinsic=True,  # or False
+        )
         messages = Message.parse_rendered_template(rendered_template)
         result = llm.send(prompt=messages)
     logger.info("LLM-based semantic evaluation completed")
