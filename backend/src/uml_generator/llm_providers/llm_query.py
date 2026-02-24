@@ -30,18 +30,24 @@ class LLMQuery(ABC):
                 self.system_message = Message.system(system_prompt_template.render(grammar=self.grammar_text))
             else:
                 self.system_message = Message.system(system_prompt_template.render())
+                
+    def set_system_message(self, system_message: str):
+        if not system_message.strip():
+            return
+        self.use_system_prompt = True
+        self.system_message = Message.system(system_message)
 
     def send(
         self,
         prompt: List[Message],
         experiment: "Experiment | None" = None,
-        rawText: str | None = None,
+        raw_text: str | None = None,
     ) -> str:
         start = time.perf_counter()
 
         try:
-            if rawText:
-                result = self._send_raw(rawText)
+            if raw_text:
+                result = self._send_raw(raw_text)
             else:
                 result = self._send_impl(prompt, experiment)
             return result

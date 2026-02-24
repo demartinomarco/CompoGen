@@ -83,6 +83,8 @@ graph_masking = true
 # Instric or extrinsic evaluation depends on the presence of reference component diagrams in the Jinja2 temaplate
 # If using LlamaCPP as a model host, set the template and other LLM settings in the [LLM.LLamaCPPModel] section, otherwise set the template here
 semantic_evaluation = true
+semantic_evaluation_type = "extrinsic" # "intrinsic" or "extrinsic"
+semantic_evalutation_few_shot_file = "resources/configs/evaluation/data.jsonl"
 semantic_evaluation_completion_template = "resources/configs/evaluation/completion.jinja"
 semantic_evaluation_chat_template = "resources/configs/evaluation/chat.jinja"
 embedding_matrix = true
