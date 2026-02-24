@@ -97,16 +97,25 @@ def run_evaluation() -> None:
 
             group_entry["experiments"].append(exp_entry)
 
-        if flags.embedding_matrix and embedder is not None:
-            matrix, order = _compute_embedding_matrix(logger, embedder, date, group)
-            group_entry["embedding_matrix"] = matrix
+        if embedder is not None and (flags.embedding_matrix or flags.text_code_embedding):
+            order = [exp.reference_name for exp in group]
             group_entry["embedding_order"] = order
 
+        if flags.embedding_matrix and embedder is not None:
+            group_entry["embedding_matrix"] = _compute_similarity_matrix(
+                logger=logger,
+                label="embedding_matrix",
+                date=date,
+                compute=lambda: embedder.compute_diag_diag_embedding_matrix(group),
+            )
+
         if flags.text_code_embedding and embedder is not None:
-            text_code_scores = embedder.computer_text_diagram_embedding(group)
-            group_entry["text_code_embedding_similarity"] = text_code_scores.tolist()
-            if "embedding_order" not in group_entry:
-                group_entry["embedding_order"] = [exp.reference_name for exp in group]
+            group_entry["text_code_embedding_similarity"] = _compute_similarity_matrix(
+                logger=logger,
+                label="text_code_embedding_similarity",
+                date=date,
+                compute=lambda: embedder.computer_text_diagram_embedding(group),
+            )
 
         data["results"].append(group_entry)
 
@@ -253,19 +262,19 @@ def _llm_semantic_eval(logger: logging.Logger, experiment: Any) -> Any:
     return result
 
 
-def _compute_embedding_matrix(
+def _compute_similarity_matrix(
     logger: logging.Logger,
-    embedder: CodeEmbedding,
+    label: str,
     date: Any,
-    group: list,
-) -> tuple[list[list[float]], list[str]]:
-    logger.info("Computing embedding matrix for date=%s", date)
+    compute,  # callable returning a numpy array (n x n)
+) -> list[list[float]]:
+    logger.info("Computing %s for date=%s", label, date)
     start = time.perf_counter()
 
-    matrix = embedder.compute_embedding_matrix(group)
+    mat = compute()
     elapsed = time.perf_counter() - start
 
-    logger.info("Computed embedding matrix shape=%s for date=%s", matrix.shape, date)
-    logger.info("Embedding matrix computation took %.2f seconds", elapsed)
+    logger.info("Computed %s shape=%s for date=%s", label, getattr(mat, "shape", None), date)
+    logger.info("%s computation took %.2f seconds", label, elapsed)
 
-    return matrix.tolist(), [exp.reference_name for exp in group]
+    return mat.tolist()
