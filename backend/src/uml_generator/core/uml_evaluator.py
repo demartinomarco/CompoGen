@@ -14,6 +14,7 @@ from uml_generator import LocalModel, OLLama
 from uml_generator.core.data_loader import load_chat_template_examples_jsonl, load_data_to_evaluate, parse_timestamp
 from uml_generator.evalutation.code_embedding import CodeEmbedding
 from uml_generator.evalutation.graph_similarity import GraphSimilarity
+from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
 from uml_generator.evalutation.plantuml_parser import ComponentDiagram, Parser
 from uml_generator.llm_providers.llama_cpp_model import LlamaCppModel
 from uml_generator.llm_providers.llm_query import LLMQuery
@@ -154,7 +155,8 @@ def _group_by_date(experiments: list) -> dict:
 
 
 def _parse_diagram(text: str) -> ComponentDiagram:
-    return Parser(text=text).parse()
+    cleaned = PlantUMLExtractor.extract(text)
+    return Parser(text=cleaned).parse()
 
 
 def _syntax_check(logger: logging.Logger, experiment: Any) -> tuple[bool, Optional[str]]:
