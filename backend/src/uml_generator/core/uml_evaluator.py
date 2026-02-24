@@ -206,30 +206,46 @@ def _get_llm() -> LLMQuery:
     raise ValueError(f"Unsupported model host: {model_host}")
 
 
-examples = load_chat_template_examples_jsonl("data.jsonl")
+examples = load_chat_template_examples_jsonl(settings.get("Evaluation.semantic_evalutation_few_shot_file"))
+with open(settings.get("Evaluation.semantic_evaluation_completion_template"), "r", encoding="utf-8") as f:
+    completion_template = Template(f.read())
+sem_eval_type = settings.get("Evaluation.semantic_evaluation_type")
+
+
 def _llm_semantic_eval(logger: logging.Logger, experiment: Any) -> Any:
     llm = _get_llm()
     logger.info("Starting the LLM-based semantic evaluation")
 
-    if settings.get("LLM.model_host") == "llama_cpp" and settings.get("LLM.LLamaCPPModel.mode") == "completion":
-        # Let the class LLamaCppModel handle the prompt rendering internally for completion mode
-        result = llm.send(rawTex)
-    else:
-        with open(
-            settings.get("Evaluation.semantic_evaluation_completion_template"),
-            "r",
-            encoding="utf-8",
-        ) as f:
-            # Render the template into a list of messages, with system prompt and hard-coded few-shot examples if applicable
-            rendered_template = Template(f.read()).render(experiment=experiment)
+    extrinsic = sem_eval_type == "extrinsic"
 
+    current_example = {
+        "specification": experiment.specification,
+        "candidate": experiment.generated_diagram,
+        "reference": experiment.reference_diagram if extrinsic else None,
+        "label": None,
+    }
+    examples_with_current = [*examples, current_example]
+
+    is_llama_completion = (
+        settings.get("LLM.model_host") == "llama_cpp" and settings.get("LLM.LLamaCPPModel.mode") == "completion"
+    )
+
+    if is_llama_completion:
+        prompt_text = completion_template.render(
+            examples=examples_with_current,
+            extrinsic=extrinsic,
+        )
+        result = llm.send(prompt=[], raw_text=prompt_text)
+    else:
         messages = Message.render_from_jinja(
             settings.get("Evaluation.semantic_evaluation_chat_template"),
-            examples=examples,
-            extrinsic=True,  # or False
+            examples=examples_with_current,
+            extrinsic=extrinsic,
         )
-        messages = Message.parse_rendered_template(rendered_template)
-        result = llm.send(prompt=messages)
+        # remove first element from messages if system message and set it manually
+        llm.set_system_message(messages[0].content if messages and messages[0].role == "system" else "")
+        result = llm.send(prompt=messages[1:] if messages and messages[0].role == "system" else messages)
+
     logger.info("LLM-based semantic evaluation completed")
     logger.info("LLM response: %s", result)
     return result
