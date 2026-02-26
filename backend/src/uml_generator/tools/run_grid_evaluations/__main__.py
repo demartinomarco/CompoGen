@@ -1,34 +1,60 @@
+"""
+Batch evaluation runner (with logging + dry-run)
+
+Adds:
+- Forces LLM.LLAMACPPMODEL.mode based on model_path:
+    * Qwen* and *gemma-*-pt*  -> "completion"
+    * *gemma-*-it*            -> "chat"   (user wrote "gemini-it", but the common files are gemma-*-it)
+  Fallback: keep CSV/params value if it doesn't match the patterns.
+- Always sets LLM.LLAMACPPMODEL.model_path to the selected model path for llama_cpp self-eval groups.
+- More logs: counts, grouping, what evaluation is running, where experiments are loaded from.
+- --dry-run: prints plan, does not call run_evaluation()
+
+Usage:
+  python tools/run_batch_eval_from_csv.py --csv planned_jobs.csv
+  python tools/run_batch_eval_from_csv.py --csv planned_jobs.csv --dry-run
+"""
+
 from __future__ import annotations
 
 import argparse
+import csv
 import json
+import logging
 import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from uml_generator.core.uml_evaluator import run_evaluation
-from uml_generator.tools._grid_common import (
-    Job,
-    RunnerPaths,
-    build_jobs,
-    load_latest_job_event,
-    make_job_id,
-    plan_jobs_into_registry,
-    run_jobs,
-    select_jobs,
-    write_planned_jobs_csv,
-    write_status_snapshot_csv,
-)
 from uml_generator.utils.config import settings
 
 # -----------------------------
-# Helpers: experiment discovery
+# Logging
+# -----------------------------
+
+
+def setup_logging(level: str) -> logging.Logger:
+    logger = logging.getLogger("batch_eval")
+    if logger.handlers:
+        return logger
+
+    logger.setLevel(getattr(logging, level.upper(), logging.INFO))
+    h = logging.StreamHandler()
+    fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s - %(message)s")
+    h.setFormatter(fmt)
+    logger.addHandler(h)
+    return logger
+
+
+# -----------------------------
+# Filesystem helpers
 # -----------------------------
 
 
 def is_timestamp_folder(name: str) -> bool:
+    # e.g. 2026-02-26_09-48-04
     return (
         len(name) == 19
         and name[4] == "-"
@@ -39,356 +65,279 @@ def is_timestamp_folder(name: str) -> bool:
     )
 
 
-def list_all_job_ids(experiments_root: Path) -> List[str]:
-    if not experiments_root.exists():
-        return []
-    return sorted([p.name for p in experiments_root.iterdir() if p.is_dir()])
-
-
 def list_timestamp_runs_under_job(experiments_root: Path, job_id: str) -> List[Path]:
-    out: List[Path] = []
     job_dir = experiments_root / job_id
     if not job_dir.is_dir():
-        return out
-    for child in job_dir.iterdir():
-        if child.is_dir() and is_timestamp_folder(child.name):
-            out.append(child)
-    out.sort()
-    return out
+        return []
+    runs = [p for p in job_dir.iterdir() if p.is_dir() and is_timestamp_folder(p.name)]
+    runs.sort()
+    return runs
 
 
-def symlink_or_copy(src: Path, dst: Path) -> None:
+def symlink_or_copy_dir(src: Path, dst: Path, *, logger: logging.Logger) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
     try:
         os.symlink(src.resolve(), dst)
-    except Exception:
+        logger.debug("Symlinked %s -> %s", dst, src)
+    except Exception as e:
+        logger.debug("Symlink failed (%s). Falling back to copytree for %s", e, src)
         shutil.copytree(src, dst)
+        logger.debug("Copied %s -> %s", dst, src)
 
 
-def make_flat_union_dir(tmp_base: Path, experiments_root: Path) -> Path:
-    """
-    Creates: tmp_base/union_all/ containing symlinks to every timestamp folder
-    under experiments_root/by_id/<job_id>/<timestamp>.
-    """
-    union_dir = tmp_base / "union_all"
-    if union_dir.exists():
-        shutil.rmtree(union_dir)
-    union_dir.mkdir(parents=True, exist_ok=True)
-
-    for gen_job_id in list_all_job_ids(experiments_root):
-        runs = list_timestamp_runs_under_job(experiments_root, gen_job_id)
-        if not runs:
-            continue
-        newest = runs[-1]
-        link_name = union_dir / f"{gen_job_id}__{newest.name}"
-        symlink_or_copy(newest, link_name)
-
-    return union_dir
-
-
-def make_flat_subset_dir(tmp_base: Path, gen_job_id: str, runs: List[Path]) -> Path:
-    subset_dir = tmp_base / f"subset_{gen_job_id}"
-    if subset_dir.exists():
-        shutil.rmtree(subset_dir)
-    subset_dir.mkdir(parents=True, exist_ok=True)
-
-    for run in runs:
-        link_name = subset_dir / run.name
-        symlink_or_copy(run, link_name)
-
-    return subset_dir
-
-
-def make_flat_group_subset_dir(
-    tmp_base: Path, group_name: str, runs: List[tuple[str, Path]]
+def make_flat_subset_dir(
+    tmp_base: Path,
+    name: str,
+    runs: List[Tuple[str, Path]],
+    *,
+    logger: logging.Logger,
+    dry_run: bool,
 ) -> Path:
     """
-    runs: list of (gen_job_id, run_dir). Symlink each run, prefixing with gen_job_id.
+    runs: list of (job_id, run_dir)
+    creates: tmp_base/<name>/ with entries "<job_id>__<timestamp>" -> run_dir
     """
-    subset_dir = tmp_base / f"group_{group_name}"
-    if subset_dir.exists():
-        shutil.rmtree(subset_dir)
-    subset_dir.mkdir(parents=True, exist_ok=True)
+    out = tmp_base / name
 
-    for gen_job_id, run in runs:
-        link_name = subset_dir / f"{gen_job_id}__{run.name}"
-        symlink_or_copy(run, link_name)
-
-    return subset_dir
-
-
-# -----------------------------
-# Read model params from TOML snapshot
-# -----------------------------
-
-
-def _toml_load(path: Path) -> Dict[str, Any]:
-    # py>=3.11: tomllib; otherwise tomli is commonly installed
-    try:
-        import tomllib as _toml
-    except Exception:
-        import tomli as _toml  # type: ignore
-    return _toml.loads(path.read_text(encoding="utf-8", errors="ignore"))
-
-
-def flatten(d: Dict[str, Any], prefix: str = "") -> Dict[str, Any]:
-    out: Dict[str, Any] = {}
-    for k, v in d.items():
-        key = f"{prefix}.{k}" if prefix else str(k)
-        if isinstance(v, dict):
-            out.update(flatten(v, key))
+    if out.exists():
+        if dry_run:
+            logger.info("[dry-run] Would delete existing union dir: %s", out)
         else:
-            out[key] = v
+            shutil.rmtree(out)
+
+    if dry_run:
+        logger.info("[dry-run] Would create union dir: %s", out)
+        logger.info("[dry-run] Would link %d run dirs into %s", len(runs), out)
+        return out
+
+    out.mkdir(parents=True, exist_ok=True)
+    for job_id, run_dir in runs:
+        link_name = out / f"{job_id}__{run_dir.name}"
+        symlink_or_copy_dir(run_dir, link_name, logger=logger)
+
+    logger.info("Created union dir %s with %d runs", out, len(runs))
     return out
 
 
-def read_params_from_run(run_dir: Path) -> Dict[str, Any]:
-    cfg = run_dir / "experiment_config.toml"
-    if not cfg.exists():
-        return {}
-    raw = _toml_load(cfg)
-    flat = flatten(raw)
-
-    # Keep only LLM.* keys (plus anything else you might need)
-    params = {k: v for k, v in flat.items() if k.startswith("LLM.")}
-    return params
-
-
-def infer_llama_cpp_mode(model_path: str, rule: Dict[str, Any]) -> str:
-    mode_rule = rule.get("llama_cpp_mode_by_model", {})
-    for item in mode_rule.get("contains", []):
-        if item.get("substr") and item["substr"] in model_path:
-            return item.get("mode", mode_rule.get("default_mode", "chat"))
-    return mode_rule.get("default_mode", "chat")
-
-
 # -----------------------------
-# Dynaconf apply
-# -----------------------------
-
-
-def apply_dynaconf_params(params: Dict[str, Any]) -> None:
-    for path, value in params.items():
-        settings.set(path, value)
-
-
-# -----------------------------
-# Build evaluation jobs
+# CSV loading
 # -----------------------------
 
 
 @dataclass(frozen=True)
-class EvalJob:
-    job: Job
-    experiments_location: str
+class JobRow:
+    job_id: str
+    model_host: str
+    llama_mode: str
+    llama_model_path: str
+    params: Dict[str, Any]
 
 
-def build_evaluation_jobs(spec: Dict[str, Any]) -> List[EvalJob]:
-    defaults = spec.get("defaults", {})
-    out_cfg = spec.get("output", {})
-    rules = spec.get("rules", {})
+def _safe_json_load(s: str) -> Dict[str, Any]:
+    s = (s or "").strip()
+    if not s:
+        return {}
+    return json.loads(s)
 
-    experiments_root = Path(
-        defaults.get("Evaluation.experiments_root", "./experiments/by_id")
-    )
-    tmp_base = Path("./evaluations/tmp_roots")
-    tmp_base.mkdir(parents=True, exist_ok=True)
 
-    # 1) Static jobs from grids (phase 1/2/3-all/4/5)
-    base_jobs = build_jobs(spec)
+def load_jobs_csv(csv_path: Path, *, logger: logging.Logger) -> List[JobRow]:
+    rows: List[JobRow] = []
+    with csv_path.open("r", encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        for r in reader:
+            job_id = (r.get("job_id") or "").strip()
+            if not job_id:
+                continue
 
-    # Prepare union_all once (used by all "scope=all")
-    union_all = make_flat_union_dir(tmp_base, experiments_root)
+            params = _safe_json_load(r.get("params_json") or "")
 
-    jobs: List[EvalJob] = []
-    for j in base_jobs:
-        scope = j.params.get("Evaluation.scope", "all")
-        if scope == "all":
-            params = dict(j.params)
-            if "LLM.LLamaCPPModel.model_path" in params:
-                params["LLM.LLamaCPPModel.model_path_all"] = params[
-                    "LLM.LLamaCPPModel.model_path"
-                ]
-            params["Evaluation.experiments_location"] = str(union_all)
-            job_id = make_job_id(params)
-            jobs.append(
-                EvalJob(
-                    Job(job_id=job_id, params=params, grid_name=j.grid_name),
-                    str(union_all),
+            model_host = (r.get("LLM.model_host") or params.get("LLM.model_host") or "").strip()
+
+            llama_mode = (r.get("LLM.LLAMACPPMODEL.mode") or "").strip()
+
+            llama_model_path = (r.get("LLM.LLAMACPPMODEL.model_path") or "").strip()
+
+            rows.append(
+                JobRow(
+                    job_id=job_id,
+                    model_host=model_host,
+                    llama_mode=llama_mode,
+                    llama_model_path=llama_model_path,
+                    params=params,
                 )
             )
+
+    logger.info("Loaded %d job rows from %s", len(rows), csv_path)
+    return rows
+
+
+# -----------------------------
+# Latest run selection
+# -----------------------------
+
+
+@dataclass(frozen=True)
+class LatestRun:
+    job_id: str
+    run_dir: Path
+    job: JobRow
+
+
+def pick_latest_runs(jobs: List[JobRow], experiments_root: Path, *, logger: logging.Logger) -> List[LatestRun]:
+    latest: List[LatestRun] = []
+    missing = 0
+    for j in jobs:
+        runs = list_timestamp_runs_under_job(experiments_root, j.job_id)
+        if not runs:
+            missing += 1
+            logger.warning("No runs found for job_id=%s under %s", j.job_id, experiments_root)
+            continue
+        latest.append(LatestRun(job_id=j.job_id, run_dir=runs[-1], job=j))
+        logger.debug("Picked latest for %s: %s", j.job_id, runs[-1])
+
+    logger.info(
+        "Picked latest runs for %d/%d jobs (%d missing)",
+        len(latest),
+        len(jobs),
+        missing,
+    )
+    return latest
+
+
+# -----------------------------
+# Dynaconf application helpers
+# -----------------------------
+
+
+def apply_params(params: Dict[str, Any]) -> None:
+    for k, v in params.items():
+        if isinstance(k, str):
+            settings.set(k, v)
+
+
+def infer_llama_mode_from_model_path(model_path: str) -> Optional[str]:
+    """
+    Rule requested:
+      - completion for qwen and gemma-pt
+      - chat for gemma-it (user wrote "gemini-it")
+    """
+    p = (model_path or "").lower()
+    if not p:
+        return None
+
+    # completion targets
+    if "qwen" in p or "gemma" in p and "-pt" in p:
+        return "completion"
+
+    # chat targets
+    if "gemma" in p and "-it" in p:
+        return "chat"
+
+    return None
+
+
+def force_llama_settings_for_model(
+    *,
+    model_path: str,
+    logger: logging.Logger,
+) -> None:
+    """
+    Always force:
+      - LLM.LLAMACPPMODEL.model_path
+      - LLM.LLAMACPPMODEL.mode based on model_path rule (if applicable)
+    """
+    if model_path:
+        settings.set("LLM.LLAMACPPMODEL.model_path", model_path)
+        logger.info("Set LLM.LLAMACPPMODEL.model_path=%s", model_path)
+
+    forced_mode = infer_llama_mode_from_model_path(model_path)
+    if forced_mode:
+        settings.set("LLM.LLAMACPPMODEL.mode", forced_mode)
+        logger.info("Forced LLM.LLAMACPPMODEL.mode=%s (from model_path)", forced_mode)
+    else:
+        # keep existing value, but log it
+        logger.info(
+            "Kept LLM.LLAMACPPMODEL.mode=%s (no rule match for model_path)",
+            settings.get("LLM.LLAMACPPMODEL.mode"),
+        )
+
+
+def run_eval_once(
+    *,
+    logger: logging.Logger,
+    dry_run: bool,
+    run_type: str,
+    experiments_location: Path,
+    base_params: Dict[str, Any],
+    syntax_check: bool,
+    graph_comparison: bool,
+    graph_masking: bool,
+    semantic_evaluation: bool,
+    semantic_eval_type: Optional[str] = None,  # "extrinsic" | "intrinsic"
+) -> None:
+    logger.info("=== Evaluation: %s ===", run_type)
+    logger.info("Experiments location: %s", experiments_location)
+
+    # Apply baseline config
+    apply_params(base_params)
+
+    # Point evaluator at union dir
+    settings.set("Evaluation.experiments_location", str(experiments_location))
+
+    # Ensure date filters do not exclude anything
+    settings.set("Evaluation.from_date", None)
+    settings.set("Evaluation.to_date", None)
+
+    # Flags
+    settings.set("Evaluation.syntax_check", bool(syntax_check))
+    settings.set("Evaluation.graph_comparison", bool(graph_comparison))
+    settings.set("Evaluation.graph_masking", bool(graph_masking))
+    settings.set("Evaluation.semantic_evaluation", bool(semantic_evaluation))
+
+    if semantic_eval_type is not None:
+        settings.set("Evaluation.semantic_evaluation_type", semantic_eval_type)
+
+    # Tagging (optional)
+    settings.set("RUN.run_type", run_type)
+
+    logger.info(
+        "Flags: syntax_check=%s graph_comparison=%s graph_masking=%s semantic_evaluation=%s semantic_eval_type=%s",
+        syntax_check,
+        graph_comparison,
+        graph_masking,
+        semantic_evaluation,
+        semantic_eval_type,
+    )
+
+    if dry_run:
+        logger.info("[dry-run] Would call run_evaluation() now.")
+        return
+
+    run_evaluation()
+    logger.info("Finished evaluation: %s", run_type)
+
+
+# -----------------------------
+# Grouping logic for self-eval
+# -----------------------------
+
+
+def group_by_model(latest_runs: List[LatestRun]) -> Dict[str, List[LatestRun]]:
+    """
+    key:
+      - llama_cpp:<model_path>    (one group per local model)
+      - remote:<provider>         (one group per remote provider)
+    """
+    groups: Dict[str, List[LatestRun]] = {}
+    for lr in latest_runs:
+        host = (lr.job.model_host or "").strip()
+        if host == "llama_cpp":
+            mp = lr.job.llama_model_path or lr.job.params.get("LLM.LLAMACPPMODEL.model_path", "")
+            key = f"llama_cpp:{mp or 'unknown_model'}"
         else:
-            # reserved for future scopes
-            params = dict(j.params)
-            params["Evaluation.experiments_location"] = str(union_all)
-            job_id = make_job_id(params)
-            jobs.append(
-                EvalJob(
-                    Job(job_id=job_id, params=params, grid_name=j.grid_name),
-                    str(union_all),
-                )
-            )
-
-    # 2) Dynamic semantic self-eval jobs (GROUPED)
-    self_rule = rules.get("semantic_self_eval", {})
-    if self_rule.get("enabled", False):
-        remote_ok = set(self_rule.get("remote_providers", []))
-        allowed_llama = set(self_rule.get("allowed_llama_cpp_models", []))
-
-        # Collect newest run per generator job id
-        newest_by_gen: list[tuple[str, Path, Dict[str, Any]]] = []
-        for gen_job_id in list_all_job_ids(experiments_root):
-            runs = list_timestamp_runs_under_job(experiments_root, gen_job_id)
-            if not runs:
-                continue
-            newest = runs[-1]
-            gen_params = read_params_from_run(newest)
-            newest_by_gen.append((gen_job_id, newest, gen_params))
-
-        # Group them
-        print(
-            "DISCOVERED HOSTS:",
-            sorted({p.get("LLM.model_host") for _, _, p in newest_by_gen}),
-        )
-        llama_mps = sorted(
-            {
-                str(p.get("LLM.LLamaCPPModel.model_path", ""))
-                for _, _, p in newest_by_gen
-                if p.get("LLM.model_host") == "llama_cpp"
-            }
-        )
-        print("LLAMA MODEL PATHS (raw):", llama_mps[:50])
-        print("ALLOWED LLAMA:", sorted(allowed_llama))
-        groups: dict[tuple, list[tuple[str, Path, Dict[str, Any]]]] = {}
-        for gen_job_id, newest, gen_params in newest_by_gen:
-            host = gen_params.get("LLM.model_host")
-            if not host:
-                continue
-
-            if host == "llama_cpp":
-                mp = str(gen_params.get("LLM.LLamaCPPModel.model_path", ""))
-                if allowed_llama and mp not in allowed_llama:
-                    continue
-
-                mode = gen_params.get("LLM.LLamaCPPModel.mode")
-                if not mode:
-                    mode = infer_llama_cpp_mode(mp, self_rule)
-
-                key = ("llama_cpp", mp, mode)
-            else:
-                if host not in remote_ok:
-                    continue
-                # aggregate by provider (openai/mistralai/gemini)
-                key = (host,)
-
-            groups.setdefault(key, []).append((gen_job_id, newest, gen_params))
-
-        # Build one eval job per group
-        for key, items in groups.items():
-            host = key[0]
-            rep_params = items[0][
-                2
-            ]  # representative params (same model for llama_cpp; provider for remote)
-
-            params = dict(defaults)
-            params.update(
-                {
-                    "Evaluation.syntax_check": False,
-                    "Evaluation.graph_comparison": False,
-                    "Evaluation.graph_masking": False,
-                    "Evaluation.semantic_evaluation": True,
-                    "Evaluation.embedding_matrix": False,
-                    "Evaluation.text_code_embedding_similarity": False,
-                    "Evaluation.scope": "self",
-                }
-            )
-            params.update(rep_params)
-
-            # If llama_cpp group, enforce grouped model identity
-            if host == "llama_cpp":
-                _, mp, mode = key
-                params["LLM.LLamaCPPModel.model_path"] = mp
-                params["LLM.LLamaCPPModel.mode"] = mode
-                params["LLM.LLamaCPPModel.model_path_self"] = mp  # for CSV clarity
-            else:
-                # remote: still include a "self" marker if you want in CSV
-                params["LLM.model_host"] = host
-
-            # subset dir = all newest runs in that group
-            group_name = "__".join(str(x).replace("/", "_") for x in key)
-            subset_dir = make_flat_group_subset_dir(
-                tmp_base,
-                group_name,
-                [(gen_job_id, newest) for gen_job_id, newest, _ in items],
-            )
-            params["Evaluation.experiments_location"] = str(subset_dir)
-
-            job_id = make_job_id(params)
-            jobs.append(
-                EvalJob(
-                    Job(
-                        job_id=job_id,
-                        params=params,
-                        grid_name=f"phase5_semantic_self_eval:{group_name}",
-                    ),
-                    str(subset_dir),
-                )
-            )
-
-    # Dedupe by job_id
-    uniq: Dict[str, EvalJob] = {}
-    for ej in jobs:
-        uniq[ej.job.job_id] = ej
-    return list(uniq.values())
-
-
-def phase_rank(grid_name: str) -> int:
-    if grid_name.startswith("phase1_"):
-        return 10
-    if grid_name.startswith("phase2_"):
-        return 20
-    if grid_name.startswith("phase3_"):
-        return 30
-    if grid_name.startswith("phase4_"):
-        return 40
-    if grid_name.startswith("phase5_"):
-        return 50
-    return 999
-
-
-def spec_columns(spec: Dict[str, Any]) -> List[str]:
-    cols = set(spec.get("defaults", {}).keys())
-    for g in spec.get("grids", []):
-        cols.update((g.get("defaults", {}) or {}).keys())
-        cols.update((g.get("grid", {}) or {}).keys())
-
-    # Always include these even if they are dynamically injected (self-eval)
-    cols.update(
-        {
-            "Evaluation.scope",
-            "Evaluation.experiments_location",
-            "LLM.model_host",
-            "LLM.LLamaCPPModel.mode",
-            "LLM.LLamaCPPModel.model_path",
-            "LLM.LLamaCPPModel.model_path_all",
-            "LLM.LLamaCPPModel.model_path_self",
-        }
-    )
-    return sorted(cols)
-
-
-# -----------------------------
-# Execute one evaluation job
-# -----------------------------
-
-
-def make_execute_job(run_type_prefix: str):
-    def execute(job: Job):
-        apply_dynaconf_params(job.params)
-        settings.set("RUN.job_id", job.job_id)
-        settings.set("RUN.run_type", f"{run_type_prefix}/{job.job_id}")
-        run_evaluation()
-
-    return execute
+            key = f"remote:{host or 'unknown'}"
+        groups.setdefault(key, []).append(lr)
+    return groups
 
 
 # -----------------------------
@@ -398,59 +347,169 @@ def make_execute_job(run_type_prefix: str):
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--spec", type=str, default="resources/evaluation_spec.json")
-    ap.add_argument("--only", choices=["all", "pending", "failed"], default=None)
-    ap.add_argument("--limit", type=int, default=0, help="0 = no limit")
-    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--csv", required=True, help="CSV file path with job rows")
+    ap.add_argument("--experiments-root", default="./experiments/by_id", help="experiments/by_id/<job_id>/<timestamp>")
+    ap.add_argument("--tmp-base", default="./evaluations/tmp_batch", help="Temp folder for union dirs")
+    ap.add_argument(
+        "--base-params-json", default="", help="Optional JSON file with baseline dynaconf overrides for ALL runs"
+    )
+    ap.add_argument(
+        "--dry-run", action="store_true", help="Print plan only; do not call run_evaluation() or modify dirs"
+    )
+    ap.add_argument("--log-level", default="INFO", help="DEBUG, INFO, WARNING, ERROR")
     args = ap.parse_args()
 
-    spec = json.loads(Path(args.spec).read_text(encoding="utf-8"))
+    logger = setup_logging(args.log_level)
+    dry_run: bool = bool(args.dry_run)
 
-    out_cfg = spec.get("output", {})
-    run_type_prefix = out_cfg.get("run_type_prefix", "evaluations/by_id")
-    paths = RunnerPaths(
-        registry_jsonl=Path(
-            out_cfg.get("registry_jsonl", "evaluations/registry.jsonl")
-        ),
-        planned_csv=Path(out_cfg.get("planned_csv", "evaluations/planned_jobs.csv")),
-        status_csv=Path(out_cfg.get("status_csv", "evaluations/jobs_status.csv")),
+    csv_path = Path(args.csv)
+    experiments_root = Path(args.experiments_root)
+    tmp_base = Path(args.tmp_base)
+
+    logger.info("Starting batch eval")
+    logger.info("CSV: %s", csv_path)
+    logger.info("Experiments root: %s", experiments_root)
+    logger.info("Tmp base: %s", tmp_base)
+    logger.info("Dry-run: %s", dry_run)
+
+    base_params: Dict[str, Any] = {}
+    if args.base_params_json:
+        base_params = json.loads(Path(args.base_params_json).read_text(encoding="utf-8"))
+        logger.info("Loaded base params JSON with %d keys: %s", len(base_params), args.base_params_json)
+
+    jobs = load_jobs_csv(csv_path, logger=logger)
+    latest = pick_latest_runs(jobs, experiments_root, logger=logger)
+    if not latest:
+        logger.error("No latest runs found; nothing to do.")
+        return 1
+
+    # Union dir with ALL latest runs
+    if not dry_run:
+        tmp_base.mkdir(parents=True, exist_ok=True)
+    all_union = make_flat_subset_dir(
+        tmp_base,
+        "all_latest",
+        [(lr.job_id, lr.run_dir) for lr in latest],
+        logger=logger,
+        dry_run=dry_run,
     )
 
-    eval_jobs = build_evaluation_jobs(spec)
-    jobs = [ej.job for ej in eval_jobs]
+    logger.info("Planned evaluations on %d latest experiments (1 per hash/job_id).", len(latest))
 
-    # Enforce phase order
-    jobs.sort(key=lambda j: (phase_rank(j.grid_name), j.grid_name, j.job_id))
-
-    latest_by_id = load_latest_job_event(paths.registry_jsonl)
-
-    plan_jobs_into_registry(jobs, paths.registry_jsonl, latest_by_id)
-    write_status_snapshot_csv(paths.status_csv, latest_by_id)
-
-    selected = select_jobs(jobs, latest_by_id, args.only)
-    if args.limit and args.limit > 0:
-        selected = selected[: args.limit]
-
-    print(f"Eval jobs total: {len(jobs)} | selected: {len(selected)}")
-    print(f"Registry: {paths.registry_jsonl}")
-    print(f"Status snapshot: {paths.status_csv}")
-
-    if args.dry_run:
-        columns = spec_columns(spec)
-        write_planned_jobs_csv(paths.planned_csv, selected, columns=columns)
-        print(f"Planned eval jobs CSV written to: {paths.planned_csv}")
-        return 0
-
-    failures = run_jobs(
-        selected,
-        registry_path=paths.registry_jsonl,
-        status_csv_path=paths.status_csv,
-        latest_by_id=latest_by_id,
-        execute_job=make_execute_job(run_type_prefix),
+    # 1) Syntax check on all experiments
+    run_eval_once(
+        logger=logger,
+        dry_run=dry_run,
+        run_type="batch/syntax_check_all",
+        experiments_location=all_union,
+        base_params=base_params,
+        syntax_check=True,
+        graph_comparison=False,
+        graph_masking=False,
+        semantic_evaluation=False,
     )
 
-    print(f"Done. failures={failures}")
-    return 1 if failures else 0
+    # 2) Semantic similarity (graph comparison) WITHOUT masking
+    run_eval_once(
+        logger=logger,
+        dry_run=dry_run,
+        run_type="batch/semantic_similarity_no_mask",
+        experiments_location=all_union,
+        base_params=base_params,
+        syntax_check=False,
+        graph_comparison=True,
+        graph_masking=False,
+        semantic_evaluation=False,
+    )
+
+    # 2b) Semantic similarity WITH masking
+    run_eval_once(
+        logger=logger,
+        dry_run=dry_run,
+        run_type="batch/semantic_similarity_with_mask",
+        experiments_location=all_union,
+        base_params=base_params,
+        syntax_check=False,
+        graph_comparison=True,
+        graph_masking=True,
+        semantic_evaluation=False,
+    )
+
+    # 3) Self semantic evaluation grouped by model/provider (extrinsic + intrinsic)
+    groups = group_by_model(latest)
+    logger.info("Self-eval grouping: %d groups", len(groups))
+    for k, v in sorted(groups.items(), key=lambda kv: kv[0]):
+        logger.info("  Group %s: %d experiments", k, len(v))
+
+    for key, items in sorted(groups.items(), key=lambda kv: kv[0]):
+        safe_name = key.replace("/", "_").replace(":", "__").replace("|", "__")
+        subset = make_flat_subset_dir(
+            tmp_base,
+            f"self_{safe_name}",
+            [(lr.job_id, lr.run_dir) for lr in items],
+            logger=logger,
+            dry_run=dry_run,
+        )
+
+        rep = dict(base_params)
+        # Use first job's params as baseline for that group (plus forced llama fields below)
+        rep.update(items[0].job.params)
+
+        if key.startswith("llama_cpp:"):
+            model_path = key.split("llama_cpp:", 1)[1]
+            rep["LLM.model_host"] = "llama_cpp"
+            # Ensure these are forced for the self-eval runner LLM
+            rep["LLM.LLAMACPPMODEL.model_path"] = model_path
+
+            # Also force mode based on the model_path rule:
+            forced_mode = infer_llama_mode_from_model_path(model_path)
+            if forced_mode:
+                rep["LLM.LLAMACPPMODEL.mode"] = forced_mode
+
+            logger.info("Self-eval group %s will use llama_cpp model_path=%s", key, model_path)
+        else:
+            provider = key.split("remote:", 1)[1]
+            rep["LLM.model_host"] = provider
+            logger.info("Self-eval group %s will use remote provider=%s", key, provider)
+
+        # Log the llama settings that will be used
+        if rep.get("LLM.model_host") == "llama_cpp":
+            logger.info(
+                "Self-eval llama settings: model_path=%s mode=%s",
+                rep.get("LLM.LLAMACPPMODEL.model_path"),
+                rep.get("LLM.LLAMACPPMODEL.mode"),
+            )
+
+        # Extrinsic
+        run_eval_once(
+            logger=logger,
+            dry_run=dry_run,
+            run_type=f"batch/self_sem_eval_extrinsic/{key}",
+            experiments_location=subset,
+            base_params=rep,
+            syntax_check=False,
+            graph_comparison=False,
+            graph_masking=False,
+            semantic_evaluation=True,
+            semantic_eval_type="extrinsic",
+        )
+
+        # Intrinsic
+        run_eval_once(
+            logger=logger,
+            dry_run=dry_run,
+            run_type=f"batch/self_sem_eval_intrinsic/{key}",
+            experiments_location=subset,
+            base_params=rep,
+            syntax_check=False,
+            graph_comparison=False,
+            graph_masking=False,
+            semantic_evaluation=True,
+            semantic_eval_type="intrinsic",
+        )
+
+    logger.info("Done.")
+    return 0
 
 
 if __name__ == "__main__":
