@@ -11,7 +11,11 @@ from typing import Any, Optional
 from jinja2 import Template
 
 from uml_generator import LocalModel, OLLama
-from uml_generator.core.data_loader import load_chat_template_examples_jsonl, load_data_to_evaluate, parse_timestamp
+from uml_generator.core.data_loader import (
+    load_chat_template_examples_jsonl,
+    load_data_to_evaluate,
+    parse_timestamp,
+)
 from uml_generator.evalutation.code_embedding import CodeEmbedding
 from uml_generator.evalutation.graph_similarity import GraphSimilarity
 from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
@@ -93,11 +97,15 @@ def run_evaluation() -> None:
                     exp_entry["metrics"]["error"] = error
 
             if flags.semantic_evaluation:
-                exp_entry["metrics"]["llm_semantic_score"] = _llm_semantic_eval(logger, experiment)
+                exp_entry["metrics"]["llm_semantic_score"] = _llm_semantic_eval(
+                    logger, experiment
+                )
 
             group_entry["experiments"].append(exp_entry)
 
-        if embedder is not None and (flags.embedding_matrix or flags.text_code_embedding):
+        if embedder is not None and (
+            flags.embedding_matrix or flags.text_code_embedding
+        ):
             order = [exp.reference_name for exp in group]
             group_entry["embedding_order"] = order
 
@@ -126,7 +134,8 @@ def run_evaluation() -> None:
 
 
 def _setup_run_dir() -> tuple[Path, str, logging.Logger]:
-    dir_path, run_datetime = init_logger(run_type="evaluations", log_filename="uml_eval.log")
+    run_type = settings.get("RUN.run_type", "evaluations")
+    dir_path, run_datetime = init_logger(run_type=run_type, log_filename="uml_eval.log")
 
     logger = logging.getLogger(__name__)
     logger.info("Saving config in %s/evaluation_config.toml", dir_path)
@@ -142,7 +151,15 @@ def _load_experiments() -> list:
     to_raw = settings.get("Evaluation.to_date")
     from_date = parse_timestamp(from_raw) if from_raw else None
     to_date = parse_timestamp(to_raw) if to_raw else None
-    return load_data_to_evaluate("./resources/datasets/", "./experiments/", from_date, to_date)
+
+    datasets = settings.get("Evaluation.datasets_location", "./resources/datasets/")
+    exp_loc = (
+        settings.get("Evaluation.experiments_location")
+        or settings.get("Evaluation.experiments_root")
+        or "./experiments/"
+    )
+
+    return load_data_to_evaluate(datasets, exp_loc, from_date, to_date)
 
 
 def _get_flags() -> EvaluationFlags:
@@ -151,7 +168,9 @@ def _get_flags() -> EvaluationFlags:
         graph_comparison=bool(settings.get("Evaluation.graph_comparison")),
         semantic_evaluation=bool(settings.get("Evaluation.semantic_evaluation")),
         embedding_matrix=bool(settings.get("Evaluation.embedding_matrix")),
-        text_code_embedding=bool(settings.get("Evaluation.text_code_embedding_similarity")),
+        text_code_embedding=bool(
+            settings.get("Evaluation.text_code_embedding_similarity")
+        ),
         graph_masking=bool(settings.get("Evaluation.graph_masking")),
     )
 
@@ -168,7 +187,9 @@ def _parse_diagram(text: str) -> ComponentDiagram:
     return Parser(text=cleaned).parse()
 
 
-def _syntax_check(logger: logging.Logger, experiment: Any) -> tuple[bool, Optional[str]]:
+def _syntax_check(
+    logger: logging.Logger, experiment: Any
+) -> tuple[bool, Optional[str]]:
     try:
         _parse_diagram(experiment.generated_diagram)
         return True, None
@@ -195,15 +216,17 @@ def _graph_compare(
         proj_sim = similarity.proj_matrix_sim
         return (
             {
-                "projection_matrix_similarity": proj_sim if not isnan(proj_sim) else "Error: Tried to divide by 0",
+                "projection_matrix_similarity": proj_sim
+                if not isnan(proj_sim)
+                else "Error: Tried to divide by 0",
                 "greedy_matched_fraction": similarity.greedy_matched_frac,
                 "hungarian_matched_fraction": similarity.hungarian_matched_frac,
             },
             None,
         )
     except Exception as e:
-        logger.exception("Graph comparison failed: %s", e)
-        return None, f"Graph comparison failed: {str(e)}"
+        logger.error("Graph comparison failed: %s", e)
+        return None, str(e)
 
 
 def _get_llm() -> LLMQuery:
@@ -217,8 +240,14 @@ def _get_llm() -> LLMQuery:
     raise ValueError(f"Unsupported model host: {model_host}")
 
 
-examples = load_chat_template_examples_jsonl(settings.get("Evaluation.semantic_evalutation_few_shot_file"))
-with open(settings.get("Evaluation.semantic_evaluation_completion_template"), "r", encoding="utf-8") as f:
+examples = load_chat_template_examples_jsonl(
+    settings.get("Evaluation.semantic_evalutation_few_shot_file")
+)
+with open(
+    settings.get("Evaluation.semantic_evaluation_completion_template"),
+    "r",
+    encoding="utf-8",
+) as f:
     completion_template = Template(f.read())
 sem_eval_type = settings.get("Evaluation.semantic_evaluation_type")
 
@@ -238,8 +267,10 @@ def _llm_semantic_eval(logger: logging.Logger, experiment: Any) -> Any:
     examples_with_current = [*examples, current_example]
 
     is_llama_completion = (
-        settings.get("LLM.model_host") == "llama_cpp" and settings.get("LLM.LLamaCPPModel.mode") == "completion"
+        settings.get("LLM.model_host") == "llama_cpp"
+        and settings.get("LLM.LLamaCPPModel.mode") == "completion"
     )
+    # logger.info()
 
     if is_llama_completion:
         prompt_text = completion_template.render(
@@ -254,8 +285,14 @@ def _llm_semantic_eval(logger: logging.Logger, experiment: Any) -> Any:
             extrinsic=extrinsic,
         )
         # remove first element from messages if system message and set it manually
-        llm.set_system_message(messages[0].content if messages and messages[0].role == "system" else "")
-        result = llm.send(prompt=messages[1:] if messages and messages[0].role == "system" else messages)
+        llm.set_system_message(
+            messages[0].content if messages and messages[0].role == "system" else ""
+        )
+        result = llm.send(
+            prompt=messages[1:]
+            if messages and messages[0].role == "system"
+            else messages
+        )
 
     logger.info("LLM-based semantic evaluation completed")
     logger.info("LLM response: %s", result)
@@ -274,7 +311,9 @@ def _compute_similarity_matrix(
     mat = compute()
     elapsed = time.perf_counter() - start
 
-    logger.info("Computed %s shape=%s for date=%s", label, getattr(mat, "shape", None), date)
+    logger.info(
+        "Computed %s shape=%s for date=%s", label, getattr(mat, "shape", None), date
+    )
     logger.info("%s computation took %.2f seconds", label, elapsed)
 
     return mat.tolist()
