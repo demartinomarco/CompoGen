@@ -76,10 +76,11 @@ def make_flat_union_dir(tmp_base: Path, experiments_root: Path) -> Path:
 
     for gen_job_id in list_all_job_ids(experiments_root):
         runs = list_timestamp_runs_under_job(experiments_root, gen_job_id)
-        for run in runs:
-            # Avoid collisions: prefix with job id
-            link_name = union_dir / f"{gen_job_id}__{run.name}"
-            symlink_or_copy(run, link_name)
+        if not runs:
+            continue
+        newest = runs[-1]
+        link_name = union_dir / f"{gen_job_id}__{newest.name}"
+        symlink_or_copy(newest, link_name)
 
     return union_dir
 
@@ -97,7 +98,9 @@ def make_flat_subset_dir(tmp_base: Path, gen_job_id: str, runs: List[Path]) -> P
     return subset_dir
 
 
-def make_flat_group_subset_dir(tmp_base: Path, group_name: str, runs: List[tuple[str, Path]]) -> Path:
+def make_flat_group_subset_dir(
+    tmp_base: Path, group_name: str, runs: List[tuple[str, Path]]
+) -> Path:
     """
     runs: list of (gen_job_id, run_dir). Symlink each run, prefixing with gen_job_id.
     """
@@ -184,7 +187,9 @@ def build_evaluation_jobs(spec: Dict[str, Any]) -> List[EvalJob]:
     out_cfg = spec.get("output", {})
     rules = spec.get("rules", {})
 
-    experiments_root = Path(defaults.get("Evaluation.experiments_root", "./experiments/by_id"))
+    experiments_root = Path(
+        defaults.get("Evaluation.experiments_root", "./experiments/by_id")
+    )
     tmp_base = Path("./evaluations/tmp_roots")
     tmp_base.mkdir(parents=True, exist_ok=True)
 
@@ -200,16 +205,28 @@ def build_evaluation_jobs(spec: Dict[str, Any]) -> List[EvalJob]:
         if scope == "all":
             params = dict(j.params)
             if "LLM.LLamaCPPModel.model_path" in params:
-                params["LLM.LLamaCPPModel.model_path_all"] = params["LLM.LLamaCPPModel.model_path"]
+                params["LLM.LLamaCPPModel.model_path_all"] = params[
+                    "LLM.LLamaCPPModel.model_path"
+                ]
             params["Evaluation.experiments_location"] = str(union_all)
             job_id = make_job_id(params)
-            jobs.append(EvalJob(Job(job_id=job_id, params=params, grid_name=j.grid_name), str(union_all)))
+            jobs.append(
+                EvalJob(
+                    Job(job_id=job_id, params=params, grid_name=j.grid_name),
+                    str(union_all),
+                )
+            )
         else:
             # reserved for future scopes
             params = dict(j.params)
             params["Evaluation.experiments_location"] = str(union_all)
             job_id = make_job_id(params)
-            jobs.append(EvalJob(Job(job_id=job_id, params=params, grid_name=j.grid_name), str(union_all)))
+            jobs.append(
+                EvalJob(
+                    Job(job_id=job_id, params=params, grid_name=j.grid_name),
+                    str(union_all),
+                )
+            )
 
     # 2) Dynamic semantic self-eval jobs (GROUPED)
     self_rule = rules.get("semantic_self_eval", {})
@@ -228,7 +245,10 @@ def build_evaluation_jobs(spec: Dict[str, Any]) -> List[EvalJob]:
             newest_by_gen.append((gen_job_id, newest, gen_params))
 
         # Group them
-        print("DISCOVERED HOSTS:", sorted({p.get("LLM.model_host") for _, _, p in newest_by_gen}))
+        print(
+            "DISCOVERED HOSTS:",
+            sorted({p.get("LLM.model_host") for _, _, p in newest_by_gen}),
+        )
         llama_mps = sorted(
             {
                 str(p.get("LLM.LLamaCPPModel.model_path", ""))
@@ -265,7 +285,9 @@ def build_evaluation_jobs(spec: Dict[str, Any]) -> List[EvalJob]:
         # Build one eval job per group
         for key, items in groups.items():
             host = key[0]
-            rep_params = items[0][2]  # representative params (same model for llama_cpp; provider for remote)
+            rep_params = items[0][
+                2
+            ]  # representative params (same model for llama_cpp; provider for remote)
 
             params = dict(defaults)
             params.update(
@@ -303,7 +325,11 @@ def build_evaluation_jobs(spec: Dict[str, Any]) -> List[EvalJob]:
             job_id = make_job_id(params)
             jobs.append(
                 EvalJob(
-                    Job(job_id=job_id, params=params, grid_name=f"phase5_semantic_self_eval:{group_name}"),
+                    Job(
+                        job_id=job_id,
+                        params=params,
+                        grid_name=f"phase5_semantic_self_eval:{group_name}",
+                    ),
                     str(subset_dir),
                 )
             )
@@ -383,7 +409,9 @@ def main() -> int:
     out_cfg = spec.get("output", {})
     run_type_prefix = out_cfg.get("run_type_prefix", "evaluations/by_id")
     paths = RunnerPaths(
-        registry_jsonl=Path(out_cfg.get("registry_jsonl", "evaluations/registry.jsonl")),
+        registry_jsonl=Path(
+            out_cfg.get("registry_jsonl", "evaluations/registry.jsonl")
+        ),
         planned_csv=Path(out_cfg.get("planned_csv", "evaluations/planned_jobs.csv")),
         status_csv=Path(out_cfg.get("status_csv", "evaluations/jobs_status.csv")),
     )
