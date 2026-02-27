@@ -6,8 +6,9 @@ from collections import defaultdict
 from dataclasses import dataclass
 from math import isnan
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Optional, Tuple
 
+import numpy as np
 from jinja2 import Template
 
 from uml_generator import LocalModel, OLLama
@@ -84,18 +85,6 @@ def run_evaluation() -> None:
                     logger.warning("Syntax check failed: %s", err)
                     exp_entry["checks"]["syntax_error"] = err
 
-            if flags.graph_comparison and graph_similarity is not None:
-                logger.info("Starting the graph comparison")
-                metrics, error = _graph_compare(
-                    logger=logger,
-                    graph_similarity=graph_similarity,
-                    experiment=experiment,
-                    use_mask=flags.graph_masking,
-                )
-                exp_entry["metrics"]["graph_similarity"] = metrics
-                if error:
-                    exp_entry["metrics"]["error"] = error
-
             if flags.semantic_evaluation:
                 exp_entry["metrics"]["llm_semantic_score"] = _llm_semantic_eval(
                     logger, experiment
@@ -108,6 +97,20 @@ def run_evaluation() -> None:
         ):
             order = [exp.reference_name for exp in group]
             group_entry["embedding_order"] = order
+
+        if flags.graph_comparison and graph_similarity is not None:
+            logger.info("Starting the graph comparison (group-level)")
+
+            matrix = graph_similarity.compute_similarity(
+                group,
+                use_name_prior=flags.graph_masking,
+                n_jobs=8,  # tune this
+                batch_size=1,  # try 2-8 if overhead is high
+            )
+
+            group_entry["graph_greedy_matched_fraction_matrix"] = matrix
+            # if error:
+            #    group_entry["graph_error"] = error
 
         if flags.embedding_matrix and embedder is not None:
             group_entry["embedding_matrix"] = _compute_similarity_matrix(
@@ -200,30 +203,33 @@ def _syntax_check(
 def _graph_compare(
     logger: logging.Logger,
     graph_similarity: GraphSimilarity,
-    experiment: Any,
+    group: list[Any],
     use_mask: bool,
-) -> tuple[Optional[dict], Optional[str]]:
-    try:
-        generated = _parse_diagram(experiment.generated_diagram)
-        reference = _parse_diagram(experiment.reference_diagram)
+) -> Tuple[Optional[list[list[float]]], Optional[str]]:
+    """
+    Computes the greedy_matched_fraction matrix for an entire group.
 
-        similarity = graph_similarity.compute_similarity(
-            generated.to_graph(),
-            reference.to_graph(),
+    Returns:
+        matrix (list[list[float]]) or None
+        error message (str) or None
+    """
+    try:
+        logger.info("Computing greedy matched fraction matrix (size=%d)", len(group))
+
+        matrix = graph_similarity.compute_similarity(
+            group,
             use_name_prior=use_mask,
         )
 
-        proj_sim = similarity.proj_matrix_sim
-        return (
-            {
-                "projection_matrix_similarity": proj_sim
-                if not isnan(proj_sim)
-                else "Error: Tried to divide by 0",
-                "greedy_matched_fraction": similarity.greedy_matched_frac,
-                "hungarian_matched_fraction": similarity.hungarian_matched_frac,
-            },
-            None,
-        )
+        if matrix is None:
+            return None, "Graph comparison failed: similarity matrix is None"
+
+        # Ensure JSON serializable (numpy -> python lists)
+        if isinstance(matrix, np.ndarray):
+            matrix = matrix.tolist()
+
+        return matrix, None
+
     except Exception as e:
         logger.error("Graph comparison failed: %s", e)
         return None, str(e)
