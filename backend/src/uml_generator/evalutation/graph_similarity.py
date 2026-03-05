@@ -3,12 +3,10 @@ import logging
 import torch
 from isographs import (
     discretize_greedy,
-    discretize_hungarian_with_slack,
     fit_two_sided_partial,
 )
 from pydantic.dataclasses import dataclass
 
-from uml_generator.core.data_loader import Experiment
 from uml_generator.evalutation.code_embedding import CodeEmbedding
 from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
 from uml_generator.evalutation.plantuml_parser import Graph, Parser
@@ -94,16 +92,27 @@ class GraphSimilarity:
             mask_soft = mask_soft.to(device=A.device, dtype=A.dtype)
 
         self.logger.info("Fitting two-sided partial graph matching model")
-        W_soft, model, _hist = fit_two_sided_partial(
-            A=A,
-            B=B,
+
+        W_soft, model, hist = fit_two_sided_partial(
+            A,
+            B,
             mask_soft=mask_soft,
-            steps=3000,
-            lr=0.3,
-            loss_type="l2",
-            lambda_kl=0.1,
-            row_entropy_weight=0.02,
-            col_overuse_weight=0.2,
+            steps=2000,
+            lr=0.5,
+            momentum=0.9,
+            weight_decay=0.0,
+            s=3,
+            use_projection=True,
+            proj_iters=30,
+            temperature=1.0,
+            temperature_anneal=lambda t, T: max(0.05, 0.999 * T),
+            mask_hard_threshold=0.2,  # forbid very unlikely pairs
+            slack_prior=0.1,
+            loss_type="bce",  # or 'l2'
+            use_weighted_bce=True,  # weighted Bernoulli KL
+            lambda_kl=0.1,  # KL to mask prior (anneal down if needed)
+            row_entropy_weight=0.02,  # sharpen rows
+            col_overuse_weight=0.2,  # discourage reusing the same A-node
             verbose_every=None,
             seed=settings.get("seed", 23),
         )
@@ -116,6 +125,7 @@ class GraphSimilarity:
     def compute_similarity_from_parsed(
         self,
         date_key: str,
+        path: str,
         names: list[str],
         gen_graphs: list[Graph | None],
         ref_graphs: list[Graph | None],
@@ -157,9 +167,11 @@ class GraphSimilarity:
 
             except Exception as e:
                 self.logger.error(
-                    "Graph match failed (ref=%s, gen=%s): %s",
+                    "Graph match failed (ref=%s, gen=%s, date_key=%s, path=%s): %s",
                     names[i],
                     names[i],
+                    date_key,
+                    path,
                     e,
                 )
 

@@ -15,6 +15,7 @@ class Experiment:
     reference_name: str
     generated_diagram: str
     date: datetime
+    path: str
 
 
 @dataclass(frozen=True)
@@ -184,6 +185,7 @@ def load_data_to_evaluate(
                     reference_name=rel_path,
                     generated_diagram=generated_diagram,
                     date=experiment_date,
+                    path=experiment_root,
                 )
             )
 

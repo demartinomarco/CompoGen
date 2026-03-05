@@ -14,7 +14,7 @@ class ClassNameFormatter(logging.Formatter):
 def init_logger(
     run_type: str,
     log_filename: str = "run.log",
-    level: int = logging.WARNING,
+    level: int = logging.INFO,
 ) -> tuple[Path, str]:
     """
     Initialize logging to console and file.
