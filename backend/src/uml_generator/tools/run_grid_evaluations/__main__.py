@@ -372,9 +372,6 @@ def main() -> int:
         logger.error("No latest runs found; nothing to do.")
         return 1
 
-    # TODO temporary limit for testing; remove in final version to run on all
-    latest = latest[500:600]
-
     # Union dir with ALL latest runs
     if not dry_run:
         tmp_base.mkdir(parents=True, exist_ok=True)
@@ -395,7 +392,7 @@ def main() -> int:
         run_type="batch/semantic_similarity_no_mask",
         experiments_location=all_union,
         base_params=base_params,
-        syntax_check=False,
+        syntax_check=True,
         graph_comparison=True,
         graph_masking=True,
         semantic_evaluation=False,

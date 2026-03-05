@@ -53,8 +53,8 @@ class LlamaCppModel(LLMQuery):
         )
 
     def _send_raw(
-            self,
-            prompt: str,
+        self,
+        prompt: str,
     ) -> str:
         res = self.llm(
             prompt,

@@ -5,8 +5,6 @@ import json
 from pathlib import Path
 
 from uml_generator.core.uml_generator import run_experiment
-from uml_generator.utils.config import settings
-
 from uml_generator.tools._grid_common import (
     RunnerPaths,
     build_jobs,
@@ -17,6 +15,7 @@ from uml_generator.tools._grid_common import (
     write_planned_jobs_csv,
     write_status_snapshot_csv,
 )
+from uml_generator.utils.config import settings
 
 
 def apply_dynaconf_params(params: dict) -> None:
@@ -28,6 +27,7 @@ def make_execute_job(run_type_prefix: str):
     """
     Returns a function that can execute a Job (used by run_jobs()).
     """
+
     def execute(job):
         apply_dynaconf_params(job.params)
         settings.set("RUN.job_id", job.job_id)
@@ -71,7 +71,10 @@ def main() -> int:
     print(f"Status snapshot: {paths.status_csv}")
 
     if args.dry_run:
-        write_planned_jobs_csv(paths.planned_csv, selected)
+        # collect all parameter keys used across jobs
+        columns = sorted({k for j in jobs for k in j.params.keys()})
+
+        write_planned_jobs_csv(paths.planned_csv, selected, columns=columns)
         print(f"Planned jobs CSV written to: {paths.planned_csv}")
         return 0
 

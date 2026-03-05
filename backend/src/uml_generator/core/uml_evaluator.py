@@ -5,7 +5,6 @@ import shutil
 import time
 from collections import defaultdict
 from dataclasses import dataclass
-from math import isnan
 from pathlib import Path
 from typing import Any, Optional, Tuple
 
@@ -26,7 +25,6 @@ from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
 from uml_generator.evalutation.plantuml_parser import ComponentDiagram, Graph, Parser
 from uml_generator.llm_providers.llama_cpp_model import LlamaCppModel
 from uml_generator.llm_providers.llm_query import LLMQuery
-from uml_generator.llm_providers.remote.mistral import MistralAI
 from uml_generator.utils.chat_message import Message
 from uml_generator.utils.config import save_config, settings
 from uml_generator.utils.logger import init_logger
@@ -62,6 +60,9 @@ def run_evaluation() -> None:
     pending_graph_jobs = []
     datekey_to_group_entry: dict[str, dict[str, Any]] = {}
 
+    total_mask_groups = sum(1 for _, group in experiments_by_date.items() if flags.graph_comparison and parent_graph_similarity is not None and flags.graph_masking and parent_graph_similarity.embedder is not None)
+    mask_groups_done = 0
+
     for date, group in experiments_by_date.items():
         logger.info("Evaluating group: date=%s | experiments=%d", date, len(group))
 
@@ -69,15 +70,17 @@ def run_evaluation() -> None:
 
         group_entry: dict[str, Any] = {
             "experiment_date": date_key,
+            "experiment_path": group[0].path,
             "experiments": [],
         }
         datekey_to_group_entry[date_key] = group_entry
 
         for experiment in group:
             logger.info(
-                "Evaluating experiment: %s/%s",
+                "Evaluating experiment: %s/%s, path=%s",
                 experiment.date,
                 experiment.reference_name,
+                experiment.path,
             )
 
             exp_entry: dict[str, Any] = {
@@ -93,7 +96,7 @@ def run_evaluation() -> None:
                 if ok:
                     logger.info("Syntax check passed")
                 else:
-                    logger.warning("Syntax check failed: %s", err)
+                    logger.info("Syntax check failed: %s", err)
                     exp_entry["checks"]["syntax_error"] = err
 
             if flags.semantic_evaluation:
@@ -136,10 +139,6 @@ def run_evaluation() -> None:
             if flags.graph_masking and parent_graph_similarity.embedder is not None:
                 logger.warning("Precomputing name masks for date=%s (n=%d)", date_key, n)
 
-                total = sum(1 for i in range(n) if ref_graphs[i] is not None and gen_graphs[i] is not None)
-                done = 0
-                last_logged_pct = -1
-
                 for i in range(n):
                     B = ref_graphs[i]
                     A = gen_graphs[i]
@@ -159,19 +158,16 @@ def run_evaluation() -> None:
                     # IMPORTANT: force CPU tensor (safe for pickling)
                     masks_by_pair[(i, i)] = mask.detach().cpu().to(dtype=torch.float32)
 
-                    done += 1
-                    pct = int((done / total) * 100) if total else 100
-                    if pct != last_logged_pct:
-                        logger.warning(
-                            "[date=%s] Graph mask precompute progress: %d/%d (%d%%)",
-                            date_key,
-                            done,
-                            total,
-                            pct,
-                        )
-                        last_logged_pct = pct
+                    mask_groups_done += 1
+                    logger.warning(
+                        "Graph mask groups computed: %d/%d (%.1f%%)",
+                        mask_groups_done,
+                        total_mask_groups,
+                        100 * mask_groups_done / total_mask_groups if total_mask_groups else 100,
+                    )
 
-            pending_graph_jobs.append((date_key, names, gen_graphs, ref_graphs, masks_by_pair))
+            path = group[0].path
+            pending_graph_jobs.append((date_key, path, names, gen_graphs, ref_graphs, masks_by_pair))
 
         if flags.embedding_matrix and embedder is not None:
             group_entry["embedding_matrix"] = _compute_similarity_matrix(
@@ -201,6 +197,7 @@ def run_evaluation() -> None:
         graph_results = Parallel(n_jobs=-1, prefer="processes", verbose=10)(
             delayed(_compute_group_graph_diagonal)(
                 date_key,
+                path,
                 names,
                 gen_graphs,
                 ref_graphs,
@@ -209,6 +206,7 @@ def run_evaluation() -> None:
             )
             for (
                 date_key,
+                path,
                 names,
                 gen_graphs,
                 ref_graphs,
@@ -233,6 +231,7 @@ def run_evaluation() -> None:
 
 def _compute_group_graph_diagonal(
     date_key: str,
+    path: str,
     names: list[str],
     gen_graphs: list[Graph | None],
     ref_graphs: list[Graph | None],
@@ -252,6 +251,7 @@ def _compute_group_graph_diagonal(
 
         diagonal = gs.compute_similarity_from_parsed(
             date_key=date_key,
+            path=path,
             names=names,
             gen_graphs=gen_graphs,
             ref_graphs=ref_graphs,

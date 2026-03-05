@@ -10,10 +10,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
-
 # -----------------------------
 # JSON utilities
 # -----------------------------
+
 
 def canonical_json(obj: Any) -> str:
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -27,6 +27,7 @@ def make_job_id(params: Dict[str, Any]) -> str:
 # -----------------------------
 # JSONL registry helpers
 # -----------------------------
+
 
 def append_jsonl(path: Path, obj: Dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -57,6 +58,7 @@ def load_latest_job_event(registry_path: Path) -> Dict[str, Dict[str, Any]]:
 # -----------------------------
 # Job state derivation (single source of truth)
 # -----------------------------
+
 
 def derive_job_state(latest_event: Optional[Dict[str, Any]]) -> str:
     """
@@ -106,6 +108,7 @@ def should_run_job(state: str, mode: str) -> bool:
 # -----------------------------
 # CSV snapshots
 # -----------------------------
+
 
 def _ts_to_iso(ts: Optional[float]) -> str:
     if not ts:
@@ -177,6 +180,7 @@ def write_planned_jobs_csv(planned_csv_path: Path, jobs: List["Job"], *, columns
 # -----------------------------
 # Spec parsing + expansion
 # -----------------------------
+
 
 def product_grid(grid: Dict[str, List[Any]]) -> Iterable[Dict[str, Any]]:
     keys = list(grid.keys())
@@ -266,6 +270,7 @@ def build_jobs(spec: Dict[str, Any]) -> List[Job]:
 # -----------------------------
 # Orchestrator
 # -----------------------------
+
 
 @dataclass(frozen=True)
 class RunnerPaths:
@@ -368,6 +373,7 @@ def run_jobs(
                 "error": repr(e),
                 "params": job.params,
             }
+            print(f"Job failed with error: {e}")
             append_jsonl(registry_path, failed)
             latest_by_id[job.job_id] = failed
             write_status_snapshot_csv(status_csv_path, latest_by_id)
