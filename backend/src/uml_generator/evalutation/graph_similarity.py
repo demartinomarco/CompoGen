@@ -128,56 +128,46 @@ class GraphSimilarity:
         if len(gen_graphs) != n or len(ref_graphs) != n:
             raise ValueError(f"Length mismatch: names={n}, gen_graphs={len(gen_graphs)}, ref_graphs={len(ref_graphs)}")
 
-        out = torch.full((n, n), float("nan"), dtype=torch.float32)
+        # self.logger.warning(
+        #    "[date=%s] Graph similarity computation started",
+        #    date_key,
+        # )
 
-        total = sum(1 for r in range(n) if ref_graphs[r] is not None for c in range(n) if gen_graphs[c] is not None)
-        done = 0
-        last_logged_pct = -1
+        out = torch.full((n,), float("nan"), dtype=torch.float32)
 
-        for r in range(n):
-            B = ref_graphs[r]
-            if B is None:
+        for i in range(n):
+            A = gen_graphs[i]
+            B = ref_graphs[i]
+
+            if A is None or B is None:
                 continue
 
-            for c in range(n):
-                A = gen_graphs[c]
-                if A is None:
-                    continue
+            try:
+                mask_soft = masks_by_pair.get((i, i)) if use_name_prior else None
+                sim, W_soft = self.compute_pair_similarity(A, B, mask_soft=mask_soft)
 
-                try:
-                    mask_soft = masks_by_pair.get((r, c)) if use_name_prior else None
-                    sim, W_soft = self.compute_pair_similarity(A, B, mask_soft=mask_soft)
+                assign_greedy, _P = discretize_greedy(
+                    W_soft,
+                    n_real=torch.tensor(A.adjacency_matrix).shape[0],
+                    prefer_unique=True,
+                )
 
-                    # If you want greedy matched fraction, do it here:
-                    assign_greedy, _P = discretize_greedy(
-                        W_soft,
-                        n_real=torch.tensor(A.adjacency_matrix).shape[0],
-                        prefer_unique=True,
-                    )
-                    matched_frac = (assign_greedy >= 0).float().mean().item()
-                    out[r, c] = float(matched_frac)
+                matched_frac = (assign_greedy >= 0).float().mean().item()
+                out[i] = float(matched_frac)
 
-                except Exception as e:
-                    self.logger.error(
-                        "Graph match failed (ref=%s, gen=%s): %s",
-                        names[r],
-                        names[c],
-                        e,
-                    )
+            except Exception as e:
+                self.logger.error(
+                    "Graph match failed (ref=%s, gen=%s): %s",
+                    names[i],
+                    names[i],
+                    e,
+                )
 
-                done += 1
-                pct = int((done / total) * 100) if total else 100
-                if pct != last_logged_pct:
-                    self.logger.warning(
-                        "[date=%s] Graph similarity progress: %d/%d (%d%%)",
-                        date_key,
-                        done,
-                        total,
-                        pct,
-                    )
-                    last_logged_pct = pct
-
-        return out.cpu().numpy()
+        # self.logger.warning(
+        #    "[date=%s] Graph similarity computation done",
+        #    date_key,
+        # )
+        return out.cpu().numpy().tolist()
 
     @staticmethod
     def matrix_sim(mat_a, mat_b) -> float:

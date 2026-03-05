@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 import shutil
 import time
 from collections import defaultdict
@@ -115,39 +116,60 @@ def run_evaluation() -> None:
                 try:
                     gen_graphs[i] = parent_graph_similarity._parse_to_graph(exp.generated_diagram)
                 except Exception as e:
-                    logger.info("Failed to parse generated diagram (%s): %s", exp.reference_name, e)
+                    logger.info(
+                        "Failed to parse generated diagram (%s): %s",
+                        exp.reference_name,
+                        e,
+                    )
 
                 try:
                     ref_graphs[i] = parent_graph_similarity._parse_to_graph(exp.reference_diagram)
                 except Exception as e:
-                    logger.info("Failed to parse reference diagram (%s): %s", exp.reference_name, e)
+                    logger.info(
+                        "Failed to parse reference diagram (%s): %s",
+                        exp.reference_name,
+                        e,
+                    )
 
             masks_by_pair: dict[tuple[int, int], torch.Tensor] = {}
 
             if flags.graph_masking and parent_graph_similarity.embedder is not None:
                 logger.warning("Precomputing name masks for date=%s (n=%d)", date_key, n)
 
-                for r in range(n):
-                    B = ref_graphs[r]
-                    if B is None:
+                total = sum(1 for i in range(n) if ref_graphs[i] is not None and gen_graphs[i] is not None)
+                done = 0
+                last_logged_pct = -1
+
+                for i in range(n):
+                    B = ref_graphs[i]
+                    A = gen_graphs[i]
+                    if B is None or A is None:
                         continue
+
                     m = len(B.adjacency_matrix)
+                    nA = len(A.adjacency_matrix)
 
-                    for c in range(n):
-                        A = gen_graphs[c]
-                        if A is None:
-                            continue
-                        nA = len(A.adjacency_matrix)
+                    mask = parent_graph_similarity.compute_mask(
+                        first_graph=A,
+                        second_graph=B,
+                        m=m,
+                        n=nA,
+                    )
 
-                        mask = parent_graph_similarity.compute_mask(
-                            first_graph=A,
-                            second_graph=B,
-                            m=m,
-                            n=nA,
+                    # IMPORTANT: force CPU tensor (safe for pickling)
+                    masks_by_pair[(i, i)] = mask.detach().cpu().to(dtype=torch.float32)
+
+                    done += 1
+                    pct = int((done / total) * 100) if total else 100
+                    if pct != last_logged_pct:
+                        logger.warning(
+                            "[date=%s] Graph mask precompute progress: %d/%d (%d%%)",
+                            date_key,
+                            done,
+                            total,
+                            pct,
                         )
-
-                        # IMPORTANT: force CPU tensor (safe for pickling)
-                        masks_by_pair[(r, c)] = mask.detach().cpu().to(dtype=torch.float32)
+                        last_logged_pct = pct
 
             pending_graph_jobs.append((date_key, names, gen_graphs, ref_graphs, masks_by_pair))
 
@@ -171,20 +193,37 @@ def run_evaluation() -> None:
 
     # ---- PARALLEL GRAPH SIMILARITY (one group per process) ----
     if pending_graph_jobs:
-        logger.warning("Starting graph comparison for %d groups in parallel", len(pending_graph_jobs))
-
-        graph_results = Parallel(n_jobs=-1, prefer="processes")(
-            delayed(_compute_group_graph_matrix)(
-                date_key, names, gen_graphs, ref_graphs, masks_by_pair, flags.graph_masking
-            )
-            for (date_key, names, gen_graphs, ref_graphs, masks_by_pair) in pending_graph_jobs
+        logger.warning(
+            "Starting graph comparison for %d groups in parallel",
+            len(pending_graph_jobs),
         )
 
-        for date_key, matrix, error in graph_results:
+        graph_results = Parallel(n_jobs=-1, prefer="processes", verbose=10)(
+            delayed(_compute_group_graph_diagonal)(
+                date_key,
+                names,
+                gen_graphs,
+                ref_graphs,
+                masks_by_pair,
+                flags.graph_masking,
+            )
+            for (
+                date_key,
+                names,
+                gen_graphs,
+                ref_graphs,
+                masks_by_pair,
+            ) in pending_graph_jobs
+        )
+
+        for date_key, diagonal, error in graph_results:
             if error is not None:
                 datekey_to_group_entry[date_key]["graph_error"] = error
             else:
-                datekey_to_group_entry[date_key]["graph_greedy_matched_fraction_matrix"] = matrix
+                # Convert NaN → None for JSON safety
+                diagonal_json = [None if (isinstance(v, float) and math.isnan(v)) else float(v) for v in diagonal]
+
+                datekey_to_group_entry[date_key]["graph_greedy_matched_fraction_diagonal"] = diagonal_json
 
     out_path = dir_path / "evaluation_results.json"
     logger.info("Saving evaluation results to %s", out_path)
@@ -192,7 +231,7 @@ def run_evaluation() -> None:
         json.dump(data, f, indent=2)
 
 
-def _compute_group_graph_matrix(
+def _compute_group_graph_diagonal(
     date_key: str,
     names: list[str],
     gen_graphs: list[Graph | None],
@@ -201,17 +240,17 @@ def _compute_group_graph_matrix(
     use_name_prior: bool,
 ):
     logger = logging.getLogger(__name__)
-    logger.warning(
-        "Worker computing graph matrix: date=%s | n=%d",
-        date_key,
-        len(names),
-    )
+    # logger.warning(
+    #    "Worker computing graph similarity diagonal: date=%s | n=%d",
+    #    date_key,
+    #    len(names),
+    # )
 
     try:
         # Create a worker instance; it won't need embedder because masks are precomputed
         gs = GraphSimilarity()
 
-        matrix = gs.compute_similarity_from_parsed(
+        diagonal = gs.compute_similarity_from_parsed(
             date_key=date_key,
             names=names,
             gen_graphs=gen_graphs,
@@ -219,7 +258,7 @@ def _compute_group_graph_matrix(
             use_name_prior=use_name_prior,
             masks_by_pair=masks_by_pair,
         )
-        return date_key, matrix, None
+        return date_key, diagonal, None
     except Exception as e:
         logger.exception("Worker failed for date=%s: %s", date_key, e)
         return date_key, None, str(e)
@@ -273,11 +312,7 @@ def _load_experiments() -> list:
     to_date = parse_timestamp(to_raw) if to_raw else None
 
     datasets = settings.get("Evaluation.datasets_location", "./resources/datasets/")
-    exp_loc = (
-        settings.get("Evaluation.experiments_location")
-        or settings.get("Evaluation.experiments_root")
-        or "./experiments/"
-    )
+    exp_loc = settings.get("Evaluation.experiments_location") or settings.get("Evaluation.experiments_root") or "./experiments/"
 
     return load_data_to_evaluate(datasets, exp_loc, from_date, to_date)
 
@@ -383,9 +418,7 @@ def _llm_semantic_eval(logger: logging.Logger, experiment: Any) -> Any:
     }
     examples_with_current = [*examples, current_example]
 
-    is_llama_completion = (
-        settings.get("LLM.model_host") == "llama_cpp" and settings.get("LLM.LLamaCPPModel.mode") == "completion"
-    )
+    is_llama_completion = settings.get("LLM.model_host") == "llama_cpp" and settings.get("LLM.LLamaCPPModel.mode") == "completion"
     # logger.info()
 
     if is_llama_completion:
