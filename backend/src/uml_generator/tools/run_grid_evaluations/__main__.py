@@ -55,14 +55,7 @@ def setup_logging(level: str) -> logging.Logger:
 
 def is_timestamp_folder(name: str) -> bool:
     # e.g. 2026-02-26_09-48-04
-    return (
-        len(name) == 19
-        and name[4] == "-"
-        and name[7] == "-"
-        and name[10] == "_"
-        and name[13] == "-"
-        and name[16] == "-"
-    )
+    return len(name) == 19 and name[4] == "-" and name[7] == "-" and name[10] == "_" and name[13] == "-" and name[16] == "-"
 
 
 def list_timestamp_runs_under_job(experiments_root: Path, job_id: str) -> List[Path]:
@@ -350,12 +343,8 @@ def main() -> int:
     ap.add_argument("--csv", required=True, help="CSV file path with job rows")
     ap.add_argument("--experiments-root", default="./experiments/by_id", help="experiments/by_id/<job_id>/<timestamp>")
     ap.add_argument("--tmp-base", default="./evaluations/tmp_batch", help="Temp folder for union dirs")
-    ap.add_argument(
-        "--base-params-json", default="", help="Optional JSON file with baseline dynaconf overrides for ALL runs"
-    )
-    ap.add_argument(
-        "--dry-run", action="store_true", help="Print plan only; do not call run_evaluation() or modify dirs"
-    )
+    ap.add_argument("--base-params-json", default="", help="Optional JSON file with baseline dynaconf overrides for ALL runs")
+    ap.add_argument("--dry-run", action="store_true", help="Print plan only; do not call run_evaluation() or modify dirs")
     ap.add_argument("--log-level", default="INFO", help="DEBUG, INFO, WARNING, ERROR")
     args = ap.parse_args()
 
@@ -383,6 +372,9 @@ def main() -> int:
         logger.error("No latest runs found; nothing to do.")
         return 1
 
+    # TODO temporary limit for testing; remove in final version to run on all
+    latest = latest[500:600]
+
     # Union dir with ALL latest runs
     if not dry_run:
         tmp_base.mkdir(parents=True, exist_ok=True)
@@ -405,7 +397,7 @@ def main() -> int:
         base_params=base_params,
         syntax_check=False,
         graph_comparison=True,
-        graph_masking=False,
+        graph_masking=True,
         semantic_evaluation=False,
     )
 
