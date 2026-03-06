@@ -63,8 +63,12 @@ def run_evaluation() -> None:
     total_mask_groups = sum(1 for _, group in experiments_by_date.items() if flags.graph_comparison and parent_graph_similarity is not None and flags.graph_masking and parent_graph_similarity.embedder is not None)
     mask_groups_done = 0
 
-    for date, group in experiments_by_date.items():
-        logger.info("Evaluating group: date=%s | experiments=%d", date, len(group))
+    if flags.semantic_evaluation:
+        llm = _get_llm()
+
+    for i, (date, group) in enumerate(experiments_by_date.items()):
+        # replace total_mask_groups with index of group
+        logger.warning("Evaluating group: date=%s (%d/%d)", date, i + 1, len(experiments_by_date))
 
         date_key = str(date)
 
@@ -100,7 +104,7 @@ def run_evaluation() -> None:
                     exp_entry["checks"]["syntax_error"] = err
 
             if flags.semantic_evaluation:
-                exp_entry["metrics"]["llm_semantic_score"] = _llm_semantic_eval(logger, experiment)
+                exp_entry["metrics"]["llm_semantic_score"] = _llm_semantic_eval(logger, experiment, llm)
 
             group_entry["experiments"].append(exp_entry)
 
@@ -158,13 +162,13 @@ def run_evaluation() -> None:
                     # IMPORTANT: force CPU tensor (safe for pickling)
                     masks_by_pair[(i, i)] = mask.detach().cpu().to(dtype=torch.float32)
 
-                    mask_groups_done += 1
-                    logger.warning(
-                        "Graph mask groups computed: %d/%d (%.1f%%)",
-                        mask_groups_done,
-                        total_mask_groups,
-                        100 * mask_groups_done / total_mask_groups if total_mask_groups else 100,
-                    )
+                mask_groups_done += 1
+                logger.warning(
+                    "Graph mask groups computed: %d/%d (%.1f%%)",
+                    mask_groups_done,
+                    total_mask_groups,
+                    100 * mask_groups_done / total_mask_groups if total_mask_groups else 100,
+                )
 
             path = group[0].path
             pending_graph_jobs.append((date_key, path, names, gen_graphs, ref_graphs, masks_by_pair))
@@ -224,7 +228,7 @@ def run_evaluation() -> None:
                 datekey_to_group_entry[date_key]["graph_greedy_matched_fraction_diagonal"] = diagonal_json
 
     out_path = dir_path / "evaluation_results.json"
-    logger.info("Saving evaluation results to %s", out_path)
+    logger.warning("Saving evaluation results to %s", out_path)
     with open(out_path, "x") as f:
         json.dump(data, f, indent=2)
 
@@ -404,14 +408,13 @@ with open(
 sem_eval_type = settings.get("Evaluation.semantic_evaluation_type")
 
 
-def _llm_semantic_eval(logger: logging.Logger, experiment: Any) -> Any:
-    llm = _get_llm()
+def _llm_semantic_eval(logger: logging.Logger, experiment: Any, llm: LLMQuery) -> Any:
     logger.info("Starting the LLM-based semantic evaluation")
 
     extrinsic = sem_eval_type == "extrinsic"
 
     current_example = {
-        "specification": experiment.specification,
+        "specification": experiment.reference_description,
         "candidate": experiment.generated_diagram,
         "reference": experiment.reference_diagram if extrinsic else None,
         "label": None,

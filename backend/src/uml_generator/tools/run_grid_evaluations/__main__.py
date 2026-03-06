@@ -35,16 +35,26 @@ from uml_generator.utils.config import settings
 # -----------------------------
 
 
-def setup_logging(level: str) -> logging.Logger:
+def setup_logging(level: str, log_file: str = "batch_eval.log") -> logging.Logger:
     logger = logging.getLogger("batch_eval")
     if logger.handlers:
         return logger
 
     logger.setLevel(getattr(logging, level.upper(), logging.INFO))
-    h = logging.StreamHandler()
+
     fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s - %(message)s")
-    h.setFormatter(fmt)
-    logger.addHandler(h)
+
+    # Console handler
+    console = logging.StreamHandler()
+    console.setFormatter(fmt)
+    logger.addHandler(console)
+
+    # File handler
+    Path(log_file).parent.mkdir(parents=True, exist_ok=True)
+    file_handler = logging.FileHandler(log_file)
+    file_handler.setFormatter(fmt)
+    logger.addHandler(file_handler)
+
     return logger
 
 
@@ -375,28 +385,118 @@ def main() -> int:
     # Union dir with ALL latest runs
     if not dry_run:
         tmp_base.mkdir(parents=True, exist_ok=True)
-    all_union = make_flat_subset_dir(
-        tmp_base,
-        "all_latest",
-        [(lr.job_id, lr.run_dir) for lr in latest],
-        logger=logger,
-        dry_run=dry_run,
-    )
+    # all_union = make_flat_subset_dir(
+    #     tmp_base,
+    #     "all_latest",
+    #     [(lr.job_id, lr.run_dir) for lr in latest],
+    #     logger=logger,
+    #     dry_run=dry_run,
+    # )
 
     logger.info("Planned evaluations on %d latest experiments (1 per hash/job_id).", len(latest))
 
     # 2) Semantic similarity (graph comparison) WITHOUT masking
-    run_eval_once(
-        logger=logger,
-        dry_run=dry_run,
-        run_type="batch/semantic_similarity_no_mask",
-        experiments_location=all_union,
-        base_params=base_params,
-        syntax_check=True,
-        graph_comparison=True,
-        graph_masking=True,
-        semantic_evaluation=False,
-    )
+    # run_eval_once(
+    #     logger=logger,
+    #     dry_run=dry_run,
+    #     run_type="batch/semantic_similarity_no_mask",
+    #     experiments_location=all_union,
+    #     base_params=base_params,
+    #     syntax_check=True,
+    #     graph_comparison=True,
+    #     graph_masking=True,
+    #     semantic_evaluation=False,
+    # )
+
+    # 3) Self semantic evaluation grouped by model/provider (extrinsic + intrinsic)
+    groups = group_by_model(latest)
+    logger.info("Self-eval grouping: %d groups", len(groups))
+    for k, v in sorted(groups.items(), key=lambda kv: kv[0]):
+        logger.info("  Group %s: %d experiments", k, len(v))
+
+    total_groups = len(groups)
+
+    for idx, (key, items) in enumerate(sorted(groups.items(), key=lambda kv: kv[0]), start=1):
+        logger.info(
+            "Starting self-eval group %d/%d: %s (runs in group=%d)",
+            idx,
+            total_groups,
+            key,
+            len(items),
+        )
+        safe_name = key.replace("/", "_").replace(":", "__").replace("|", "__")
+        subset = make_flat_subset_dir(
+            tmp_base,
+            f"self_{safe_name}",
+            [(lr.job_id, lr.run_dir) for lr in items],
+            logger=logger,
+            dry_run=dry_run,
+        )
+
+        rep = dict(base_params)
+        # Use first job's params as baseline for that group (plus forced llama fields below)
+        rep.update(items[0].job.params)
+
+        if key.startswith("llama_cpp:"):
+            model_path = key.split("llama_cpp:", 1)[1]
+            rep["LLM.model_host"] = "llama_cpp"
+            # Ensure these are forced for the self-eval runner LLM
+            rep["LLM.LLAMACPPMODEL.model_path"] = model_path
+
+            # Also force mode based on the model_path rule:
+            forced_mode = infer_llama_mode_from_model_path(model_path)
+            if forced_mode:
+                rep["LLM.LLAMACPPMODEL.mode"] = forced_mode
+
+            logger.info("Self-eval group %s will use llama_cpp model_path=%s", key, model_path)
+        else:
+            provider = key.split("remote:", 1)[1]
+            rep["LLM.model_host"] = provider
+            logger.info("Self-eval group %s will use remote provider=%s", key, provider)
+
+        # Log the llama settings that will be used
+        if rep.get("LLM.model_host") == "llama_cpp":
+            logger.info(
+                "Self-eval llama settings: model_path=%s mode=%s",
+                rep.get("LLM.LLAMACPPMODEL.model_path"),
+                rep.get("LLM.LLAMACPPMODEL.mode"),
+            )
+
+        # Extrinsic
+        run_eval_once(
+            logger=logger,
+            dry_run=dry_run,
+            run_type=f"batch/self_sem_eval_extrinsic/{key}",
+            experiments_location=subset,
+            base_params=rep,
+            syntax_check=False,
+            graph_comparison=False,
+            graph_masking=False,
+            semantic_evaluation=True,
+            semantic_eval_type="extrinsic",
+        )
+
+        # Intrinsic
+        run_eval_once(
+            logger=logger,
+            dry_run=dry_run,
+            run_type=f"batch/self_sem_eval_intrinsic/{key}",
+            experiments_location=subset,
+            base_params=rep,
+            syntax_check=False,
+            graph_comparison=False,
+            graph_masking=False,
+            semantic_evaluation=True,
+            semantic_eval_type="intrinsic",
+        )
+
+        logger.info(
+            "Finished self-eval group %d/%d: %s | remaining=%d",
+            idx,
+            total_groups,
+            key,
+            total_groups - idx,
+        )
 
     logger.info("Done.")
     return 0
