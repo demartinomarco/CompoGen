@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import shutil
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -344,6 +345,56 @@ def group_by_model(latest_runs: List[LatestRun]) -> Dict[str, List[LatestRun]]:
 
 
 # -----------------------------
+# Resume / progress tracking
+# -----------------------------
+
+
+def _progress_file(tmp_base: Path) -> Path:
+    return tmp_base / "batch_eval_progress.json"
+
+
+def load_progress(tmp_base: Path, *, logger: logging.Logger) -> Dict[str, float]:
+    path = _progress_file(tmp_base)
+    if not path.exists():
+        return {}
+
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as e:
+        logger.warning("Could not read progress file %s: %s", path, e)
+        return {}
+
+    if not isinstance(data, dict):
+        logger.warning("Ignoring invalid progress file %s (expected JSON object)", path)
+        return {}
+
+    out: Dict[str, float] = {}
+    for k, v in data.items():
+        if isinstance(k, str):
+            try:
+                out[k] = float(v)
+            except Exception:
+                pass
+    return out
+
+
+def save_progress(tmp_base: Path, done: Dict[str, float], *, logger: logging.Logger, dry_run: bool) -> None:
+    if dry_run:
+        return
+
+    path = _progress_file(tmp_base)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    tmp_path.write_text(json.dumps(done, indent=2, sort_keys=True), encoding="utf-8")
+    tmp_path.replace(path)
+    logger.info("Updated progress file: %s", path)
+
+
+def progress_key(model_key: str, semantic_eval_type: str) -> str:
+    return f"{model_key}|{semantic_eval_type}"
+
+
+# -----------------------------
 # Main
 # -----------------------------
 
@@ -381,6 +432,10 @@ def main() -> int:
     if not latest:
         logger.error("No latest runs found; nothing to do.")
         return 1
+
+    done_evals = load_progress(tmp_base, logger=logger)
+    if done_evals:
+        logger.info("Loaded %d completed self-evals from %s", len(done_evals), _progress_file(tmp_base))
 
     # Union dir with ALL latest runs
     if not dry_run:
@@ -462,33 +517,46 @@ def main() -> int:
                 rep.get("LLM.LLAMACPPMODEL.mode"),
             )
 
+        extrinsic_key = progress_key(key, "extrinsic")
+        intrinsic_key = progress_key(key, "intrinsic")
+
         # Extrinsic
-        run_eval_once(
-            logger=logger,
-            dry_run=dry_run,
-            run_type=f"batch/self_sem_eval_extrinsic/{key}",
-            experiments_location=subset,
-            base_params=rep,
-            syntax_check=False,
-            graph_comparison=False,
-            graph_masking=False,
-            semantic_evaluation=True,
-            semantic_eval_type="extrinsic",
-        )
+        if extrinsic_key in done_evals:
+            logger.info("Skipping already completed evaluation: %s", extrinsic_key)
+        else:
+            run_eval_once(
+                logger=logger,
+                dry_run=dry_run,
+                run_type=f"batch/self_sem_eval_extrinsic/{key}",
+                experiments_location=subset,
+                base_params=rep,
+                syntax_check=False,
+                graph_comparison=False,
+                graph_masking=False,
+                semantic_evaluation=True,
+                semantic_eval_type="extrinsic",
+            )
+            done_evals[extrinsic_key] = time.time()
+            save_progress(tmp_base, done_evals, logger=logger, dry_run=dry_run)
 
         # Intrinsic
-        run_eval_once(
-            logger=logger,
-            dry_run=dry_run,
-            run_type=f"batch/self_sem_eval_intrinsic/{key}",
-            experiments_location=subset,
-            base_params=rep,
-            syntax_check=False,
-            graph_comparison=False,
-            graph_masking=False,
-            semantic_evaluation=True,
-            semantic_eval_type="intrinsic",
-        )
+        if intrinsic_key in done_evals:
+            logger.info("Skipping already completed evaluation: %s", intrinsic_key)
+        else:
+            run_eval_once(
+                logger=logger,
+                dry_run=dry_run,
+                run_type=f"batch/self_sem_eval_intrinsic/{key}",
+                experiments_location=subset,
+                base_params=rep,
+                syntax_check=False,
+                graph_comparison=False,
+                graph_masking=False,
+                semantic_evaluation=True,
+                semantic_eval_type="intrinsic",
+            )
+            done_evals[intrinsic_key] = time.time()
+            save_progress(tmp_base, done_evals, logger=logger, dry_run=dry_run)
 
         logger.info(
             "Finished self-eval group %d/%d: %s | remaining=%d",

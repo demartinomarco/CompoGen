@@ -63,6 +63,7 @@ class LlamaCppModel(LLMQuery):
             grammar=self.grammar if self.use_grammar else None,
             echo=False,
         )
+        self.last_prompt = prompt
         return res["choices"][0]["text"]
 
     def _send_impl(
