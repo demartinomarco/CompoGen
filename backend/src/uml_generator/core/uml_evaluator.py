@@ -1,6 +1,7 @@
 import json
 import logging
 import math
+import os
 import shutil
 import time
 from collections import defaultdict
@@ -64,6 +65,7 @@ def run_evaluation() -> None:
     mask_groups_done = 0
 
     if flags.semantic_evaluation:
+        os.makedirs(dir_path / "prompts", exist_ok=True)
         llm = _get_llm()
 
     for i, (date, group) in enumerate(experiments_by_date.items()):
@@ -105,6 +107,14 @@ def run_evaluation() -> None:
 
             if flags.semantic_evaluation:
                 exp_entry["metrics"]["llm_semantic_score"] = _llm_semantic_eval(logger, experiment, llm)
+                if llm.last_prompt is not None:
+                    with open(
+                        dir_path / "prompts" / str(experiment.reference_name.replace("/", "_") + "_" + experiment.path.split("/")[-1] + ".txt"),
+                        "x",
+                        encoding="utf-8",
+                        newline="\n",
+                    ) as f:
+                        f.write(llm.last_prompt)
 
             group_entry["experiments"].append(exp_entry)
 
