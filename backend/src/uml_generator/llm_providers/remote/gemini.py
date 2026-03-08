@@ -30,9 +30,8 @@ class Gemini(LLMQuery):
             config=types.GenerateContentConfig(
                 temperature=self.config.get("temperature"),
                 top_k=self.config.get("top_k"),
-                system_instruction=self.system_message
-                if self.use_system_prompt
-                else None,
+                system_instruction=self.system_message if self.use_system_prompt else None,
+                max_output_tokens=self.config.get("max_new_tokens"),
             ),
             contents=contents,
         )
@@ -45,8 +44,6 @@ class Gemini(LLMQuery):
 
         for m in messages:
             role = "user" if m.role == "user" else "model"  # assistant -> model
-            contents.append(
-                types.Content(role=role, parts=[types.Part.from_text(text=m.content)])
-            )
+            contents.append(types.Content(role=role, parts=[types.Part.from_text(text=m.content)]))
 
         return contents

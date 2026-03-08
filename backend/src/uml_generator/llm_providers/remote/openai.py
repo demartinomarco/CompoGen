@@ -30,9 +30,10 @@ class OpenAI(LLMQuery):
 
         response = self.client.responses.create(
             model=self.model,
-            instructions=self.system_message if self.use_system_prompt else None,
+            instructions=self.system_message.content if self.use_system_prompt else None,
             input=contents,
             temperature=self.config.get("temperature"),
+            max_output_tokens=self.config.get("max_new_tokens"),
         )
 
         return response.output_text
@@ -42,12 +43,19 @@ class OpenAI(LLMQuery):
         contents: List[ResponseInputItemParam] = []
 
         for m in messages:
-            content: ResponseInputMessageContentListParam = [
-                {"type": "input_text", "text": m.content}
-            ]
+            if m.role == "system":
+                continue
+
+            if m.role == "user":
+                content = [{"type": "input_text", "text": m.content}]
+            elif m.role == "assistant":
+                content = [{"type": "output_text", "text": m.content}]
+            else:
+                raise ValueError(f"Unsupported role: {m.role}")
 
             contents.append(
                 {
+                    "type": "message",
                     "role": m.role,
                     "content": content,
                 }

@@ -26,7 +26,10 @@ from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
 from uml_generator.evalutation.plantuml_parser import ComponentDiagram, Graph, Parser
 from uml_generator.llm_providers.llama_cpp_model import LlamaCppModel
 from uml_generator.llm_providers.llm_query import LLMQuery
-from uml_generator.utils.chat_message import Message
+from uml_generator.llm_providers.remote.gemini import Gemini
+from uml_generator.llm_providers.remote.mistral import MistralAI
+from uml_generator.llm_providers.remote.openai import OpenAI
+from uml_generator.utils.chat_message import Message, msgs_to_str
 from uml_generator.utils.config import save_config, settings
 from uml_generator.utils.logger import init_logger
 
@@ -398,14 +401,23 @@ def _graph_compare(
 
 
 def _get_llm() -> LLMQuery:
+    llm: LLMQuery
     model_host = settings.get("LLM.model_host")
     if model_host == "ollama":
-        return OLLama()
-    if model_host == "local":
-        return LocalModel()
-    if model_host == "llama_cpp":
-        return LlamaCppModel()
-    raise ValueError(f"Unsupported model host: {model_host}")
+        llm = OLLama()
+    elif model_host == "local":
+        llm = LocalModel()
+    elif model_host == "llama_cpp":
+        llm = LlamaCppModel()
+    # elif model_host == "gemini":
+    # llm = Gemini()
+    elif model_host == "openai":
+        llm = OpenAI()
+    elif model_host == "mistralai":
+        llm = MistralAI()
+    else:
+        raise ValueError(f"Unsupported model host: {model_host}")
+    return llm
 
 
 examples = load_chat_template_examples_jsonl(settings.get("Evaluation.semantic_evalutation_few_shot_file"))
@@ -451,7 +463,7 @@ def _llm_semantic_eval(logger: logging.Logger, experiment: Any, llm: LLMQuery) -
         result = llm.send(prompt=messages[1:] if messages and messages[0].role == "system" else messages)
 
     logger.info("LLM-based semantic evaluation completed")
-    logger.info("LLM response: %s", result)
+    logger.warning("LLM response: %s", result)
     return result
 
 

@@ -506,6 +506,12 @@ def main() -> int:
             logger.info("Self-eval group %s will use llama_cpp model_path=%s", key, model_path)
         else:
             provider = key.split("remote:", 1)[1]
+            if provider == "gemini":
+                logger.info("Skipping gemini provider")
+                continue
+            if provider == "mistralai":
+                logger.info("Skipping mistralai provider")
+                continue
             rep["LLM.model_host"] = provider
             logger.info("Self-eval group %s will use remote provider=%s", key, provider)
 
