@@ -225,6 +225,8 @@ def run_eval_once(
     graph_comparison: bool,
     graph_masking: bool,
     semantic_evaluation: bool,
+    embedding_matrix: bool,
+    text_code_embedding_similarity: bool,
     semantic_eval_type: Optional[str] = None,  # "extrinsic" | "intrinsic"
 ) -> None:
     logger.info("=== Evaluation: %s ===", run_type)
@@ -240,6 +242,8 @@ def run_eval_once(
     settings.set("Evaluation.graph_comparison", bool(graph_comparison))
     settings.set("Evaluation.graph_masking", bool(graph_masking))
     settings.set("Evaluation.semantic_evaluation", bool(semantic_evaluation))
+    settings.set("Evaluation.embedding_matrix", bool(embedding_matrix))
+    settings.set("Evaluation.text_code_embedding_similarity", bool(text_code_embedding_similarity))
 
     if semantic_eval_type is not None:
         settings.set("Evaluation.semantic_evaluation_type", semantic_eval_type)
@@ -341,6 +345,175 @@ def progress_key(model_key: str, semantic_eval_type: str, judge_key: str) -> str
 # -----------------------------
 
 
+def _safe_subset_name(key: str) -> str:
+    return key.replace("/", "_").replace(":", "__").replace("|", "__")
+
+
+def _make_subset(
+    *,
+    tmp_base: Path,
+    key: str,
+    items: list[Any],
+    logger: logging.Logger,
+    dry_run: bool,
+) -> Path:
+    return make_flat_subset_dir(
+        tmp_base,
+        f"self_{_safe_subset_name(key)}",
+        [(lr.job_id, lr.run_dir) for lr in items],
+        logger=logger,
+        dry_run=dry_run,
+    )
+
+
+def _build_subset_params(
+    *,
+    base_params: Dict[str, Any],
+    items: list[Any],
+) -> Dict[str, Any]:
+    rep = dict(base_params)
+    rep.update(items[0].job.params)
+    return rep
+
+
+def _semantic_progress_key(subset_key: str, semantic_eval_type: str, judge_key: str) -> str:
+    return progress_key(subset_key, semantic_eval_type, judge_key)
+
+
+def _artifact_progress_key(subset_key: str, artifact_kind: str) -> str:
+    return f"{subset_key}|{artifact_kind}"
+
+
+def _save_completed_progress(
+    *,
+    tmp_base: Path,
+    done_evals: Dict[str, float],
+    key: str,
+    logger: logging.Logger,
+    dry_run: bool,
+) -> None:
+    done_evals[key] = time.time()
+    save_progress(tmp_base, done_evals, logger=logger, dry_run=dry_run)
+
+
+def _run_semantic_subset(
+    *,
+    logger: logging.Logger,
+    dry_run: bool,
+    subset_key: str,
+    subset_dir: Path,
+    rep: Dict[str, Any],
+    done_evals: Dict[str, float],
+    tmp_base: Path,
+    judge_key: str,
+    completed_now: int,
+    total_remaining_at_start: int,
+) -> int:
+    for semantic_eval_type in ("extrinsic", "intrinsic"):
+        pkey = _semantic_progress_key(subset_key, semantic_eval_type, judge_key)
+
+        if pkey in done_evals:
+            logger.info("Skipping already completed evaluation: %s", pkey)
+            continue
+
+        run_eval_once(
+            logger=logger,
+            dry_run=dry_run,
+            run_type=f"batch/gemini_sem_eval_{semantic_eval_type}/{subset_key}",
+            experiments_location=subset_dir,
+            base_params=rep,
+            syntax_check=False,
+            graph_comparison=False,
+            graph_masking=False,
+            semantic_evaluation=True,
+            embedding_matrix=False,
+            text_code_embedding_similarity=False,
+            semantic_eval_type=semantic_eval_type,
+        )
+
+        _save_completed_progress(
+            tmp_base=tmp_base,
+            done_evals=done_evals,
+            key=pkey,
+            logger=logger,
+            dry_run=dry_run,
+        )
+        completed_now += 1
+        logger.info(
+            "Completed %d/%d runs in this launch",
+            completed_now,
+            total_remaining_at_start,
+        )
+
+    return completed_now
+
+
+def _run_embedding_subset(
+    *,
+    logger: logging.Logger,
+    dry_run: bool,
+    subset_key: str,
+    subset_dir: Path,
+    rep: Dict[str, Any],
+    done_evals: Dict[str, float],
+    tmp_base: Path,
+    completed_now: int,
+    total_remaining_at_start: int,
+) -> int:
+    embedding_runs = [
+        {
+            "kind": "embedding_matrix",
+            "run_type": f"batch/embedding_matrix/{subset_key}",
+            "embedding_matrix": True,
+            "text_code_embedding_similarity": False,
+        },
+        {
+            "kind": "text_code_embedding_similarity",
+            "run_type": f"batch/text_code_embedding_similarity/{subset_key}",
+            "embedding_matrix": False,
+            "text_code_embedding_similarity": True,
+        },
+    ]
+
+    for run_cfg in embedding_runs:
+        pkey = _artifact_progress_key(subset_key, run_cfg["kind"])
+
+        if pkey in done_evals:
+            logger.info("Skipping already completed evaluation: %s", pkey)
+            continue
+
+        run_eval_once(
+            logger=logger,
+            dry_run=dry_run,
+            run_type=run_cfg["run_type"],
+            experiments_location=subset_dir,
+            base_params=rep,
+            syntax_check=False,
+            graph_comparison=False,
+            graph_masking=False,
+            semantic_evaluation=False,
+            embedding_matrix=run_cfg["embedding_matrix"],
+            text_code_embedding_similarity=run_cfg["text_code_embedding_similarity"],
+            semantic_eval_type="extrinsic",
+        )
+
+        _save_completed_progress(
+            tmp_base=tmp_base,
+            done_evals=done_evals,
+            key=pkey,
+            logger=logger,
+            dry_run=dry_run,
+        )
+        completed_now += 1
+        logger.info(
+            "Completed %d/%d runs in this launch",
+            completed_now,
+            total_remaining_at_start,
+        )
+
+    return completed_now
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--csv", required=True, help="CSV file path with job rows")
@@ -377,12 +550,12 @@ def main() -> int:
 
     done_evals = load_progress(tmp_base, logger=logger)
     if done_evals:
-        logger.info("Loaded %d completed subset semantic evals from %s", len(done_evals), _progress_file(tmp_base))
+        logger.info("Loaded %d completed subset runs from %s", len(done_evals), _progress_file(tmp_base))
 
     if not dry_run:
         tmp_base.mkdir(parents=True, exist_ok=True)
 
-    logger.info("Planned subset-based semantic evaluations on %d latest experiments.", len(latest))
+    logger.info("Planned subset-based evaluations on %d latest experiments.", len(latest))
 
     groups = group_by_model(latest)
     logger.info("Subset grouping: %d groups", len(groups))
@@ -390,113 +563,133 @@ def main() -> int:
         logger.info("  Subset %s: %d experiments", k, len(v))
 
     total_groups = len(groups)
-    total_runs = total_groups * 2  # extrinsic + intrinsic
     judge_key = "gemini"
-    already_done = sum(1 for g in groups for t in ("extrinsic", "intrinsic") if progress_key(g, t, judge_key) in done_evals)
+
+    semantic_total_runs = total_groups * 2
+    embedding_total_runs = total_groups * 2
+    total_runs = semantic_total_runs + embedding_total_runs
+
+    already_done = 0
+    for subset_key in groups:
+        already_done += sum(
+            1
+            for semantic_eval_type in ("extrinsic", "intrinsic")
+            if _semantic_progress_key(subset_key, semantic_eval_type, judge_key) in done_evals
+        )
+        already_done += sum(
+            1
+            for artifact_kind in ("embedding_matrix", "text_code_embedding_similarity")
+            if _artifact_progress_key(subset_key, artifact_kind) in done_evals
+        )
 
     logger.info(
-        "Total semantic runs planned with Gemini: %d | already completed: %d | remaining: %d",
+        "Total subset runs planned: %d | already completed: %d | remaining: %d",
         total_runs,
         already_done,
         total_runs - already_done,
     )
 
     completed_now = 0
+    total_remaining_at_start = total_runs - already_done
 
+    # # ------------------------------------------------------------------
+    # # 1) semantic evaluation loop (Gemini judge), subset by subset
+    # # ------------------------------------------------------------------
+    # for idx, (key, items) in enumerate(sorted(groups.items(), key=lambda kv: kv[0]), start=1):
+    #     logger.info(
+    #         "Starting semantic subset %d/%d: %s (experiments in subset=%d)",
+    #         idx,
+    #         total_groups,
+    #         key,
+    #         len(items),
+    #     )
+
+    #     subset = _make_subset(
+    #         tmp_base=tmp_base,
+    #         key=key,
+    #         items=items,
+    #         logger=logger,
+    #         dry_run=dry_run,
+    #     )
+
+    #     rep = _build_subset_params(base_params=base_params, items=items)
+
+    #     # Force Gemini as evaluator for all semantic subset runs
+    #     rep["LLM.model_host"] = "gemini"
+
+    #     logger.info(
+    #         "Subset %s will use Gemini as semantic judge (original subset source=%s)",
+    #         key,
+    #         key,
+    #     )
+
+    #     completed_now = _run_semantic_subset(
+    #         logger=logger,
+    #         dry_run=dry_run,
+    #         subset_key=key,
+    #         subset_dir=subset,
+    #         rep=rep,
+    #         done_evals=done_evals,
+    #         tmp_base=tmp_base,
+    #         judge_key=judge_key,
+    #         completed_now=completed_now,
+    #         total_remaining_at_start=total_remaining_at_start,
+    #     )
+
+    #     remaining_runs = total_runs - len(done_evals)
+    #     logger.info(
+    #         "Finished semantic subset %d/%d: %s | remaining runs=%d",
+    #         idx,
+    #         total_groups,
+    #         key,
+    #         remaining_runs,
+    #     )
+
+    # ------------------------------------------------------------------
+    # 2) embedding artifact loop, subset by subset
+    # ------------------------------------------------------------------
     for idx, (key, items) in enumerate(sorted(groups.items(), key=lambda kv: kv[0]), start=1):
         logger.info(
-            "Starting subset %d/%d: %s (runs in subset=%d)",
+            "Starting embedding subset %d/%d: %s (experiments in subset=%d)",
             idx,
             total_groups,
             key,
             len(items),
         )
 
-        safe_name = key.replace("/", "_").replace(":", "__").replace("|", "__")
-        subset = make_flat_subset_dir(
-            tmp_base,
-            f"self_{safe_name}",
-            [(lr.job_id, lr.run_dir) for lr in items],
+        subset = _make_subset(
+            tmp_base=tmp_base,
+            key=key,
+            items=items,
             logger=logger,
             dry_run=dry_run,
         )
 
-        rep = dict(base_params)
-        rep.update(items[0].job.params)
+        rep = _build_subset_params(base_params=base_params, items=items)
 
-        # Force Gemini as evaluator for ALL subsets
-        rep["LLM.model_host"] = "gemini"
-
-        logger.info(
-            "Subset %s will use Gemini as semantic judge (original subset source=%s)",
-            key,
-            key,
+        completed_now = _run_embedding_subset(
+            logger=logger,
+            dry_run=dry_run,
+            subset_key=key,
+            subset_dir=subset,
+            rep=rep,
+            done_evals=done_evals,
+            tmp_base=tmp_base,
+            completed_now=completed_now,
+            total_remaining_at_start=total_remaining_at_start,
         )
 
-        extrinsic_key = progress_key(key, "extrinsic", judge_key)
-        intrinsic_key = progress_key(key, "intrinsic", judge_key)
-
-        if extrinsic_key in done_evals:
-            logger.info("Skipping already completed evaluation: %s", extrinsic_key)
-        else:
-            run_eval_once(
-                logger=logger,
-                dry_run=dry_run,
-                run_type=f"batch/gemini_sem_eval_extrinsic/{key}",
-                experiments_location=subset,
-                base_params=rep,
-                syntax_check=False,
-                graph_comparison=False,
-                graph_masking=False,
-                semantic_evaluation=True,
-                semantic_eval_type="extrinsic",
-            )
-            done_evals[extrinsic_key] = time.time()
-            save_progress(tmp_base, done_evals, logger=logger, dry_run=dry_run)
-            completed_now += 1
-            logger.info(
-                "Completed %d/%d semantic runs in this launch",
-                completed_now,
-                total_runs - already_done,
-            )
-
-        if intrinsic_key in done_evals:
-            logger.info("Skipping already completed evaluation: %s", intrinsic_key)
-        else:
-            run_eval_once(
-                logger=logger,
-                dry_run=dry_run,
-                run_type=f"batch/gemini_sem_eval_intrinsic/{key}",
-                experiments_location=subset,
-                base_params=rep,
-                syntax_check=False,
-                graph_comparison=False,
-                graph_masking=False,
-                semantic_evaluation=True,
-                semantic_eval_type="intrinsic",
-            )
-            done_evals[intrinsic_key] = time.time()
-            save_progress(tmp_base, done_evals, logger=logger, dry_run=dry_run)
-            completed_now += 1
-            logger.info(
-                "Completed %d/%d semantic runs in this launch",
-                completed_now,
-                total_runs - already_done,
-            )
-
-        remaining_subset_runs = sum(1 for g2 in groups for t2 in ("extrinsic", "intrinsic") if progress_key(g2, t2, judge_key) not in done_evals)
-
+        remaining_runs = total_runs - len(done_evals)
         logger.info(
-            "Finished subset %d/%d: %s | remaining semantic runs=%d",
+            "Finished embedding subset %d/%d: %s | remaining runs=%d",
             idx,
             total_groups,
             key,
-            remaining_subset_runs,
+            remaining_runs,
         )
 
     logger.info("Done.")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
