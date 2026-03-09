@@ -1,4 +1,5 @@
 import logging
+from enum import Enum
 from typing import List, Optional
 
 from google import genai
@@ -7,6 +8,11 @@ from google.genai import types
 from uml_generator.core.data_loader import Experiment
 from uml_generator.llm_providers.llm_query import LLMQuery
 from uml_generator.utils.chat_message import Message, msgs_to_str
+
+
+class BoolEnum(str, Enum):
+    TRUE = "True"
+    FALSE = "False"
 
 
 class Gemini(LLMQuery):
@@ -30,8 +36,10 @@ class Gemini(LLMQuery):
             config=types.GenerateContentConfig(
                 temperature=self.config.get("temperature"),
                 top_k=self.config.get("top_k"),
-                system_instruction=self.system_message if self.use_system_prompt else None,
+                system_instruction=self.system_message.content if self.use_system_prompt else None,
                 max_output_tokens=self.config.get("max_new_tokens"),
+                response_mime_type="text/x.enum",
+                response_schema=BoolEnum,
             ),
             contents=contents,
         )

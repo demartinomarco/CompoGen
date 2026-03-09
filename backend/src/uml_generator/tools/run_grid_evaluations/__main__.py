@@ -1,14 +1,14 @@
 """
 Batch evaluation runner (with logging + dry-run)
 
-Adds:
-- Forces LLM.LLAMACPPMODEL.mode based on model_path:
-    * Qwen* and *gemma-*-pt*  -> "completion"
-    * *gemma-*-it*            -> "chat"   (user wrote "gemini-it", but the common files are gemma-*-it)
-  Fallback: keep CSV/params value if it doesn't match the patterns.
-- Always sets LLM.LLAMACPPMODEL.model_path to the selected model path for llama_cpp self-eval groups.
-- More logs: counts, grouping, what evaluation is running, where experiments are loaded from.
-- --dry-run: prints plan, does not call run_evaluation()
+Behavior:
+- Picks the latest experiment run for each job in the CSV.
+- Groups runs into smaller subsets (by original generator model/provider).
+- Runs ONLY semantic evaluation on each subset:
+    * extrinsic
+    * intrinsic
+- Forces the semantic judge to be Gemini for ALL subsets.
+- Saves progress after each completed subset/eval type so the script can resume.
 
 Usage:
   python tools/run_batch_eval_from_csv.py --csv planned_jobs.csv
@@ -45,12 +45,10 @@ def setup_logging(level: str, log_file: str = "batch_eval.log") -> logging.Logge
 
     fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s - %(message)s")
 
-    # Console handler
     console = logging.StreamHandler()
     console.setFormatter(fmt)
     logger.addHandler(console)
 
-    # File handler
     Path(log_file).parent.mkdir(parents=True, exist_ok=True)
     file_handler = logging.FileHandler(log_file)
     file_handler.setFormatter(fmt)
@@ -65,7 +63,6 @@ def setup_logging(level: str, log_file: str = "batch_eval.log") -> logging.Logge
 
 
 def is_timestamp_folder(name: str) -> bool:
-    # e.g. 2026-02-26_09-48-04
     return len(name) == 19 and name[4] == "-" and name[7] == "-" and name[10] == "_" and name[13] == "-" and name[16] == "-"
 
 
@@ -105,12 +102,12 @@ def make_flat_subset_dir(
 
     if out.exists():
         if dry_run:
-            logger.info("[dry-run] Would delete existing union dir: %s", out)
+            logger.info("[dry-run] Would delete existing subset dir: %s", out)
         else:
             shutil.rmtree(out)
 
     if dry_run:
-        logger.info("[dry-run] Would create union dir: %s", out)
+        logger.info("[dry-run] Would create subset dir: %s", out)
         logger.info("[dry-run] Would link %d run dirs into %s", len(runs), out)
         return out
 
@@ -119,7 +116,7 @@ def make_flat_subset_dir(
         link_name = out / f"{job_id}__{run_dir.name}"
         symlink_or_copy_dir(run_dir, link_name, logger=logger)
 
-    logger.info("Created union dir %s with %d runs", out, len(runs))
+    logger.info("Created subset dir %s with %d runs", out, len(runs))
     return out
 
 
@@ -156,9 +153,7 @@ def load_jobs_csv(csv_path: Path, *, logger: logging.Logger) -> List[JobRow]:
             params = _safe_json_load(r.get("params_json") or "")
 
             model_host = (r.get("LLM.model_host") or params.get("LLM.model_host") or "").strip()
-
             llama_mode = (r.get("LLM.LLAMACPPMODEL.mode") or "").strip()
-
             llama_model_path = (r.get("LLM.LLAMACPPMODEL.model_path") or "").strip()
 
             rows.append(
@@ -219,53 +214,6 @@ def apply_params(params: Dict[str, Any]) -> None:
             settings.set(k, v)
 
 
-def infer_llama_mode_from_model_path(model_path: str) -> Optional[str]:
-    """
-    Rule requested:
-      - completion for qwen and gemma-pt
-      - chat for gemma-it (user wrote "gemini-it")
-    """
-    p = (model_path or "").lower()
-    if not p:
-        return None
-
-    # completion targets
-    if "qwen" in p or "gemma" in p and "-pt" in p:
-        return "completion"
-
-    # chat targets
-    if "gemma" in p and "-it" in p:
-        return "chat"
-
-    return None
-
-
-def force_llama_settings_for_model(
-    *,
-    model_path: str,
-    logger: logging.Logger,
-) -> None:
-    """
-    Always force:
-      - LLM.LLAMACPPMODEL.model_path
-      - LLM.LLAMACPPMODEL.mode based on model_path rule (if applicable)
-    """
-    if model_path:
-        settings.set("LLM.LLAMACPPMODEL.model_path", model_path)
-        logger.info("Set LLM.LLAMACPPMODEL.model_path=%s", model_path)
-
-    forced_mode = infer_llama_mode_from_model_path(model_path)
-    if forced_mode:
-        settings.set("LLM.LLAMACPPMODEL.mode", forced_mode)
-        logger.info("Forced LLM.LLAMACPPMODEL.mode=%s (from model_path)", forced_mode)
-    else:
-        # keep existing value, but log it
-        logger.info(
-            "Kept LLM.LLAMACPPMODEL.mode=%s (no rule match for model_path)",
-            settings.get("LLM.LLAMACPPMODEL.mode"),
-        )
-
-
 def run_eval_once(
     *,
     logger: logging.Logger,
@@ -282,17 +230,12 @@ def run_eval_once(
     logger.info("=== Evaluation: %s ===", run_type)
     logger.info("Experiments location: %s", experiments_location)
 
-    # Apply baseline config
     apply_params(base_params)
 
-    # Point evaluator at union dir
     settings.set("Evaluation.experiments_location", str(experiments_location))
-
-    # Ensure date filters do not exclude anything
     settings.set("Evaluation.from_date", None)
     settings.set("Evaluation.to_date", None)
 
-    # Flags
     settings.set("Evaluation.syntax_check", bool(syntax_check))
     settings.set("Evaluation.graph_comparison", bool(graph_comparison))
     settings.set("Evaluation.graph_masking", bool(graph_masking))
@@ -301,7 +244,6 @@ def run_eval_once(
     if semantic_eval_type is not None:
         settings.set("Evaluation.semantic_evaluation_type", semantic_eval_type)
 
-    # Tagging (optional)
     settings.set("RUN.run_type", run_type)
 
     logger.info(
@@ -322,15 +264,15 @@ def run_eval_once(
 
 
 # -----------------------------
-# Grouping logic for self-eval
+# Grouping logic for subsets
 # -----------------------------
 
 
 def group_by_model(latest_runs: List[LatestRun]) -> Dict[str, List[LatestRun]]:
     """
-    key:
-      - llama_cpp:<model_path>    (one group per local model)
-      - remote:<provider>         (one group per remote provider)
+    Keep smaller subsets grouped by original generator family/model.
+    We still use these groups only to partition the workload into smaller runs.
+    The semantic judge itself will always be Gemini.
     """
     groups: Dict[str, List[LatestRun]] = {}
     for lr in latest_runs:
@@ -390,8 +332,8 @@ def save_progress(tmp_base: Path, done: Dict[str, float], *, logger: logging.Log
     logger.info("Updated progress file: %s", path)
 
 
-def progress_key(model_key: str, semantic_eval_type: str) -> str:
-    return f"{model_key}|{semantic_eval_type}"
+def progress_key(model_key: str, semantic_eval_type: str, judge_key: str) -> str:
+    return f"{judge_key}|{model_key}|{semantic_eval_type}"
 
 
 # -----------------------------
@@ -403,7 +345,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--csv", required=True, help="CSV file path with job rows")
     ap.add_argument("--experiments-root", default="./experiments/by_id", help="experiments/by_id/<job_id>/<timestamp>")
-    ap.add_argument("--tmp-base", default="./evaluations/tmp_batch", help="Temp folder for union dirs")
+    ap.add_argument("--tmp-base", default="./evaluations/tmp_batch", help="Temp folder for subset dirs and progress")
     ap.add_argument("--base-params-json", default="", help="Optional JSON file with baseline dynaconf overrides for ALL runs")
     ap.add_argument("--dry-run", action="store_true", help="Print plan only; do not call run_evaluation() or modify dirs")
     ap.add_argument("--log-level", default="INFO", help="DEBUG, INFO, WARNING, ERROR")
@@ -435,50 +377,41 @@ def main() -> int:
 
     done_evals = load_progress(tmp_base, logger=logger)
     if done_evals:
-        logger.info("Loaded %d completed self-evals from %s", len(done_evals), _progress_file(tmp_base))
+        logger.info("Loaded %d completed subset semantic evals from %s", len(done_evals), _progress_file(tmp_base))
 
-    # Union dir with ALL latest runs
     if not dry_run:
         tmp_base.mkdir(parents=True, exist_ok=True)
-    # all_union = make_flat_subset_dir(
-    #     tmp_base,
-    #     "all_latest",
-    #     [(lr.job_id, lr.run_dir) for lr in latest],
-    #     logger=logger,
-    #     dry_run=dry_run,
-    # )
 
-    logger.info("Planned evaluations on %d latest experiments (1 per hash/job_id).", len(latest))
+    logger.info("Planned subset-based semantic evaluations on %d latest experiments.", len(latest))
 
-    # 2) Semantic similarity (graph comparison) WITHOUT masking
-    # run_eval_once(
-    #     logger=logger,
-    #     dry_run=dry_run,
-    #     run_type="batch/semantic_similarity_no_mask",
-    #     experiments_location=all_union,
-    #     base_params=base_params,
-    #     syntax_check=True,
-    #     graph_comparison=True,
-    #     graph_masking=True,
-    #     semantic_evaluation=False,
-    # )
-
-    # 3) Self semantic evaluation grouped by model/provider (extrinsic + intrinsic)
     groups = group_by_model(latest)
-    logger.info("Self-eval grouping: %d groups", len(groups))
+    logger.info("Subset grouping: %d groups", len(groups))
     for k, v in sorted(groups.items(), key=lambda kv: kv[0]):
-        logger.info("  Group %s: %d experiments", k, len(v))
+        logger.info("  Subset %s: %d experiments", k, len(v))
 
     total_groups = len(groups)
+    total_runs = total_groups * 2  # extrinsic + intrinsic
+    judge_key = "gemini"
+    already_done = sum(1 for g in groups for t in ("extrinsic", "intrinsic") if progress_key(g, t, judge_key) in done_evals)
+
+    logger.info(
+        "Total semantic runs planned with Gemini: %d | already completed: %d | remaining: %d",
+        total_runs,
+        already_done,
+        total_runs - already_done,
+    )
+
+    completed_now = 0
 
     for idx, (key, items) in enumerate(sorted(groups.items(), key=lambda kv: kv[0]), start=1):
         logger.info(
-            "Starting self-eval group %d/%d: %s (runs in group=%d)",
+            "Starting subset %d/%d: %s (runs in subset=%d)",
             idx,
             total_groups,
             key,
             len(items),
         )
+
         safe_name = key.replace("/", "_").replace(":", "__").replace("|", "__")
         subset = make_flat_subset_dir(
             tmp_base,
@@ -489,51 +422,27 @@ def main() -> int:
         )
 
         rep = dict(base_params)
-        # Use first job's params as baseline for that group (plus forced llama fields below)
         rep.update(items[0].job.params)
 
-        if key.startswith("llama_cpp:"):
-            model_path = key.split("llama_cpp:", 1)[1]
-            rep["LLM.model_host"] = "llama_cpp"
-            # Ensure these are forced for the self-eval runner LLM
-            rep["LLM.LLAMACPPMODEL.model_path"] = model_path
+        # Force Gemini as evaluator for ALL subsets
+        rep["LLM.model_host"] = "gemini"
 
-            # Also force mode based on the model_path rule:
-            forced_mode = infer_llama_mode_from_model_path(model_path)
-            if forced_mode:
-                rep["LLM.LLAMACPPMODEL.mode"] = forced_mode
+        logger.info(
+            "Subset %s will use Gemini as semantic judge (original subset source=%s)",
+            key,
+            key,
+        )
 
-            logger.info("Self-eval group %s will use llama_cpp model_path=%s", key, model_path)
-        else:
-            provider = key.split("remote:", 1)[1]
-            if provider == "gemini":
-                logger.info("Skipping gemini provider")
-                continue
-            if provider == "mistralai":
-                logger.info("Skipping mistralai provider")
-                continue
-            rep["LLM.model_host"] = provider
-            logger.info("Self-eval group %s will use remote provider=%s", key, provider)
+        extrinsic_key = progress_key(key, "extrinsic", judge_key)
+        intrinsic_key = progress_key(key, "intrinsic", judge_key)
 
-        # Log the llama settings that will be used
-        if rep.get("LLM.model_host") == "llama_cpp":
-            logger.info(
-                "Self-eval llama settings: model_path=%s mode=%s",
-                rep.get("LLM.LLAMACPPMODEL.model_path"),
-                rep.get("LLM.LLAMACPPMODEL.mode"),
-            )
-
-        extrinsic_key = progress_key(key, "extrinsic")
-        intrinsic_key = progress_key(key, "intrinsic")
-
-        # Extrinsic
         if extrinsic_key in done_evals:
             logger.info("Skipping already completed evaluation: %s", extrinsic_key)
         else:
             run_eval_once(
                 logger=logger,
                 dry_run=dry_run,
-                run_type=f"batch/self_sem_eval_extrinsic/{key}",
+                run_type=f"batch/gemini_sem_eval_extrinsic/{key}",
                 experiments_location=subset,
                 base_params=rep,
                 syntax_check=False,
@@ -544,15 +453,20 @@ def main() -> int:
             )
             done_evals[extrinsic_key] = time.time()
             save_progress(tmp_base, done_evals, logger=logger, dry_run=dry_run)
+            completed_now += 1
+            logger.info(
+                "Completed %d/%d semantic runs in this launch",
+                completed_now,
+                total_runs - already_done,
+            )
 
-        # Intrinsic
         if intrinsic_key in done_evals:
             logger.info("Skipping already completed evaluation: %s", intrinsic_key)
         else:
             run_eval_once(
                 logger=logger,
                 dry_run=dry_run,
-                run_type=f"batch/self_sem_eval_intrinsic/{key}",
+                run_type=f"batch/gemini_sem_eval_intrinsic/{key}",
                 experiments_location=subset,
                 base_params=rep,
                 syntax_check=False,
@@ -563,13 +477,21 @@ def main() -> int:
             )
             done_evals[intrinsic_key] = time.time()
             save_progress(tmp_base, done_evals, logger=logger, dry_run=dry_run)
+            completed_now += 1
+            logger.info(
+                "Completed %d/%d semantic runs in this launch",
+                completed_now,
+                total_runs - already_done,
+            )
+
+        remaining_subset_runs = sum(1 for g2 in groups for t2 in ("extrinsic", "intrinsic") if progress_key(g2, t2, judge_key) not in done_evals)
 
         logger.info(
-            "Finished self-eval group %d/%d: %s | remaining=%d",
+            "Finished subset %d/%d: %s | remaining semantic runs=%d",
             idx,
             total_groups,
             key,
-            total_groups - idx,
+            remaining_subset_runs,
         )
 
     logger.info("Done.")
