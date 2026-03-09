@@ -427,13 +427,13 @@ with open(
     encoding="utf-8",
 ) as f:
     completion_template = Template(f.read())
-sem_eval_type = settings.get("Evaluation.semantic_evaluation_type")
 
 
 def _llm_semantic_eval(logger: logging.Logger, experiment: Any, llm: LLMQuery) -> Any:
     logger.info("Starting the LLM-based semantic evaluation")
 
-    extrinsic = sem_eval_type == "extrinsic"
+    sem_eval_type = settings.get("Evaluation.semantic_evaluation_type")
+    extrinsic: bool = sem_eval_type == "extrinsic"
 
     current_example = {
         "specification": experiment.reference_description,

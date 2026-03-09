@@ -41,9 +41,13 @@ class LLMQuery(ABC):
     def send(
         self,
         prompt: List[Message],
+        raw_text: str | None = None,
         experiment: "Experiment | None" = None,
     ) -> str:
         start = time.perf_counter()
+
+        if raw_text is not None:
+            return self._send_raw(prompt=raw_text)
 
         max_retries = 5
         base_delay = 1.0
@@ -141,5 +145,12 @@ class LLMQuery(ABC):
         self,
         prompt: List[Message],
         experiment: "Experiment | None" = None,
+    ) -> str:
+        pass
+
+    @abstractmethod
+    def _send_raw(
+        self,
+        prompt: str,
     ) -> str:
         pass
