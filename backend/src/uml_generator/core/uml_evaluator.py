@@ -409,8 +409,8 @@ def _get_llm() -> LLMQuery:
         llm = LocalModel()
     elif model_host == "llama_cpp":
         llm = LlamaCppModel()
-    # elif model_host == "gemini":
-    # llm = Gemini()
+    elif model_host == "gemini":
+        llm = Gemini()
     elif model_host == "openai":
         llm = OpenAI()
     elif model_host == "mistralai":
