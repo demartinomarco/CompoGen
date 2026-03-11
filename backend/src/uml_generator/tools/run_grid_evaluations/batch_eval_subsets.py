@@ -58,6 +58,125 @@ def build_subset_params(
     return rep
 
 
+def build_gemini_subset_params(
+    *,
+    base_params: Dict[str, Any],
+) -> Dict[str, Any]:
+    """
+    For Gemini judge runs, keep the judge configuration from base_params.
+    Do NOT overwrite it with the generator model params from the subset items.
+    """
+    return dict(base_params)
+
+
+def gemini_progress_key(subset_key: str, semantic_eval_type: str) -> str:
+    """
+    Keep Gemini progress compatibility with the original __main__.py format:
+        gemini|<subset_key>|<semantic_eval_type>
+    """
+    return f"gemini|{subset_key}|{semantic_eval_type}"
+
+
+def resolved_semantic_progress_key(
+    *,
+    subset_key: str,
+    semantic_eval_type: str,
+    judge_key: str,
+) -> str:
+    """
+    Read Gemini progress using the original key format from __main__.py.
+    Keep non-Gemini/self-eval behavior untouched by delegating to semantic_progress_key().
+    """
+    if judge_key == "gemini":
+        return gemini_progress_key(subset_key, semantic_eval_type)
+    return semantic_progress_key(subset_key, semantic_eval_type, judge_key)
+
+
+def count_remaining_semantic_runs(
+    *,
+    subset_keys: List[str],
+    done_evals: Dict[str, float],
+    judge_key: str,
+) -> int:
+    total = 0
+    for subset_key in subset_keys:
+        for semantic_eval_type in ("extrinsic", "intrinsic"):
+            pkey = resolved_semantic_progress_key(
+                subset_key=subset_key,
+                semantic_eval_type=semantic_eval_type,
+                judge_key=judge_key,
+            )
+            if pkey not in done_evals:
+                total += 1
+    return total
+
+
+def run_gemini_semantic_all_subsets(
+    *,
+    logger: logging.Logger,
+    dry_run: bool,
+    latest_runs: List[LatestRun],
+    base_params: Dict[str, Any],
+    done_evals: Dict[str, float],
+    tmp_base: Path,
+    completed_now: int = 0,
+) -> int:
+    """
+    Run Gemini semantic evaluation on all generated diagrams, grouped by generator model.
+    Each subset is evaluated separately, once for extrinsic and once for intrinsic,
+    while saving progress after every finished run.
+    """
+    groups = group_by_model(latest_runs)
+    subset_keys = sorted(groups.keys())
+
+    total_remaining_at_start = count_remaining_semantic_runs(
+        subset_keys=subset_keys,
+        done_evals=done_evals,
+        judge_key="gemini",
+    )
+
+    if total_remaining_at_start == 0:
+        logger.info("No pending Gemini semantic subset evaluations.")
+        return completed_now
+
+    logger.info("Starting Gemini semantic subset evaluations")
+    logger.info("Subsets: %d | pending runs: %d", len(subset_keys), total_remaining_at_start)
+
+    for subset_key in subset_keys:
+        items = groups[subset_key]
+
+        logger.info(" ")
+        logger.info("=== Gemini semantic subset: %s ===", subset_key)
+        logger.info("Items in subset: %d", len(items))
+        logger.info(" ")
+
+        subset_dir = make_subset(
+            tmp_base=tmp_base,
+            key=subset_key,
+            items=items,
+            logger=logger,
+            dry_run=dry_run,
+        )
+
+        rep = build_gemini_subset_params(base_params=base_params)
+        rep["LLM.model_host"] = "gemini"
+
+        completed_now = run_semantic_subset(
+            logger=logger,
+            dry_run=dry_run,
+            subset_key=subset_key,
+            subset_dir=subset_dir,
+            rep=rep,
+            done_evals=done_evals,
+            tmp_base=tmp_base,
+            judge_key="gemini",
+            completed_now=completed_now,
+            total_remaining_at_start=total_remaining_at_start,
+        )
+
+    return completed_now
+
+
 def run_semantic_subset(
     *,
     logger: logging.Logger,
@@ -72,7 +191,11 @@ def run_semantic_subset(
     total_remaining_at_start: int,
 ) -> int:
     for semantic_eval_type in ("extrinsic", "intrinsic"):
-        pkey = semantic_progress_key(subset_key, semantic_eval_type, judge_key)
+        pkey = resolved_semantic_progress_key(
+            subset_key=subset_key,
+            semantic_eval_type=semantic_eval_type,
+            judge_key=judge_key,
+        )
 
         logger.info(" ")
         logger.info("Semantic eval type: %s | progress key: %s", semantic_eval_type, pkey)

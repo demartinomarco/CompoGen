@@ -29,6 +29,7 @@ from .batch_eval_subsets import (
     group_by_model,
     make_subset,
     run_embedding_subset,
+    run_gemini_semantic_all_subsets,
     run_semantic_subset,
 )
 
@@ -109,7 +110,8 @@ def main() -> int:
     embedding_total_runs = total_groups * 2
     self_semantic_total_runs = sum(2 for _, items in groups.items() if items and items[0].job.params.get("LLM.model_host") in self_semantic_judges)
 
-    total_runs = embedding_total_runs + self_semantic_total_runs
+    gemini_semantic_total_runs = total_groups * 2
+    total_runs = embedding_total_runs + self_semantic_total_runs + gemini_semantic_total_runs
 
     already_done = 0
     for subset_key, items in groups.items():
@@ -197,6 +199,19 @@ def main() -> int:
                 key,
                 remaining_runs,
             )
+
+    # ------------------------------------------------------------------
+    # 1.5) Gemini semantic evaluation on all subsets
+    # ------------------------------------------------------------------
+    completed_now = run_gemini_semantic_all_subsets(
+        logger=logger,
+        dry_run=dry_run,
+        latest_runs=latest,
+        base_params=base_params,
+        done_evals=done_evals,
+        tmp_base=tmp_base,
+        completed_now=completed_now,
+    )
 
     # ------------------------------------------------------------------
     # 2) embedding artifact loop, subset by subset
