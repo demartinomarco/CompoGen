@@ -20,6 +20,12 @@ class OpenAI(LLMQuery):
         self.client = OpenAIClient(api_key=self.config.get("api_key"))
         self.model = self.config.get("model")
 
+    def _send_raw(
+        self,
+        prompt: str,
+    ) -> str:
+        raise NotImplementedError("ChatGPT does not support raw string prompts. Use a list of Message objects instead.")
+
     def _send_impl(
         self,
         prompt: List[Message],

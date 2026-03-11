@@ -28,6 +28,12 @@ class MistralAI(LLMQuery):
         self._next_allowed_at = 0.0
         self._cooldown = self.rate_limit_cooldown
 
+    def _send_raw(
+    self,
+        prompt: str,
+    ) -> str:
+        raise NotImplementedError("Mistral does not support raw string prompts. Use a list of Message objects instead.")
+
     def _wait_for_slot(self) -> None:
         with self._lock:
             now = time.monotonic()
