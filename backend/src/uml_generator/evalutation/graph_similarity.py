@@ -1,4 +1,5 @@
 import logging
+from statistics import harmonic_mean
 
 import torch
 from isographs import (
@@ -47,22 +48,29 @@ class GraphSimilarity:
             names_A[:w],
             convert_to_tensor=True,
             show_progress_bar=False,
-            normalize_embeddings=True,
+            normalize_embeddings=False,
             batch_size=batch_size,
         )
         E_B = self.embedder.model.encode(
             names_B[:h],
             convert_to_tensor=True,
             show_progress_bar=False,
-            normalize_embeddings=True,
+            normalize_embeddings=False,
             batch_size=batch_size,
         )
+
+        E_mean = torch.vstack([E_A, E_B]).mean(dim=0, keepdim=True)
+        E_A = E_A - E_mean
+        E_A = E_A / torch.maximum(torch.tensor(1.0e-12), E_A.norm())
+        E_B = E_B - E_mean
+        E_B = E_B / torch.maximum(torch.tensor(1.0e-12), E_B.norm())
 
         # Similarity: rows=B, cols=A => (h,d) @ (d,w) = (h,w)
         S = E_B @ E_A.T  # cosine similarities in [-1, 1]
 
         # Make it a *prior-like* soft mask in [0, 1]
-        S = (S + 1.0) * 0.5
+        # S = (S + 1.0) * 0.5
+        # S = S.abs()
         S = S.clamp_(0.0, 1.0).to(dtype=torch.float32)
 
         mask[:h, :w] = S.detach().cpu()
@@ -93,32 +101,26 @@ class GraphSimilarity:
 
         self.logger.info("Fitting two-sided partial graph matching model")
 
-        W_soft, model, hist = fit_two_sided_partial(
-            A,
-            B,
-            mask_soft=mask_soft,
-            steps=2000,
-            lr=0.5,
-            momentum=0.9,
-            weight_decay=0.0,
-            s=3,
-            use_projection=True,
-            proj_iters=30,
-            temperature=1.0,
-            temperature_anneal=lambda t, T: max(0.05, 0.999 * T),
-            mask_hard_threshold=0.2,  # forbid very unlikely pairs
-            slack_prior=0.1,
-            loss_type="bce",  # or 'l2'
-            use_weighted_bce=True,  # weighted Bernoulli KL
-            lambda_kl=0.1,  # KL to mask prior (anneal down if needed)
-            row_entropy_weight=0.02,  # sharpen rows
-            col_overuse_weight=0.2,  # discourage reusing the same A-node
+        config = dict(
+            steps=10000,
+            lr=0.1,
+            loss_type="bce",
+            lambda_kl=0.1,
+            row_entropy_weight=0.02,
+            col_overuse_weight=0.2,
             verbose_every=None,
             seed=settings.get("seed", 23),
         )
+        # B -> A
+        W_soft, model, hist = fit_two_sided_partial(A=A, B=B, mask_soft=mask_soft, **config)
+        assign_greedy, P_greedy = discretize_greedy(W_soft, n_real=A.shape[0], prefer_unique=True)
+        matched_frac_b_to_a = (assign_greedy >= 0).float().mean().item()
+        # A -> B
+        W_soft, model, hist = fit_two_sided_partial(A=B, B=A, mask_soft=mask_soft.T, **config)
+        assign_greedy, P_greedy = discretize_greedy(W_soft, n_real=B.shape[0], prefer_unique=True)
+        matched_frac_a_to_b = (assign_greedy >= 0).float().mean().item()
 
-        B_hat, _ = model.forward(A)
-        proj_matrix_sim = float(GraphSimilarity.matrix_sim(B, B_hat))
+        proj_matrix_sim = harmonic_mean([matched_frac_b_to_a, matched_frac_a_to_b])
 
         return proj_matrix_sim, W_soft
 
@@ -155,15 +157,7 @@ class GraphSimilarity:
             try:
                 mask_soft = masks_by_pair.get((i, i)) if use_name_prior else None
                 sim, W_soft = self.compute_pair_similarity(A, B, mask_soft=mask_soft)
-
-                assign_greedy, _P = discretize_greedy(
-                    W_soft,
-                    n_real=torch.tensor(A.adjacency_matrix).shape[0],
-                    prefer_unique=True,
-                )
-
-                matched_frac = (assign_greedy >= 0).float().mean().item()
-                out[i] = float(matched_frac)
+                out[i] = sim
 
             except Exception as e:
                 self.logger.error(

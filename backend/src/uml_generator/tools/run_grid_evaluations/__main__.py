@@ -21,9 +21,16 @@ import json
 from pathlib import Path
 from typing import Any, Dict
 
+from .batch_eval_eval import run_eval_once
 from .batch_eval_fs import load_jobs_csv, pick_latest_runs
 from .batch_eval_logging import setup_logging
-from .batch_eval_progress import artifact_progress_key, load_progress, progress_file, semantic_progress_key
+from .batch_eval_progress import (
+    artifact_progress_key,
+    load_progress,
+    mark_done,
+    progress_file,
+    semantic_progress_key,
+)
 from .batch_eval_subsets import (
     build_subset_params,
     group_by_model,
@@ -108,19 +115,29 @@ def main() -> int:
     }
 
     embedding_total_runs = total_groups * 2
-    self_semantic_total_runs = sum(2 for _, items in groups.items() if items and items[0].job.params.get("LLM.model_host") in self_semantic_judges)
+    self_semantic_total_runs = sum(
+        2 for _, items in groups.items() if items and items[0].job.params.get("LLM.model_host") in self_semantic_judges
+    )
 
     gemini_semantic_total_runs = total_groups * 2
     total_runs = embedding_total_runs + self_semantic_total_runs + gemini_semantic_total_runs
 
     already_done = 0
     for subset_key, items in groups.items():
-        already_done += sum(1 for artifact_kind in ("embedding_matrix", "text_code_embedding_similarity") if artifact_progress_key(subset_key, artifact_kind) in done_evals)
+        already_done += sum(
+            1
+            for artifact_kind in ("embedding_matrix", "text_code_embedding_similarity")
+            if artifact_progress_key(subset_key, artifact_kind) in done_evals
+        )
 
         model_host = items[0].job.params.get("LLM.model_host") if items else None
         self_judge_key = self_semantic_judges.get(model_host)
         if self_judge_key is not None:
-            already_done += sum(1 for semantic_eval_type in ("extrinsic", "intrinsic") if semantic_progress_key(subset_key, semantic_eval_type, self_judge_key) in done_evals)
+            already_done += sum(
+                1
+                for semantic_eval_type in ("extrinsic", "intrinsic")
+                if semantic_progress_key(subset_key, semantic_eval_type, self_judge_key) in done_evals
+            )
 
     logger.info(
         "Total subset runs planned: %d | already completed: %d | remaining: %d",
@@ -133,10 +150,98 @@ def main() -> int:
     total_remaining_at_start = total_runs - already_done
 
     # ------------------------------------------------------------------
+    # 0) graph comparison on all latest experiments together
+    # ------------------------------------------------------------------
+    all_union_key = "all_union"
+    all_union_subset = make_subset(
+        tmp_base=tmp_base,
+        key=all_union_key,
+        items=latest,
+        logger=logger,
+        dry_run=dry_run,
+    )
+
+    graph_rep = dict(base_params)
+    syntax_progress_key = artifact_progress_key(all_union_key, "syntax")
+    if syntax_progress_key in done_evals:
+        logger.info("Skipping already completed evaluation: %s", syntax_progress_key)
+    else:
+        logger.info(
+            "Starting syntax check on all latest experiments together: %s experiments",
+            len(latest),
+        )
+        run_eval_once(
+            logger=logger,
+            dry_run=dry_run,
+            run_type=f"batch/syntax/{all_union_key}",
+            experiments_location=all_union_subset,
+            base_params=graph_rep,
+            syntax_check=True,
+            graph_comparison=False,
+            graph_masking=False,
+            semantic_evaluation=False,
+            embedding_matrix=False,
+            text_code_embedding_similarity=False,
+        )
+
+        mark_done(
+            tmp_base=tmp_base,
+            done_evals=done_evals,
+            key=syntax_progress_key,
+            logger=logger,
+            dry_run=dry_run,
+        )
+        completed_now += 1
+        logger.info("Completed %d/%d runs in this launch", completed_now, total_remaining_at_start)
+
+
+    graph_comparison_progress_key = artifact_progress_key(all_union_key, "graph_comparison_masked")
+    logger.info("Graph comparison progress key: %s", graph_comparison_progress_key)
+    logger.info(
+        "Will save graph comparison results under folder: %s",
+        f"batch/graph_comparison_masked/{all_union_key}",
+    )
+
+    if graph_comparison_progress_key in done_evals:
+        logger.info("Skipping already completed evaluation: %s", graph_comparison_progress_key)
+    else:
+        logger.info(
+            "Starting graph comparison on all latest experiments together: %s experiments",
+            len(latest),
+        )
+        run_eval_once(
+            logger=logger,
+            dry_run=dry_run,
+            run_type=f"batch/graph_comparison_masked/{all_union_key}",
+            experiments_location=all_union_subset,
+            base_params=graph_rep,
+            syntax_check=False,
+            graph_comparison=True,
+            graph_masking=True,
+            semantic_evaluation=False,
+            embedding_matrix=False,
+            text_code_embedding_similarity=False,
+        )
+
+        mark_done(
+            tmp_base=tmp_base,
+            done_evals=done_evals,
+            key=graph_comparison_progress_key,
+            logger=logger,
+            dry_run=dry_run,
+        )
+        completed_now += 1
+        logger.info("Completed %d/%d runs in this launch", completed_now, total_remaining_at_start)
+
+    # ------------------------------------------------------------------
     # 1) self semantic evaluation loops, subset by subset
     # ------------------------------------------------------------------
     for model_host, judge_key in self_semantic_judges.items():
-        host_groups = {key: items for key, items in groups.items() if items and items[0].job.params.get("LLM.model_host") == model_host}
+        host_groups = {
+            key: items
+            for key, items in groups.items()
+            if items and items[0].job.params.get("LLM.model_host") == model_host
+        }
 
         if not host_groups:
             logger.info("No subsets found for self semantic judge: %s", judge_key)
