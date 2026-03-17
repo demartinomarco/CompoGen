@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 from dataclasses import dataclass
@@ -14,10 +15,80 @@ class Experiment:
     reference_name: str
     generated_diagram: str
     date: datetime
+    path: str
+
+
+@dataclass(frozen=True)
+class ChatTemplateExample:
+    """Single row used by the evaluation chat.jinja template."""
+
+    specification: str
+    candidate: str
+    reference: str | None = None
+    label: str | None = None
+
+
+def load_chat_template_examples_jsonl(path: str) -> list[ChatTemplateExample]:
+    """Load examples from a JSONL file using the builtin json module.
+
+    Each line must be a JSON object containing at least:
+      - specification: str
+      - candidate: str
+    Optional:
+      - reference: str
+      - label: str
+    """
+    examples: list[ChatTemplateExample] = []
+    with open(path, "r", encoding="utf-8") as f:
+        for lineno, line in enumerate(f, start=1):
+            line = line.strip()
+            if not line:
+                continue
+
+            try:
+                obj = json.loads(line)
+            except json.JSONDecodeError as e:
+                raise ValueError(f"Invalid JSON on line {lineno} of {path}: {e}") from e
+
+            if not isinstance(obj, dict):
+                raise ValueError(f"Expected JSON object on line {lineno} of {path}")
+
+            specification = obj.get("specification")
+            candidate = obj.get("candidate")
+            reference = obj.get("reference")
+            label = obj.get("label")
+
+            if not isinstance(specification, str) or not specification.strip():
+                raise ValueError(
+                    f"Missing/invalid 'specification' on line {lineno} of {path}"
+                )
+            if not isinstance(candidate, str) or not candidate.strip():
+                raise ValueError(
+                    f"Missing/invalid 'candidate' on line {lineno} of {path}"
+                )
+
+            if reference is not None and not isinstance(reference, str):
+                reference = str(reference)
+            if label is not None and not isinstance(label, str):
+                label = str(label)
+
+            examples.append(
+                ChatTemplateExample(
+                    specification=specification,
+                    candidate=candidate,
+                    reference=reference,
+                    label=label,
+                )
+            )
+
+    return examples
 
 
 def parse_timestamp(date_str: str) -> datetime | None:
+    # allow "hash__YYYY-MM-DD_HH-MM-SS" (union dirs)
     try:
+        if "__" in date_str:
+            date_str = date_str.rsplit("__", 1)[-1]
         return datetime.strptime(date_str, "%Y-%m-%d_%H-%M-%S")
     except ValueError:
         logging.info(f"Ignoring folder: {date_str}")
@@ -114,6 +185,7 @@ def load_data_to_evaluate(
                     reference_name=rel_path,
                     generated_diagram=generated_diagram,
                     date=experiment_date,
+                    path=experiment_root,
                 )
             )
 

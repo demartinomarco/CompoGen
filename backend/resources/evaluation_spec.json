@@ -1,0 +1,91 @@
+{
+  "defaults": {
+    "Evaluation.from_date": "2026-01-01_16-23-51",
+    "Evaluation.to_date": "2026-03-22_09-11-11",
+
+    "Evaluation.datasets_location": "./resources/datasets/",
+    "Evaluation.experiments_root": "./experiments/by_id",
+
+    "Evaluation.components_diagrams_embedding_model": "Qwen/Qwen3-Embedding-0.6B",
+    "Evaluation.components_names_embedding_model": "Qwen/Qwen3-Embedding-0.6B",
+    "Evaluation.components_names_similarity_threshold": 0.75,
+
+    "Evaluation.semantic_evaluation_completion_template": "resources/configs/evaluation/completion.jinja",
+
+    "seed": 23
+  },
+
+  "grids": [
+    {
+      "name": "phase4_semantic_eval_all_gemma_chat",
+      "defaults": {
+        "Evaluation.syntax_check": false,
+        "Evaluation.graph_comparison": false,
+        "Evaluation.graph_masking": false,
+
+        "Evaluation.semantic_evaluation": true,
+        "Evaluation.embedding_matrix": false,
+        "Evaluation.text_code_embedding_similarity": false,
+
+        "Evaluation.scope": "all",
+
+        "LLM.model_host": "llama_cpp",
+        "LLM.LLamaCPPModel.mode": "chat",
+        "LLM.LLamaCPPModel.model_path": "models/gemma-3-27b-it-q4_0.gguf"
+      },
+      "grid": {}
+    },
+    {
+      "name": "phase4_semantic_eval_all_qwen_completion",
+      "defaults": {
+        "Evaluation.syntax_check": false,
+        "Evaluation.graph_comparison": false,
+        "Evaluation.graph_masking": false,
+
+        "Evaluation.semantic_evaluation": true,
+        "Evaluation.embedding_matrix": false,
+        "Evaluation.text_code_embedding_similarity": false,
+
+        "Evaluation.scope": "all",
+
+        "LLM.model_host": "llama_cpp",
+        "LLM.LLamaCPPModel.mode": "completion",
+        "LLM.LLamaCPPModel.model_path": "models/Qwen3-32B-Q4_K_M.gguf"
+      },
+      "grid": {}
+    }
+  ],
+
+  "rules": {
+    "semantic_self_eval": {
+      "enabled": true,
+      "remote_providers": [],
+
+      "allowed_llama_cpp_models": [
+        "models/Qwen3-14B-Q4_K_M.gguf",
+        "models/Qwen3-4B-Q4_K_M.gguf",
+        "models/Qwen3-8B-Q4_K_M.gguf",
+        "models/gemma-3-12b-it-q4_0.gguf",
+        "models/gemma-3-4b-it-q4_0.gguf",
+        "models/gemma-3-12b-pt-q4_0.gguf",
+        "models/gemma-3-27b-pt-q4_0.gguf",
+        "models/gemma-3-4b-pt-q4_0.gguf"
+      ],
+
+      "llama_cpp_mode_by_model": {
+        "contains": [
+          { "substr": "-it-", "mode": "chat" },
+          { "substr": "-pt-", "mode": "completion" }
+        ],
+        "default_mode": "chat"
+      }
+    }
+  },
+
+  "output": {
+    "run_type_prefix": "evaluations/by_id",
+    "registry_jsonl": "evaluations/registry.jsonl",
+    "planned_csv": "evaluations/planned_jobs.csv",
+    "status_csv": "evaluations/jobs_status.csv"
+  }
+}

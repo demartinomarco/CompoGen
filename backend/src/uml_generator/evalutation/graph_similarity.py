@@ -1,11 +1,16 @@
 import logging
+from statistics import harmonic_mean
 
 import torch
-from isographs import discretize_greedy, discretize_hungarian_with_slack, fit_two_sided_partial
+from isographs import (
+    discretize_greedy,
+    fit_two_sided_partial,
+)
 from pydantic.dataclasses import dataclass
 
 from uml_generator.evalutation.code_embedding import CodeEmbedding
-from uml_generator.evalutation.plantuml_parser import Graph
+from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
+from uml_generator.evalutation.plantuml_parser import Graph, Parser
 from uml_generator.utils.config import settings
 
 
@@ -17,77 +22,158 @@ class GraphSimilarityResult:
 
 
 class GraphSimilarity:
-    def __init__(self):
+    def __init__(self, mask=False):
         self.logger = logging.getLogger(__name__)
-        self.embedder = (
-            CodeEmbedding(settings.get("Evaluation.components_names_embedding_model"))
-            if settings.get("Evaluation.graph_masking")
-            else None
-        )
+        self.embedder = None if not mask else CodeEmbedding(settings.get("Evaluation.components_names_embedding_model"))
 
     def compute_mask(self, first_graph: Graph, second_graph: Graph, m: int, n: int) -> torch.Tensor:
-        self.logger.info("Computing name-based mask for graph matching")
-        names_A = first_graph.component_names
-        names_B = second_graph.component_names
+        self.logger.info("Computing name-based *soft* mask for graph matching (batched embeddings)")
+        if self.embedder is None:
+            return torch.zeros((m, n), dtype=torch.float32)
+
+        names_A = first_graph.component_names  # columns
+        names_B = second_graph.component_names  # rows
 
         mask = torch.zeros((m, n), dtype=torch.float32)
 
-        thr = settings.get("Evaluation.components_names_similarity_threshold")
-
         # Fill only real-name region; keep padded nodes as zeros.
-        h = min(len(names_B), m)
-        w = min(len(names_A), n)
+        h = min(len(names_B), m)  # rows
+        w = min(len(names_A), n)  # cols
+        if h == 0 or w == 0:
+            return mask
 
-        for i in range(h):  # B index (row)
-            for j in range(w):  # A index (col)
-                if self.embedder.similarity(names_A[j], names_B[i]) > thr:
-                    mask[i, j] = 1.0
+        batch_size = 13
 
+        E_A = self.embedder.model.encode(
+            names_A[:w],
+            convert_to_tensor=True,
+            show_progress_bar=False,
+            normalize_embeddings=False,
+            batch_size=batch_size,
+        )
+        E_B = self.embedder.model.encode(
+            names_B[:h],
+            convert_to_tensor=True,
+            show_progress_bar=False,
+            normalize_embeddings=False,
+            batch_size=batch_size,
+        )
+
+        E_mean = torch.vstack([E_A, E_B]).mean(dim=0, keepdim=True)
+        E_A = E_A - E_mean
+        E_A = E_A / torch.maximum(torch.tensor(1.0e-12), E_A.norm())
+        E_B = E_B - E_mean
+        E_B = E_B / torch.maximum(torch.tensor(1.0e-12), E_B.norm())
+
+        # Similarity: rows=B, cols=A => (h,d) @ (d,w) = (h,w)
+        S = E_B @ E_A.T  # cosine similarities in [-1, 1]
+
+        # Make it a *prior-like* soft mask in [0, 1]
+        # S = (S + 1.0) * 0.5
+        # S = S.abs()
+        S = S.clamp_(0.0, 1.0).to(dtype=torch.float32)
+
+        mask[:h, :w] = S.detach().cpu()
         return mask
 
-    def compute_similarity(
-        self, first_graph: Graph, second_graph: Graph, use_name_prior: bool = True
-    ) -> GraphSimilarityResult:
-        A = torch.tensor(first_graph.adjacency_matrix, dtype=torch.float32)
+    @staticmethod
+    def _parse_to_graph(plantuml_text: str) -> Graph:
+        cleaned = PlantUMLExtractor.extract(plantuml_text)
+        return Parser(text=cleaned).parse().to_graph()
 
+    def compute_pair_similarity(
+        self,
+        first_graph: Graph,
+        second_graph: Graph,
+        mask_soft: torch.Tensor | None = None,
+    ) -> tuple[float, torch.Tensor]:
+        """
+        Returns:
+        proj_matrix_sim (float),
+        W_soft (torch.Tensor)  # for discretization outside this method
+        """
+        A = torch.tensor(first_graph.adjacency_matrix, dtype=torch.float32)
         B = torch.tensor(second_graph.adjacency_matrix, dtype=torch.float32)
 
-        # A: n x n, B: m x m
-        n = A.shape[0]
-        m = B.shape[0]
-
-        mask_soft = None
-        if use_name_prior:
-            mask_soft = self.compute_mask(first_graph, second_graph, m=m, n=n).to(A.device).to(A.dtype)
+        # Ensure mask is on same device/dtype if provided
+        if mask_soft is not None:
+            mask_soft = mask_soft.to(device=A.device, dtype=A.dtype)
 
         self.logger.info("Fitting two-sided partial graph matching model")
-        W_soft, model, hist = fit_two_sided_partial(
-            A=A,
-            B=B,
-            mask_soft=mask_soft,
-            steps=3000,
-            lr=0.3,
-            loss_type="l2",
+
+        config = dict(
+            steps=10000,
+            lr=0.1,
+            loss_type="bce",
             lambda_kl=0.1,
             row_entropy_weight=0.02,
             col_overuse_weight=0.2,
-            verbose_every=500,
+            verbose_every=None,
             seed=settings.get("seed", 23),
         )
-
-        B_hat, _ = model.forward(A)
-        self.logger.info(B_hat)
-        proj_matrix_sim = GraphSimilarity.matrix_sim(B, B_hat)
-        self.logger.info(f"Projection matrix similarity: {proj_matrix_sim:.3f}")
-
+        # B -> A
+        W_soft, model, hist = fit_two_sided_partial(A=A, B=B, mask_soft=mask_soft, **config)
         assign_greedy, P_greedy = discretize_greedy(W_soft, n_real=A.shape[0], prefer_unique=True)
-        matched_frac = (assign_greedy >= 0).float().mean().item()
-        self.logger.info(f"[greedy] matched fraction: {matched_frac:.3f}")
+        matched_frac_b_to_a = (assign_greedy >= 0).float().mean().item()
+        # A -> B
+        W_soft, model, hist = fit_two_sided_partial(A=B, B=A, mask_soft=mask_soft.T, **config)
+        assign_greedy, P_greedy = discretize_greedy(W_soft, n_real=B.shape[0], prefer_unique=True)
+        matched_frac_a_to_b = (assign_greedy >= 0).float().mean().item()
 
-        assign_h, P_hung = discretize_hungarian_with_slack(W_soft, n_real=A.shape[0], unmatched_cost=0.2)
-        matched_frac_h = (assign_h.numpy() >= 0).mean()
-        self.logger.info(f"hungarian matching fraction: {matched_frac_h:.3f}")
-        return GraphSimilarityResult(proj_matrix_sim, matched_frac, matched_frac_h)
+        proj_matrix_sim = harmonic_mean([matched_frac_b_to_a, matched_frac_a_to_b])
+
+        return proj_matrix_sim, W_soft
+
+    def compute_similarity_from_parsed(
+        self,
+        date_key: str,
+        path: str,
+        names: list[str],
+        gen_graphs: list[Graph | None],
+        ref_graphs: list[Graph | None],
+        use_name_prior: bool = True,
+        masks_by_pair: dict[tuple[int, int], torch.Tensor] | None = None,
+    ):
+        masks_by_pair = masks_by_pair or {}
+        n = len(names)
+
+        if len(gen_graphs) != n or len(ref_graphs) != n:
+            raise ValueError(f"Length mismatch: names={n}, gen_graphs={len(gen_graphs)}, ref_graphs={len(ref_graphs)}")
+
+        # self.logger.warning(
+        #    "[date=%s] Graph similarity computation started",
+        #    date_key,
+        # )
+
+        out = torch.full((n,), float("nan"), dtype=torch.float32)
+
+        for i in range(n):
+            A = gen_graphs[i]
+            B = ref_graphs[i]
+
+            if A is None or B is None:
+                continue
+
+            try:
+                mask_soft = masks_by_pair.get((i, i)) if use_name_prior else None
+                sim, W_soft = self.compute_pair_similarity(A, B, mask_soft=mask_soft)
+                out[i] = sim
+
+            except Exception as e:
+                self.logger.error(
+                    "Graph match failed (ref=%s, gen=%s, date_key=%s, path=%s): %s",
+                    names[i],
+                    names[i],
+                    date_key,
+                    path,
+                    e,
+                )
+
+        # self.logger.warning(
+        #    "[date=%s] Graph similarity computation done",
+        #    date_key,
+        # )
+        return out.cpu().numpy().tolist()
 
     @staticmethod
     def matrix_sim(mat_a, mat_b) -> float:
