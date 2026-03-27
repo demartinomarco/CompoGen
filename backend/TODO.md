@@ -1,0 +1,28 @@
+# TODO
+
+- [ ] Complete notebooks
+    - Do notebook to test completion
+    - Do notebook to test evaluation
+        - Make evaluation number of shots variable
+- [ ] Update prompts
+    - Restructure folders
+    - In generation provide more details on task and expected code
+    - In evaluation provide more details to obtain good results in 0-shot
+- [ ] Update dataset
+    - Polimi
+        - Restructure folder format
+        - Add another example of correct diagram
+    - Lissa
+        - Use Claude to extract the necessary data
+- [ ] Generation
+    - Re-run generation with updated and extended data
+- [ ] Update code
+    - Use claude to make evaluation parametric on number of shots
+    - Add script to test evalaution mechanisms and search for thresholds automatically
+    - Add code to estimate performance (with error bounds) given known accuracy and other (reference) models prediction
+    - Add CodeBLEU score using Marco's parser for PlantUML
+        - If necessary generate the parser using Claude
+- [ ] Evaluation
+    - Identify evaluation baselines
+        - Re-run analysis of ground truth data and establish goodness of predictions (estimate classical metrics like prec/rec/acc/F1/etc)
+    - Re-run evaluation to gather results
