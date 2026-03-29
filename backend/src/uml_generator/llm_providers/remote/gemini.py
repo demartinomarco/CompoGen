@@ -45,7 +45,7 @@ class Gemini(LLMQuery):
                 system_instruction=self.system_message.content if self.use_system_prompt else None,
                 max_output_tokens=self.config.get("max_new_tokens"),
                 response_mime_type="text/x.enum",
-                response_schema=BoolEnum,
+                # response_schema=BoolEnum,
             ),
             contents=contents,
         )
