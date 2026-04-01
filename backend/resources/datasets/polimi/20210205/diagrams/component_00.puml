@@ -1,20 +1,20 @@
 @startuml
-[ReaderApp] -- ReaderI
-[ReaderApp] -- ReaderNotificationI
-[ReaderApp] --( UserManagerI
-[ReaderApp] --( CommunityManagerI
-[ReaderApp] --( BookManagerI
-[ReaderApp] --( DiscussionManagerI
-[UserManager] -- UserManagerI
-[UserManager] --( DataManagerI
-[CommunityManager] --( CommunityManagerI
-[CommunityManager] -- DataManagerI
-[BookManager] -- BookManagerI
-[BookManager] --( DataManagerI
-[DiscussionManager] -- DiscussionManagerI
-[DiscussionManager] --( DataManagerI
-[DiscussionManager] --( NotificationManagerI
-[NotificationManager] -- NotificationManagerI
-[NotificationManager] --( ReaderNotificationI
-[DataManager] -- DataManagerI
+[Reader App] -- Reader_I
+[Reader App] -- "Reader Notification_I"
+[Reader App] --( "User Manager_I"
+[Reader App] --( "Community Manager_I"
+[Reader App] --( "Book Manager_I"
+[Reader App] --( "Discussion Manager_I"
+[User Manager] -- "User Manager_I"
+[User Manager] --( "Data Manager_I"
+[Community Manager] --( "Community Manager_I"
+[Community Manager] -- "Data Manager_I"
+[Book Manager] -- "Book Manager_I"
+[Book Manager] --( "Data Manager_I"
+[Discussion Manager] -- "Discussion Manager_I"
+[Discussion Manager] --( "Data Manager_I"
+[Discussion Manager] --( "Notification Manager_I"
+[Notification Manager] -- "Notification Manager_I"
+[Notification Manager] --( "Reader Notification_I"
+[Data Manager] -- "Data Manager_I"
 @enduml

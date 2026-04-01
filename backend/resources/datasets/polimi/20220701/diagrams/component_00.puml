@@ -1,22 +1,22 @@
 @startuml
 [Blackboard Manager]-- Blackboard_I
 [Blackboard Manager]--( Notification_I
-[PoliFlixMainUI] -- Notification_I
-[PoliFlixMainUI] --(Stream_I
-[PoliFlixMainUI] --( StreamParty_I
-[PoliFlixMainUI] --( Browsing_I
-[PoliFlixMainUI] --( LoginLogout_I
-[PoliFlixLecturerUI] --( LoginLogout_I
-[PoliFlixLecturerUI] --( Topic_I
-[PoliFlixLecturerUI] --( Publication_I
-[Stream Manager] --( SMTPServer
-[Stream Manager] --( VideoStreamingSystem
+[Poli Flix Main UI] -- Notification_I
+[Poli Flix Main UI] --(Stream_I
+[Poli Flix Main UI] --( "Stream Party_I"
+[Poli Flix Main UI] --( Browsing_I
+[Poli Flix Main UI] --( "Login Logout_I"
+[Poli Flix Lecturer UI] --( "Login Logout_I"
+[Poli Flix Lecturer UI] --( Topic_I
+[Poli Flix Lecturer UI] --( Publication_I
+[Stream Manager] --( "SMTP Server_I"
+[Stream Manager] --( "Video Streaming System_I"
 [Stream Manager] -- Stream_I
-[Stream Manager] -- StreamParty_I
+[Stream Manager] -- "Stream Party_I"
 [Stream Manager] -- Query_I
 [Content Browser] -- Browsing_I
 [Content Browser] -- Query_I
-[Access Manager] -- LoginLogout_I
+[Access Manager] -- "Login Logout_I"
 [Access Manager] -- Query_I
 [Topic Handler] -- Topic_I
 [Topic Handler] -- Query_I

@@ -1,18 +1,18 @@
 @startuml
-[SystemAdminUI] --( SystemAdminOps
-[SystemAdminUI] --( UserManagerI
-[UserManager] --( UserManagerI
-[ParentUI] --( UserManagerI
-[ParentUI] --( ParentOps
-[ParentUI] --( ApplicationManager2ParentI
-[SchoolAdminUI] --( SchoolAdminOps
-[SchoolAdminUI] --( ApplicationManager2SchoolAminI
-[SchoolAdminUI] --( UserManagerI
-[ApplicationManager] -- ApplicationManager2ParentI
-[ApplicationManager] -- ApplicationManager2SchoolAminI
-[ApplicationManager] --( NotificationManagerI
-[ApplicationManager] --( StorageI
-[NotificationManager] --( SMTPServer
-[NotificationManager] -- NotificationManagerI
-[Storage] -- StorageI
+[System Admin UI] --( "System Admin Ops_I"
+[System Admin UI] --( "User Manager_I"
+[User Manager] --( "User Manager_I"
+[Parent UI] --( "User Manager_I"
+[Parent UI] --( "Parent Ops_I"
+[Parent UI] --( "Application Manager2 Parent_I"
+[School Admin UI] --( "School Admin Ops_I"
+[School Admin UI] --( "Application Manager2 School Amin_I"
+[School Admin UI] --( "User Manager_I"
+[Application Manager] -- "Application Manager2 Parent_I"
+[Application Manager] -- "Application Manager2 School Amin_I"
+[Application Manager] --( "Notification Manager_I"
+[Application Manager] --( Storage_I
+[Notification Manager] --( "SMTP Server_I"
+[Notification Manager] -- "Notification Manager_I"
+[Storage] -- Storage_I
 @enduml

@@ -1,17 +1,17 @@
 @startuml
-[ExternalInputsManager] -- SteeringWheelDetectionI
-[ExternalInputsManager] -- EngagementButtonI
-[ExternalInputsManager] -- SensorManagerI
-[ExternalInputsManager] --( SensorI
-[ExternalInputsManager] --( SteeringWheelI
-[ExternalInputsManager] --( DataI
-[SimpleLogger] -- DataI
-[FeatureCoordinator] -- DataI
-[FeatureCoordinator] --( ActuatorManagerI
-[FeatureCoordinator] --( FeatureI
-[ActuatorManager] -- ActuatorManagerI
-[ActuatorManager] --( ActuatorI
-[AutomatedEmergencyBraking] -- FeatureI
-[AdaptiveCruiseControl] -- FeatureI
-[AutomatedLaneKeeping] -- FeatureI
+[External Inputs Manager] -- "Steering Wheel Detection_I"
+[External Inputs Manager] -- "Engagement Button_I"
+[External Inputs Manager] -- "Sensor Manager_I"
+[External Inputs Manager] --( Sensor_I
+[External Inputs Manager] --( "Steering Wheel_I"
+[External Inputs Manager] --( Data_I
+[Simple Logger] -- Data_I
+[Feature Coordinator] -- Data_I
+[Feature Coordinator] --( "Actuator Manager_I"
+[Feature Coordinator] --( Feature_I
+[Actuator Manager] -- "Actuator Manager_I"
+[Actuator Manager] --( Actuator_I
+[Automated Emergency Braking] -- Feature_I
+[Adaptive Cruise Control] -- Feature_I
+[Automated Lane Keeping] -- Feature_I
 @enduml

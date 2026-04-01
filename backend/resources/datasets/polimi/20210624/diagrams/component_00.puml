@@ -1,20 +1,20 @@
 @startuml
-[UserApp] -- UserAppI
-[UserApp] --( UserManagerI
-[UserApp] --( KitchenManagerI
-[UserApp] --( OrderManagerI
-[UserManager] -- UserManagerI
-[UserManager] --( DataManagerI
-[KitchenManager] -- KitchenManagerI
-[KitchenManager] --( SuggestionManagerI
-[KitchenManager] --( DataManagerI
-[SuggestionManager] -- SuggestionManagerI
-[SuggestionManager] --( DataManagerI
-[OrderManager] -- OrderManagerI
-[OrderManager] -- OrderManager2FactoryI
-[OrderManager] --( DataManagerI
-[OrderManager] --( NotificationManagerI
-[NotificationManager] -- NotificationManagerI
-[NotificationManager] -- EmailServiceI
-[DataManager] -- DataManagerI
+[User App] -- "User App_I"
+[User App] --( "User Manager_I"
+[User App] --( "Kitchen Manager_I"
+[User App] --( "Order Manager_I"
+[User Manager] -- "User Manager_I"
+[User Manager] --( "Data Manager_I"
+[Kitchen Manager] -- "Kitchen Manager_I"
+[Kitchen Manager] --( "Suggestion Manager_I"
+[Kitchen Manager] --( "Data Manager_I"
+[Suggestion Manager] -- "Suggestion Manager_I"
+[Suggestion Manager] --( "Data Manager_I"
+[Order Manager] -- "Order Manager_I"
+[Order Manager] -- "Order Manager2 Factory_I"
+[Order Manager] --( "Data Manager_I"
+[Order Manager] --( "Notification Manager_I"
+[Notification Manager] -- "Notification Manager_I"
+[Notification Manager] -- "Email Service_I"
+[Data Manager] -- "Data Manager_I"
 @enduml

@@ -1,24 +1,24 @@
 @startuml
-[Web Client] --( RegistrationI
-[Web Client] --( LoginI
-[Web Client] --( ProfileHandlingI
-[Web Client] --( RequestHandlingI
-[Web Client] --( MatchingHandlingI
-[Authenticator Manager] -- RegistrationI
-[Authenticator Manager] -- LoginI
-[Authenticator Manager] --( GetterSetterI
-[Profile Manager] -- ProfileHandlingI
-[Profile Manager] --( GetterSetterI
-[Request Manager] --( GetterSetterI
-[Request Manager] -- RequestHandlingI
-[Request Manager] -- MatchingHandlingI
-[Request Manager] --( MessageHandlingI
-[Request Manager] --( MatchingI
-[SMTP Server] -- MessageHandlingI
-[Matcher] -- MatchingI
-[Matcher] --( GetterSetterI
-[dataHandler] -- GetterSetterI
-[dataHandler] --( DataHandlingI
-[UserProfile] -- DataHandlingI
-[Request] -- DataHandlingI
+[Web Client] --( Registration_I
+[Web Client] --( Login_I
+[Web Client] --( "Profile Handling_I"
+[Web Client] --( "Request Handling_I"
+[Web Client] --( "Matching Handling_I"
+[Authenticator Manager] -- Registration_I
+[Authenticator Manager] -- Login_I
+[Authenticator Manager] --( "Getter Setter_I"
+[Profile Manager] -- "Profile Handling_I"
+[Profile Manager] --( "Getter Setter_I"
+[Request Manager] --( "Getter Setter_I"
+[Request Manager] -- "Request Handling_I"
+[Request Manager] -- "Matching Handling_I"
+[Request Manager] --( "Message Handling_I"
+[Request Manager] --( Matching_I
+[SMTP Server] -- "Message Handling_I"
+[Matcher] -- Matching_I
+[Matcher] --( "Getter Setter_I"
+[Data Handler] -- "Getter Setter_I"
+[Data Handler] --( "Data Handling_I"
+[User Profile] -- "Data Handling_I"
+[Request] -- "Data Handling_I"
 @enduml
