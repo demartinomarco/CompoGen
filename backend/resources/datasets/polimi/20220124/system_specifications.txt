@@ -13,5 +13,3 @@ Second, also in the context of cash-back users need to authenticate with their I
 Third, during the event, every shop clerk keeps track through the PaasPopCoin system of the sales of products and the coins received.
 
 PaasPopCoin relies on a third-party analytics service to periodically check whether the festival is earning money or not (cost-benefit analysis). Such check is performed with respect to costs of products being sold during the event, as well as the overhead to cover all event organisation and management expenses. Note that reasoning and evaluating these aspects is beyond the scope of the exercise.
-
-Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.

@@ -3,5 +3,3 @@ Copilot requires the driver to always monitor the driving and be prepared to tak
 
 All sensors collect data and periodically wake up one or more Copilot components called consumer that can retrieve the data from them. The set of consumers include a simple logger (in charge of storing historical data) and a feature coordinator component. The feature coordinator uses one or more driving features which calculate proper commands to be issued to actuators. The currently foreseen features are: Automated Lane Keeping (ALK), Adaptive Cruise Control (ACC) and Automated Emergency Braking (AEB).
 Based on the commands produced by the driving features, the feature coordinator determines the sequence of commands to be sent to one or more actuators.
-
-Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.

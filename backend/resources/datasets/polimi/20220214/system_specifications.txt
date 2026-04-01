@@ -7,5 +7,3 @@ AuctionManager must handle two types of participants to the auction: people who 
 The system allows auction organizers to set up the auction, by inserting/modifying the information about the auctioned items and the order in which the items are going to be shown in the auction.
 
 The system also allows third-party applications to access the information about future and past auctions, to allow interested stakeholders to build statistics regarding auctions (e.g., determine which items are most likely to draw interests from bidders), and to advertise auctions.
-
-Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.

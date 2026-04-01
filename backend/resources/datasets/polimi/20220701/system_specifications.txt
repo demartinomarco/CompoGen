@@ -7,5 +7,3 @@ PoliFlix should be designed to recommend streaming content to users by topics (e
 PoliFlix lets lecturers upload content on the platform from local storage or link content available from external systems (e.g., Webeep, Webex, YouTube, Vimeo).
 
 Besides the usual individual fruition, PoliFlix offers also the possibility to adopt a collaborative video fruition approach (stream party). In a stream party a user acts as the leader and invites other users to view a video together. Each user accepting the invitation views the video from his/her own device and can interact with the other users through a shared blackboard also provided by PoliFlix. Video visualization is controlled (start/stop/pause) by the leader for all users. The blackboard allows users to write/delete/modify text.
-
-Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.
