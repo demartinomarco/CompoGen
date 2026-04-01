@@ -1,16 +1,16 @@
 @startuml
 ATM_I -- [ATM App]
-[ATM App] --( "User Manager_I"
-[Cashier App] --( "User Manager_I"
+[ATM App] --( User_Manager_I
+[Cashier App] --( User_Manager_I
 "User Manager_I" - [User Manager]
 Cashier_I -- [Cashier App]
-[Cashier App] --( "Event Manager_I"
-[ATM App] --( "Event Manager_I"
+[Cashier App] --( Event_Manager_I
+[ATM App] --( Event_Manager_I
 [Store Clerk App] -- Clerk_I
-[Store Clerk App] -- "Event Manager_I"
+[Store Clerk App] -- Event_Manager_I
 "Event Manager_I" -- [Event Manager]
 [User Manager] --( Storage_I
 [Event Manager] --( Storage_I
 [Storage Manager] -- Storage_I
-[Event Manager] --( "Analytics Service_I"
+[Event Manager] --( Analytics_Service_I
 @enduml

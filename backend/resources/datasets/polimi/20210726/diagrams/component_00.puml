@@ -1,27 +1,27 @@
 @startuml
-[Configuration App] -- "User Interface_I"
-[Configuration App] --( "Config FC_I"
-[Field Configuration] -- "Config FC_I"
-[Field Configuration] --( "Config HI_I"
-[Field Configuration] --( "Config FS_I"
+[Configuration App] -- User_Interface_I
+[Configuration App] --( Config_FC_I
+[Field Configuration] -- Config_FC_I
+[Field Configuration] --( Config_HI_I
+[Field Configuration] --( Config_FS_I
 [Field Configuration] --( Query_I
-[Humidity Analyser] -- "Config HI_I"
-[Humidity Analyser] --( "Watering S_I"
-[Humidity Analyser] --( "Sensor D_I"
+[Humidity Analyser] -- Config_HI_I
+[Humidity Analyser] --( Watering_S_I
+[Humidity Analyser] --( Sensor_D_I
 [Humidity Analyser] --( Query_I
-[Watering System] -- "Watering S_I"
-[Sensor Driver] -- "Sensor D_I"
+[Watering System] -- Watering_S_I
+[Sensor Driver] -- Sensor_D_I
 [Data Storage] -- Query_I
-[Field Sentinel] -- "Config FS_I"
+[Field Sentinel] -- Config_FS_I
 [Field Sentinel] --( Query_I
-[Field Sentinel] --( "Camera D_I"
+[Field Sentinel] --( Camera_D_I
 [Field Sentinel] --( Alarm_I
-[Field Sentinel] --( "Image Recognition_I"
-[Camera Driver] -- "Camera D_I"
+[Field Sentinel] --( Image_Recognition_I
+[Camera Driver] -- Camera_D_I
 [Alarm System] -- Alarm_I
 [Alarm System] --( Bell_I
 [Alarm System] --( SMS_I
-[Image Recognition System] -- "Image Recognition_I"
+[Image Recognition System] -- Image_Recognition_I
 [Bell Actuator] -- Bell_I
 [SMS Service] -- SMS_I
 @enduml

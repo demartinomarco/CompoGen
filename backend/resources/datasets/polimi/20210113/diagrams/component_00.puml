@@ -1,13 +1,13 @@
 @startuml
-[User App] --( "Event Search_I"
+[User App] --( Event_Search_I
 [User App] --( Registration_I
 [User App] --( Login_I
 [User App] --( Position_I
-[Admin App] --( "Event Admin_I"
+[Admin App] --( Event_Admin_I
 [Event Manager] --( Query_I
-[Event Manager] -- "Event Admin_I"
+[Event Manager] -- Event_Admin_I
 [Event Search Manager] --( Query_I
-[Event Search Manager] -- "Event Search_I"
+[Event Search Manager] -- Event_Search_I
 [User Manager] --( Query_I
 [User Manager] -- Registration_I
 [User Manager] -- Login_I
