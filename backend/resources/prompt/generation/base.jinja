@@ -1,0 +1,17 @@
+{% macro component_guidelines(data) %}The component diagram{% if data|length > 1 %}s are{% else %} is{% endif %} created according to the following guidelines:
+
+- Produce a small, clean set of UML relationships (only component to interface, no packages) that are characterized by:
+  - High cohesion: each component depends only on responsibilities it actually needs.
+  - Low coupling: avoid many narrow interfaces if a smaller number of cohesive interfaces works.
+- Prefer fewer, more cohesive interfaces over many "one-method" or "micro" interfaces unless strongly justified.
+- Avoid introducing extra roles or layers beyond what is necessary.
+- Ensure that each relationship must be unique.
+- Naming convention: names should be broad and intention-revealing.{% endmacro %}
+
+{% macro grammar_prompt(grammar) %}{% if grammar  %}
+The PlantUML syntax used to generate the diagrams is based on the following generative grammar expressed in *Backus-Naur Form* (BNF):
+
+```
+{{ grammar }}
+```
+{% endif %}{% endmacro %}
