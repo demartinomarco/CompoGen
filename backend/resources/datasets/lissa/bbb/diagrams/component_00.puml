@@ -1,5 +1,4 @@
 @startuml
-
 [BBB Web] -- BBB_Web_I
 [BBB Web] --( Redis_PubSub_I
 [Apps] -- Apps_I
@@ -24,5 +23,4 @@
 [Kurento] --( WebRTC_SFU_I
 [Recording Service] -- Recording_Service_I
 [Recording Service] --( Redis_DB_I
-
 @enduml

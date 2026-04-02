@@ -1,5 +1,4 @@
 @startuml
-
 [Automated Servlet] -- Automated_Servlet_I
 [Automated Servlet] --( Automated_Action_I
 [Automated Servlet] --( Util_Operations_I
@@ -66,5 +65,4 @@
 [Web API Servlet] --( Util_Operations_I
 [Scripts] -- Data_Migration_Entitities_Base_Script_I
 [Scripts] --( Remote_API_Client_I
-
 @enduml

@@ -1,5 +1,4 @@
 @startuml
-
 [Cache] -- Download_I
 [Cache] --( Download_I
 [Tag Watermarking] -- Download_I
@@ -31,5 +30,4 @@
 [Packaging] -- Packaging_I
 [Reencoding] -- Download_I
 [Reencoding] --( Download_I
-
 @enduml
