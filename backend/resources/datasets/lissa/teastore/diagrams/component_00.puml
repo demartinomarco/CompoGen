@@ -1,0 +1,22 @@
+@startuml
+
+[E2E] -- E2E_I
+[E2E] --( UI_I
+[GAE Datastore] -- GAE_Datastore_I
+[Common] -- Common_I
+[Common] --( Storage_I
+[Storage] -- Storage_I
+[Storage] --( GAE_Datastore_I
+[Storage] --( Common_I
+[Client] -- Client_I
+[Client] --( GAE_Datastore_I
+[UI] -- UI_I
+[UI] --( Common_I
+[UI] --( Logic_I
+[Test Driver] -- Test_Driver_I
+[Test Driver] --( UI_I
+[Logic] -- Logic_I
+[Logic] --( Storage_I
+[Logic] --( Common_I
+
+@enduml

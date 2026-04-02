@@ -1,0 +1,70 @@
+@startuml
+
+[Automated Servlet] -- Automated_Servlet_I
+[Automated Servlet] --( Automated_Action_I
+[Automated Servlet] --( Util_Operations_I
+[Automated Servlet] --( Automated_Action_Factory_I
+[Action Factory] -- Action_Factory_I
+[Action Factory] --( Action_I
+[Entities DB] -- Entities_DB_I
+[Entities DB] --( Search_Document_I
+[Entities DB] --( Search_Manager_I
+[Entities DB] --( Search_Query_I
+[Entities DB] --( Util_Operations_I
+[Logic Core] -- Task_Queues_Logic_I
+[Logic Core] -- Courses_Logic_I
+[Logic Core] -- Profiles_Logic_I
+[Logic Core] -- Students_Logic_I
+[Logic Core] --( Entities_DB_I
+[Logic Core] --( Util_Operations_I
+[Attributes] -- Entity_Attributes_I
+[Attributes] --( Entities_I
+[Attributes] --( Util_Operations_I
+[Entities] -- Entities_I
+[Entities] --( Util_Operations_I
+[Action] -- Action_I
+[Action] -- Action_Result_I
+[Action] --( Logic_I
+[Action] --( Gate_Keeper_I
+[Action] --( Util_Operations_I
+[Action] --( Email_Generator_I
+[Action] --( Entity_Attributes_I
+[Action] --( Task_Queuer_I
+[Action] --( Email_Sender_I
+[Logic API] -- Email_Sender_I
+[Logic API] -- Logic_I
+[Logic API] -- Gate_Keeper_I
+[Logic API] -- Email_Generator_I
+[Logic API] -- Task_Queuer_I
+[Logic API] --( Task_Queues_Logic_I
+[Logic API] --( Util_Operations_I
+[Logic API] --( Students_Logic_I
+[Logic API] --( Entity_Attributes_I
+[Logic API] --( Profiles_Logic_I
+[Logic API] --( Courses_Logic_I
+[Automated Action Factory] -- Automated_Action_Factory_I
+[Automated Action Factory] --( Automated_Action_I
+[Automated Action] -- Automated_Action_I
+[Automated Action] --( Email_Generator_I
+[Automated Action] --( Email_Sender_I
+[Automated Action] --( Util_Operations_I
+[Automated Action] --( Entity_Attributes_I
+[Automated Action] --( Task_Queuer_I
+[Automated Action] --( Logic_I
+[Remote API] -- Remote_API_Client_I
+[Util] -- Util_Operations_I
+[Search] -- Search_Document_I
+[Search] -- Search_Query_I
+[Search] -- Search_Manager_I
+[Search] --( Util_Operations_I
+[Search] --( Entities_DB_I
+[Search] --( Entity_Attributes_I
+[Web API Servlet] -- Web_API_Servlet_I
+[Web API Servlet] --( Action_Result_I
+[Web API Servlet] --( Action_Factory_I
+[Web API Servlet] --( Action_I
+[Web API Servlet] --( Util_Operations_I
+[Scripts] -- Data_Migration_Entitities_Base_Script_I
+[Scripts] --( Remote_API_Client_I
+
+@enduml
