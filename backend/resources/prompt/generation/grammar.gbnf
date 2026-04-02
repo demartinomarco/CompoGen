@@ -1,0 +1,9 @@
+root ::= "@startuml" "\n" relation+ "@enduml"
+
+relation ::= "[" component_name "]" " " arrow " " name "\n"
+
+component_name ::= token (" " token)*
+interface_name ::= token ("_" token)* "_I"
+token ::= [A-Z] [A-Za-z0-9]*
+
+arrow ::= "--(" | "--"
