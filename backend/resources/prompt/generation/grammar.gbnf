@@ -1,9 +1,11 @@
-root ::= "@startuml" "\n" relation+ "@enduml"
+root ::= ("```plantuml" "\n")? code "\n" "```"
 
-relation ::= "[" component_name "]" " " arrow " " name "\n"
+code ::= "@startuml" "\n" relation+ "@enduml"
 
-component_name ::= token (" " token)*
-interface_name ::= token ("_" token)* "_I"
-token ::= [A-Z] [A-Za-z0-9]*
+relation ::= "[" componentname "]" " " arrow " " interfacename "\n"
 
-arrow ::= "--(" | "--"
+componentname ::= token (" " token)*
+interfacename ::= token ("_" token)* "_I"
+token ::= [A-Z] [A-Z]* [a-z0-9]*
+
+arrow ::= "--" | "--("
