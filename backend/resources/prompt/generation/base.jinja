@@ -1,11 +1,14 @@
 {% macro component_guidelines(data) %}The component diagram{% if data|length > 1 %}s are{% else %} is{% endif %} created according to the following guidelines:
 
-- Produce a small, clean set of UML relationships (only component to interface, no packages) that are characterized by:
-  - High cohesion: each component depends only on responsibilities it actually needs.
+- Produce a set of UML relationships (only component to interface, no packages) that are characterized by:
+  - High cohesion: each component depends only on the responsibilities it actually needs.
   - Low coupling: avoid many narrow interfaces if a smaller number of cohesive interfaces works.
+- Clearly distinguish between provided interfaces (what a component exposes, the "--" arrow) and required interfaces (what a component consumes, the "--(" arrow).
+- Do not detail internal methods, properties, or state within the components. Keep the focus strictly on structural relationships.
+- Ensure no floating or disconnected elements exist; every component must be connected to the overall architecture.
 - Prefer fewer, more cohesive interfaces over many "one-method" or "micro" interfaces unless strongly justified.
-- Avoid introducing extra roles or layers beyond what is necessary.
-- Ensure that each relationship must be unique.
+- Avoid introducing extra roles or layers beyond what is strictly necessary.
+- Ensure that each relationship *must be unique*.
 - Naming convention: names should be broad and intention-revealing.{% endmacro %}
 
 {% macro grammar_prompt(grammar) %}{% if grammar  %}
