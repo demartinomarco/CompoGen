@@ -1,0 +1,33 @@
+@startuml
+[Live Event App] --( Authentication_I
+[Live Event App] --( Search_I
+[Live Event App] --( User_Preferences_I
+[Live Event App] --( Location_I
+[Live Event App] --( Suggest_I
+[Live Event App] --( Profile_I
+[Live Event App] --( Tracking_I
+[Live Event App] -- Notification_I
+[Authentication Service] -- Authentication_I
+[Authentication Service] --( User_Data_I
+[Search Event] --( Event_Data_I
+[Search Event] -- Search_I
+[Preferences Handler] -- User_Preferences_I
+[Preferences Handler] --( Preferences_Data_I
+[Preferences Handler] --( User_Data_I
+[Data Storage] -- Event_Data_I
+[Data Storage] -- Preferences_Data_I
+[Data Storage] -- User_Data_I
+[Event Handler] -- Event_I
+[Event Handler] --( Event_Data_I
+[Admin App] --( Event_I
+[Admin App] --( Authentication_I
+[Suggest Event] -- Location_I
+[Suggest Event] -- Suggest_I
+[Suggest Event] -- Tracking_I
+[Suggest Event] --( Preferences_Data_I
+[Suggest Event] --( Notification_I
+[Suggest Event] --( Event_Data_I
+[Suggest Event] --( User_Data_I
+[User Profile] -- Profile_I
+[User Profile] --( User_Data_I
+@enduml
