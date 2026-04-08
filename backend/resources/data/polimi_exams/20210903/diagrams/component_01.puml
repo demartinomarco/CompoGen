@@ -1,0 +1,20 @@
+@startuml
+[Car System] -- Telemetry_I
+[Driver GUI] -- Display_Park_I
+[Driver GUI] -- Notification_I
+[Driver GUI] --( Park_Status_I
+[Driver GUI] --( Search_Park_I
+[SPH App] -- Park_Status_I
+[SPH App] -- Search_Park_I
+[SPH App] -- Push_Alert_I
+[SPH App] --( Telemetry_I
+[SPH App] --( Display_Park_I
+[SPH App] --( Notification_I
+[SPH App] --( Park_Engine_I
+[Park Engine] -- Park_Engine_I
+[Park Engine] --( Push_Alert_I
+[Park Engine] --( Park_Data_I
+[Park Engine] --( Car_Data_I
+[Storage] -- Car_Data_I
+[Storage] -- Park_Data_I
+@enduml
