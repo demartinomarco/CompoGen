@@ -5,3 +5,4 @@ __pycache__
 experiments
 .DS_Store
 .copilot/
+.github/
