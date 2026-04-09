@@ -1,0 +1,20 @@
+@startuml
+[Command Dispatcher] --( Repository_Access_I
+[Command Dispatcher] -- Occupancy_Sync_I
+[Space Availability Tracker] --( Occupancy_Sync_I
+[Dashboard Interface] --( Client_Query_I
+[Space Availability Tracker] --( Repository_Access_I
+[Dashboard Interface] --( Space_Status_I
+[Alert Coordination Service] -- Subscription_Handler_I
+[Persistence Layer] -- Repository_Access_I
+[Dashboard Interface] -- Alert_Delivery_I
+[Command Dispatcher] --( Subscription_Handler_I
+[Space Availability Tracker] -- Telemetry_Ingestion_I
+[Command Dispatcher] --( Driver_Feedback_I
+[Space Availability Tracker] -- Space_Status_I
+[Command Dispatcher] -- Client_Query_I
+[Alert Coordination Service] --( Alert_Delivery_I
+[Dashboard Interface] -- Operator_Interaction_I
+[Vehicle Telemetry Observer] --( Telemetry_Ingestion_I
+[Space Availability Tracker] -- Driver_Feedback_I
+@enduml

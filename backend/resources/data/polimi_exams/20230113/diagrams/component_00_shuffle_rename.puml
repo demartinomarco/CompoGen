@@ -1,0 +1,26 @@
+@startuml
+[Team Orchestrator] --( Cohort_Persistence_I
+[Faculty Dashboard] --( Team_Collaboration_I
+[Messaging Service] --( Message_Persistence_I
+[Alert Dispatcher] --( Learner_Alert_I
+[Cohort Database] -- Cohort_Persistence_I
+[Media Coordinator] -- Media_Resource_I
+[Conversation Archive] -- Message_Persistence_I
+[Media Coordinator] --( Content_Persistence_I
+[Team Orchestrator] -- Team_Collaboration_I
+[Team Orchestrator] --( System_Alert_I
+[Learner Portal] -- Learner_Alert_I
+[Media Coordinator] --( System_Alert_I
+[Alert Dispatcher] -- System_Alert_I
+[Faculty Dashboard] -- Faculty_Access_I
+[Content Repository] -- Content_Persistence_I
+[Learner Portal] --( Media_Resource_I
+[Alert Dispatcher] --( Faculty_Alert_I
+[Learner Portal] --( Team_Collaboration_I
+[Messaging Service] --( System_Alert_I
+[Faculty Dashboard] -- Faculty_Alert_I
+[Faculty Dashboard] --( Communication_Channel_I
+[Learner Portal] -- Learner_Access_I
+[Learner Portal] --( Communication_Channel_I
+[Messaging Service] -- Communication_Channel_I
+@enduml

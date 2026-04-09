@@ -1,0 +1,22 @@
+@startuml
+[Frontend Terminal] --( Access_Credential_I
+[Frontend Terminal] --( Collaboration_Proposal_I
+[Frontend Terminal] --( Message_Delivery_I
+[Frontend Terminal] -- System_Warning_I
+[Frontend Terminal] --( Student_Persona_I
+[Identity Provider] -- Access_Credential_I
+[Identity Provider] --( Participant_Record_I
+[Persona Coordinator] -- Student_Persona_I
+[Persona Coordinator] --( Participant_Record_I
+[Alert Dispatcher] -- Message_Delivery_I
+[Alert Dispatcher] --( System_Warning_I
+[Alert Dispatcher] -- Notification_Dispatch_I
+[Alert Dispatcher] --( Participant_Record_I
+[Collaboration Handler] -- Collaboration_Proposal_I
+[Collaboration Handler] --( Inquiry_Storage_I
+[Collaboration Handler] --( Compatibility_Result_I
+[Persistence Layer] -- Participant_Record_I
+[Persistence Layer] -- Inquiry_Storage_I
+[Compatibility Analyzer] -- Compatibility_Result_I
+[Compatibility Analyzer] --( Notification_Dispatch_I
+@enduml

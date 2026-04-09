@@ -1,0 +1,26 @@
+@startuml
+[Bidding Coordinator] -- Event_Control_I
+[Bidding Coordinator] --( Catalog_Registry_I
+[Access Controller] -- Credential_Validation_I
+[Access Controller] --( Participant_Profile_I
+[Bidder Terminal] -- Realtime_Broadcast_I
+[Bidder Terminal] --( Credential_Validation_I
+[Bidder Terminal] --( Event_Control_I
+[Bidder Terminal] --( Offer_Submission_I
+[Inventory Manager] --( Credential_Validation_I
+[Inventory Manager] --( Offer_Submission_I
+[Inventory Manager] --( Event_Control_I
+[Offer Processor] -- Offer_Submission_I
+[Offer Processor] --( Transaction_History_I
+[Offer Processor] --( Catalog_Registry_I
+[Offer Processor] --( Message_Delivery_I
+[Alert Dispatcher] -- Message_Delivery_I
+[Alert Dispatcher] --( Realtime_Broadcast_I
+[Venue Visualizer] -- Realtime_Broadcast_I
+[Persistence Layer] -- Transaction_History_I
+[Persistence Layer] -- Participant_Profile_I
+[Persistence Layer] -- Catalog_Registry_I
+[External Services Bridge] --( Catalog_Registry_I
+[External Services Bridge] -- Data_Export_I
+[Analytics Client] --( Data_Export_I
+@enduml

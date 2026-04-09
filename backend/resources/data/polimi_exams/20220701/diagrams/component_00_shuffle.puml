@@ -1,0 +1,27 @@
+@startuml
+[Content Browser] -- Query_I
+[Stream Manager] -- Stream_I
+[Poli Flix Lecturer UI] --( Publication_I
+[Topic Handler] -- Topic_I
+[Access Manager] -- Query_I
+[Poli Flix Main UI] --( Login_Logout_I
+[Poli Flix Main UI] --( Browsing_I
+[Stream Manager] --( SMTP_Server_I
+[Content Browser] -- Browsing_I
+[Content Publication Manager] -- Publication_I
+[Stream Manager] --( Video_Streaming_System_I
+[Access Manager] -- Login_Logout_I
+[Blackboard Manager]--( Notification_I
+[Stream Manager] -- Query_I
+[Content Publication Manager] -- Query_I
+[Stream Manager] -- Stream_Party_I
+[Poli Flix Main UI] -- Notification_I
+[Topic Inference Component] -- Query_I
+[Poli Flix Main UI] --( Stream_Party_I
+[Data Layer] -- Query_I
+[Poli Flix Lecturer UI] --( Login_Logout_I
+[Poli Flix Lecturer UI] --( Topic_I
+[Blackboard Manager]-- Blackboard_I
+[Poli Flix Main UI] --(Stream_I
+[Topic Handler] -- Query_I
+@enduml

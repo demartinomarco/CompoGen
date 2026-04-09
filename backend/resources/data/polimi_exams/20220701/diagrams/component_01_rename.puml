@@ -1,0 +1,40 @@
+@startuml
+[Persistence Layer] -- Account_Profile_I
+[Persistence Layer] -- Media_Metadata_I
+[Persistence Layer] -- Metric_Record_I
+[Access Control Module] --( Account_Profile_I
+[Access Control Module] -- Security_Access_I
+[Account Coordinator] --( Account_Profile_I
+[Account Coordinator] -- Identity_Management_I
+[Instructor Portal] --( Identity_Management_I
+[Instructor Portal] --( Security_Access_I
+[Instructor Portal] --( Content_Streaming_I
+[Instructor Portal] --( Realtime_Sync_I
+[Student Interface] --( Identity_Management_I
+[Student Interface] --( Security_Access_I
+[Student Interface] --( Content_Streaming_I
+[Student Interface] -- Alert_Dispatch_I
+[Student Interface] --( Annotation_Service_I
+[Student Interface] --( Group_Viewing_I
+[Student Interface] --( Recommendation_Query_I
+[Student Interface] --( Realtime_Sync_I
+[Collaboration Canvas] -- Annotation_Service_I
+[Collaboration Canvas] --( Alert_Dispatch_I
+[Recommendation Core] -- Recommendation_Query_I
+[Recommendation Core] --( Metric_Record_I
+[Recommendation Core] --( Content_Streaming_I
+[Sync Session Controller] -- Group_Viewing_I
+[Sync Session Controller] --( Alert_Dispatch_I
+[Sync Session Controller] --( Identity_Management_I
+[Sync Session Controller] --( Content_Streaming_I
+[Media Asset Handler] -- Content_Streaming_I
+[Media Asset Handler] --( Media_Metadata_I
+[Media Asset Handler] --( Integration_Gateway_I
+[Analytics Engine] -- Realtime_Sync_I
+[Analytics Engine] --( Account_Profile_I
+[Analytics Engine] --( Media_Metadata_I
+[Analytics Engine] --( Metric_Record_I
+[Analytics Engine] --( System_Settings_I
+[Third Party Connector] -- Integration_Gateway_I
+[Third Party Connector] -- System_Settings_I
+@enduml

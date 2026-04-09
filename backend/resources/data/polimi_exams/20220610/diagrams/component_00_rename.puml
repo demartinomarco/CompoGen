@@ -1,0 +1,12 @@
+@startuml
+[Command Terminal] --( Client_Request_I
+[Mission Coordinator] -- Client_Request_I
+[Mission Coordinator] --( Repository_Access_I
+[Task Repository] -- Repository_Access_I
+[Autonomous Executor] --( Repository_Access_I
+[Autonomous Executor] --( Visual_Capture_I
+[Autonomous Executor] --( Moisture_Sensor_I
+[Autonomous Executor] --( Location_Tracking_I
+[Autonomous Executor] --( Power_Monitor_I
+[Autonomous Executor] --( Fleet_Management_I
+@enduml
