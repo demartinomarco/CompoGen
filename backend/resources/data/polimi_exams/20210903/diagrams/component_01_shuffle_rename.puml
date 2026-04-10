@@ -1,0 +1,20 @@
+@startuml
+[Availability Logic Processor] --( Event_Broadcast_I
+[Availability Logic Processor] -- Calculation_Control_I
+[Dashboard Interaction Console] --( Proximity_Query_I
+[Street Park Assistant] --( Visual_Map_Export_I
+[Street Park Assistant] -- Occupancy_State_I
+[Street Park Assistant] -- Event_Broadcast_I
+[Parking Registry] -- Vehicle_State_I
+[Street Park Assistant] -- Proximity_Query_I
+[Street Park Assistant] --( User_Alert_I
+[Availability Logic Processor] --( Vehicle_State_I
+[Dashboard Interaction Console] -- Visual_Map_Export_I
+[Street Park Assistant] --( Calculation_Control_I
+[Dashboard Interaction Console] -- User_Alert_I
+[Availability Logic Processor] --( Registry_Access_I
+[Parking Registry] -- Registry_Access_I
+[Street Park Assistant] --( Sensor_Stream_I
+[Vehicle Hardware Bridge] -- Sensor_Stream_I
+[Dashboard Interaction Console] --( Occupancy_State_I
+@enduml

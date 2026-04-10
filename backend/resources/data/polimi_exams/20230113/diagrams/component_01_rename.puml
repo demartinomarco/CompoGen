@@ -1,0 +1,32 @@
+@startuml
+[Collaborative Reader Hub] -- Realtime_Sync_I
+[Collaborative Reader Hub] --( Resource_Access_I
+[Collaborative Reader Hub] --( Feedback_Submission_I
+[Collaborative Reader Hub] --( Team_Collaboration_I
+[Collaborative Reader Hub] --( Access_Control_I
+[Collaborative Reader Hub] --( Communication_Channel_I
+[Identity Controller] -- Access_Control_I
+[Identity Controller] -- Identity_Management_I
+[Identity Controller] --( Account_Persistence_I
+[Content Resource Handler] -- Resource_Access_I
+[Content Resource Handler] --( Content_Repository_I
+[Content Resource Handler] --( Speech_Conversion_I
+[Team Coordination Engine] -- Team_Collaboration_I
+[Team Coordination Engine] --( Collaboration_Archive_I
+[Team Coordination Engine] --( Identity_Management_I
+[Team Coordination Engine] --( Alert_Messaging_I
+[Feedback Processing Unit] -- Feedback_Submission_I
+[Feedback Processing Unit] --( Feedback_Persistence_I
+[Feedback Processing Unit] --( Alert_Messaging_I
+[Persistence Layer] -- Account_Persistence_I
+[Persistence Layer] -- Content_Repository_I
+[Persistence Layer] -- Collaboration_Archive_I
+[Persistence Layer] -- Feedback_Persistence_I
+[Persistence Layer] -- Message_Log_I
+[Alert Dispatcher] -- Alert_Messaging_I
+[Alert Dispatcher] --( Realtime_Sync_I
+[Speech Synthesis Module] -- Speech_Conversion_I
+[Messaging Orchestrator] -- Communication_Channel_I
+[Messaging Orchestrator] --( Message_Log_I
+[Messaging Orchestrator] --( Alert_Messaging_I
+@enduml

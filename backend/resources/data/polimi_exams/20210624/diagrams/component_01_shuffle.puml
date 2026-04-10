@@ -1,0 +1,31 @@
+@startuml
+[Delivery Handler] --( Layout_Data_I
+[Design Handler] --( Layout_Data_I
+[Profile Manager] --( User_Data_I
+[Suggest Design] --( Layout_Data_I
+[Suggest Design] -- Suggest_Design_I
+[KD App] --( Catalog_I
+[KD App] --( Delivery_I
+[Catalog Handler] --( Catalog_Data_I
+[Catalog Handler] -- Catalog_I
+[Design Handler] --( Catalog_I
+[Profile Manager] -- Profile_I
+[Database] -- Layout_Data_I
+[Delivery Handler] --( Order_Data_I
+[External Production System] -- Production_I
+[Delivery Handler] -- Delivery_I
+[Database] -- Catalog_Data_I
+[KD App] --( Authorization_I
+[Design Handler] -- Design_I
+[KD App] --( Profile_I
+[Delivery Handler] --( Notification_I
+[Database] -- Order_Data_I
+[KD App] --( Design_I
+[Database] -- User_Data_I
+[Authorization Manager] -- Authorization_I
+[Authorization Manager] --( User_Data_I
+[Suggest Design] --( Catalog_I
+[KD App] -- Notification_I
+[KD App] --( Suggest_Design_I
+[Delivery Handler] --( Production_I
+@enduml

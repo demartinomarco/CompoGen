@@ -1,0 +1,28 @@
+@startuml
+[Reading Circle Portal] --( Security_Grant_I
+[Reading Circle Portal] --( Volume_Exchange_I
+[Reading Circle Portal] --( Forum_Interaction_I
+[Reading Circle Portal] --( Member_Details_I
+[Reading Circle Portal] --( Group_Management_I
+[Reading Circle Portal] --( Alert_Delivery_I
+[Access Governance Engine] -- Security_Grant_I
+[Access Governance Engine] --( Account_Registry_I
+[Neighborhood Coordinator] -- Group_Management_I
+[Neighborhood Coordinator] --( Cluster_Record_I
+[Neighborhood Coordinator] --( Account_Registry_I
+[Neighborhood Coordinator] --( Alert_Delivery_I
+[Inventory Custodian] -- Volume_Exchange_I
+[Inventory Custodian] --( Publication_Catalog_I
+[Inventory Custodian] --( Account_Registry_I
+[Conversation Moderator] -- Forum_Interaction_I
+[Conversation Moderator] --( Thread_Archive_I
+[Conversation Moderator] --( Publication_Catalog_I
+[Member Identity] -- Member_Details_I
+[Member Identity] --( Account_Registry_I
+[Alert Dispatcher] -- Alert_Delivery_I
+[Alert Dispatcher] --( Account_Registry_I
+[Persistence Repository] -- Account_Registry_I
+[Persistence Repository] -- Cluster_Record_I
+[Persistence Repository] -- Publication_Catalog_I
+[Persistence Repository] -- Thread_Archive_I
+@enduml

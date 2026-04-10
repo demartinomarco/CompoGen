@@ -1,0 +1,26 @@
+@startuml
+[Notification Gateway] -- Notification_I
+[Participant App] --( Authorization_I
+[Storage] -- Bid_Data_I
+[Third Party App] --( Public_API_I
+[Bid Manager] --( Auction_Data_I
+[Admin App] --( Auction_I
+[Room Display] -- Live_Update_I
+[Bid Manager] -- Bid_I
+[Bid Manager] --( Notification_I
+[Notification Gateway] --( Live_Update_I
+[Auction Manager] --( Auction_Data_I
+[Bid Manager] --( Bid_Data_I
+[Public API Gateway] --( Auction_Data_I
+[Participant App] --( Auction_I
+[Admin App] --( Bid_I
+[Authorization] -- Authorization_I
+[Public API Gateway] -- Public_API_I
+[Participant App] -- Live_Update_I
+[Storage] -- User_Data_I
+[Participant App] --( Bid_I
+[Admin App] --( Authorization_I
+[Auction Manager] -- Auction_I
+[Authorization] --( User_Data_I
+[Storage] -- Auction_Data_I
+@enduml

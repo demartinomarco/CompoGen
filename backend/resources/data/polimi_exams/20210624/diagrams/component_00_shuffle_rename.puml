@@ -1,0 +1,20 @@
+@startuml
+[Logistics Coordinator] --( Persistence_Gateway_I
+[Logistics Coordinator] -- Fulfillment_Producer_I
+[Identity Controller] -- Account_Registry_I
+[Recommendation Engine] -- Heuristic_Advisor_I
+[Identity Controller] --( Persistence_Gateway_I
+[Layout Processor] --( Heuristic_Advisor_I
+[Alert Dispatcher] -- Electronic_Mail_I
+[Layout Processor] -- Blueprint_Editor_I
+[Recommendation Engine] --( Persistence_Gateway_I
+[Alert Dispatcher] -- Messenger_Gateway_I
+[Client Portal] --( Account_Registry_I
+[Logistics Coordinator] -- Procurement_Handler_I
+[Client Portal] --( Blueprint_Editor_I
+[Logistics Coordinator] --( Messenger_Gateway_I
+[Repository Service] -- Persistence_Gateway_I
+[Layout Processor] --( Persistence_Gateway_I
+[Client Portal] -- Client_Access_I
+[Client Portal] --( Procurement_Handler_I
+@enduml

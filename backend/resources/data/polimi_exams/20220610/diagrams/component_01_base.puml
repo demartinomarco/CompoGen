@@ -1,0 +1,17 @@
+@startuml
+[ArcheoRobotFleet App] --( Authentication_I
+[ArcheoRobotFleet App] --( Task_Management_I
+[Task Decomposer] -- Task_Management_I
+[Task Decomposer] --( Shared_Space_I
+[Task Decomposer] --( Grid_Data_I
+[Shared Space Manager] -- Shared_Space_I
+[Shared Space Manager] --( Task_Data_I
+[Onboard Robot Controller] --( Robot_API_I
+[Onboard Robot Controller] --( Shared_Space_I
+[Storage] -- User_Data_I
+[Storage] -- Task_Data_I
+[Storage] -- Grid_Data_I
+[Robot Hardware] -- Robot_API_I
+[Authentication System] -- Authentication_I
+[Authentication System] --( User_Data_I
+@enduml

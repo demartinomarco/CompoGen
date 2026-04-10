@@ -1,0 +1,27 @@
+@startuml
+[Field Sentinel] --( Alarm_I
+[Data Storage] -- Query_I
+[Humidity Analyser] --( Query_I
+[Alarm System] -- Alarm_I
+[Camera Driver] -- Camera_D_I
+[Humidity Analyser] -- Config_HI_I
+[Field Configuration] --( Query_I
+[Watering System] -- Watering_S_I
+[Field Sentinel] --( Camera_D_I
+[Alarm System] --( SMS_I
+[Sensor Driver] -- Sensor_D_I
+[Field Sentinel] --( Image_Recognition_I
+[Configuration App] --( Config_FC_I
+[Field Sentinel] --( Query_I
+[Image Recognition System] -- Image_Recognition_I
+[Field Sentinel] -- Config_FS_I
+[Field Configuration] -- Config_FC_I
+[Bell Actuator] -- Bell_I
+[Field Configuration] --( Config_FS_I
+[SMS Service] -- SMS_I
+[Humidity Analyser] --( Watering_S_I
+[Humidity Analyser] --( Sensor_D_I
+[Configuration App] -- User_Interface_I
+[Field Configuration] --( Config_HI_I
+[Alarm System] --( Bell_I
+@enduml

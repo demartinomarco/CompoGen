@@ -1,0 +1,21 @@
+@startuml
+[Feature Coordinator] --( Steering_Actuation_I
+[Feature Coordinator] --( Steering_Data_I
+[Steering Wheel] -- Steering_Actuation_I
+[Feature Coordinator] -- Consumer_WakeUp_I
+[Alarm System] -- Alarm_I
+[Feature Coordinator] --( Alarm_I
+[Driving Features] --( Sensor_Data_I
+[Logger] -- Consumer_WakeUp_I
+[Feature Coordinator] --( Actuation_Command_I
+[Driving Features] -- Driving_Feature_I
+[Feature Coordinator] --( Sensor_Data_I
+[Physical Sensors] --( Consumer_WakeUp_I
+[Feature Coordinator] --( Driving_Feature_I
+[Physical Actuators] -- Actuation_Command_I
+[Storage] -- Storage_I
+[Logger] --( Sensor_Data_I
+[Logger] --( Storage_I
+[Physical Sensors] -- Sensor_Data_I
+[Steering Wheel] -- Steering_Data_I
+@enduml

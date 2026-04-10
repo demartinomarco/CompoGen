@@ -1,0 +1,20 @@
+@startuml
+[Enrollment Coordinator] -- Application_Workflow_I
+[Enrollment Coordinator] --( Submission_Schema_I
+[Enrollment Coordinator] --( Enrollment_Record_I
+[Enrollment Coordinator] --( Messaging_Gateway_I
+[Notification Dispatcher] -- Messaging_Gateway_I
+[Persistence Layer] -- Account_Profile_I
+[Persistence Layer] -- Enrollment_Record_I
+[Persistence Layer] -- Submission_Schema_I
+[Student Profile Registry] -- Student_Onboarding_I
+[Student Profile Registry] --( Enrollment_Record_I
+[Student Profile Registry] --( Access_Credential_I
+[Security Identity Provider] -- Access_Credential_I
+[Security Identity Provider] --( Account_Profile_I
+[Guardian Portal] --( Access_Credential_I
+[Guardian Portal] --( Student_Onboarding_I
+[Guardian Portal] --( Application_Workflow_I
+[Institution Dashboard] --( Access_Credential_I
+[Institution Dashboard] --( Application_Workflow_I
+@enduml
