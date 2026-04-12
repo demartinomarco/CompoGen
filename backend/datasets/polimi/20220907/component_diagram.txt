@@ -1,0 +1,18 @@
+@startuml
+[SystemAdminUI] --( SystemAdminOps
+[SystemAdminUI] --( UserManagerI
+[UserManager] --( UserManagerI
+[ParentUI] --( UserManagerI
+[ParentUI] --( ParentOps
+[ParentUI] --( ApplicationManager2ParentI
+[SchoolAdminUI] --( SchoolAdminOps
+[SchoolAdminUI] --( ApplicationManager2SchoolAminI
+[SchoolAdminUI] --( UserManagerI
+[ApplicationManager] -- ApplicationManager2ParentI
+[ApplicationManager] -- ApplicationManager2SchoolAminI
+[ApplicationManager] --( NotificationManagerI
+[ApplicationManager] --( StorageI
+[NotificationManager] --( SMTPServer
+[NotificationManager] -- NotificationManagerI
+[Storage] -- StorageI
+@enduml

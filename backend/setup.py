@@ -1,7 +1,9 @@
 from setuptools import find_packages, setup
 
 with open("src/requirements.txt", "r", encoding="utf-8") as fh:
-    requirements = [line.strip() for line in fh if line.strip() and not line.startswith("#")]
+    requirements = [
+        line.strip() for line in fh if line.strip() and not line.startswith("#")
+    ]
 
 setup(
     name="uml-generator",
@@ -27,9 +29,7 @@ setup(
     install_requires=requirements,
     entry_points={
         "console_scripts": [
-            "uml-experiment=uml_generator.tools.run_experiment.__main__:main",
-            "uml-grid-experiment=uml_generator.tools.run_grid_experiments.__main__:main",
-            "uml-evaluate=uml_generator.tools.run_evaluation.__main__:main",
+            "uml-experiment=uml_generator.tools.run_experiments.__main__:main"
         ],
     },
     include_package_data=True,
