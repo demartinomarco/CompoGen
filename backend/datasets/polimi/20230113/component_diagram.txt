@@ -1,0 +1,26 @@
+@startuml
+[StudentApp] -- StudentI
+[StudentApp] -- StudNotificationI
+[StudentApp] --( PublicationI
+[StudentApp] --( ChatI
+[StudentApp] --( GroupI
+[ProfessorApp] --( GroupI
+[ProfessorApp] -- ProfessorI
+[ProfessorApp] -- ProfNotificationI
+[ProfessorApp] --( ChatI
+[PublicationStorage] -- PublicationStorageI
+[PublicationManager] -- PublicationI
+[PublicationManager] --( PublicationStorageI
+[PublicationManager] --( NotificationI
+[GroupStorage] -- GroupStorageI
+[GroupManager] -- GroupI
+[GroupManager] --( GroupStorageI
+[GroupManager] --( NotificationI
+[ChatStorage] -- ChatStorageI
+[ChatManager] --( ChatStorageI
+[ChatManager] --( NotificationI
+[ChatManager] -- ChatI
+[NotificationHandler] -- NotificationI
+[NotificationHandler] --( ProfNotificationI
+[NotificationHandler] --( StudNotificationI
+@enduml

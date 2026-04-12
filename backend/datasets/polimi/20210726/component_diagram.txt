@@ -1,0 +1,27 @@
+@startuml
+[ConfigurationApp] -- UserInterface
+[ConfigurationApp] --( ConfigFC_I
+[FieldConfiguration] -- ConfigFC_I
+[FieldConfiguration] --( ConfigHI_I
+[FieldConfiguration] --( ConfigFS_I
+[FieldConfiguration] --( Query_I
+[HumidityAnalyser] -- ConfigHI_I
+[HumidityAnalyser] --( WateringS_I
+[HumidityAnalyser] --( SensorD_I
+[HumidityAnalyser] --( Query_I
+[WateringSystem] -- WateringS_I
+[SensorDriver] -- SensorD_I
+[DataStorage] -- Query_I
+[FieldSentinel] -- ConfigFS_I
+[FieldSentinel] --( Query_I
+[FieldSentinel] --( CameraD_I
+[FieldSentinel] --( Alarm_I
+[FieldSentinel] --( ImageRecognition_I
+[CameraDriver] -- CameraD_I
+[AlarmSystem] -- Alarm_I
+[AlarmSystem] --( Bell_I
+[AlarmSystem] --( SMS_I
+[ImageRecognitionSystem] -- ImageRecognition_I
+[BellActuator] -- Bell_I
+[SMSService] -- SMS_I
+@enduml

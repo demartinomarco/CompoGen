@@ -1,0 +1,16 @@
+@startuml
+ATMI -- [ATMApp]
+[ATMApp] --( UserManagerI
+[CashierApp] --( UserManagerI
+UserManagerI - [UserManager]
+CashierI -- [CashierApp]
+[CashierApp] --( EventManagerI
+[ATMApp] --( EventManagerI
+[StoreClerkApp] -- ClerkI
+[StoreClerkApp] -- EventManagerI
+EventManagerI -- [EventManager]
+[UserManager] --( StorageI
+[EventManager] --( StorageI
+[StorageManager] -- StorageI
+[EventManager] --( AnalyticsServiceI
+@enduml

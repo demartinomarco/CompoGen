@@ -1,0 +1,17 @@
+@startuml
+[ExternalInputsManager] -- SteeringWheelDetectionI
+[ExternalInputsManager] -- EngagementButtonI
+[ExternalInputsManager] -- SensorManagerI
+[ExternalInputsManager] --( SensorI
+[ExternalInputsManager] --( SteeringWheelI
+[ExternalInputsManager] --( DataI
+[SimpleLogger] -- DataI
+[FeatureCoordinator] -- DataI
+[FeatureCoordinator] --( ActuatorManagerI
+[FeatureCoordinator] --( FeatureI
+[ActuatorManager] -- ActuatorManagerI
+[ActuatorManager] --( ActuatorI
+[AutomatedEmergencyBraking] -- FeatureI
+[AdaptiveCruiseControl] -- FeatureI
+[AutomatedLaneKeeping] -- FeatureI
+@enduml
