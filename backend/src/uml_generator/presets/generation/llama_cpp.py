@@ -1,25 +1,25 @@
-# experiments/llama_cpp.py
+from __future__ import annotations
+
 from pathlib import Path
 from typing import Iterable
 
-from uml_generator.domains.models import LlamaCPPParams, ModelConfig, ModelHost
+from src.uml_generator.storage.dataset_store import load_dataset_store
+from uml_generator.domains.models import (
+    LlamaCPPParams,
+    ModelConfig,
+    ModelHost,
+    PromptFormat,
+    TaskType,
+)
+from uml_generator.inference.clients.llamacpp_client import LlamaCPPClient
+from uml_generator.inference.generation_executor import GenerationExecutor
+from uml_generator.inference.provider_registry import ProviderRegistry
+from uml_generator.prompts.builders import JinjaTextPromptBuilder, TaskChatPromptBuilder
+from uml_generator.prompts.few_shot import StaticFewShotSelector
 from uml_generator.runners.experiment_runner import run_experiments
-from uml_generator.storage.experiment_store import create_experiment_group
 
 root = Path("experiments")
-
-config = ModelConfig(
-    model_host=ModelHost.LLAMACPP,
-    model="gemma4-20b",
-    few_shot=True,
-    grammar_prompting=True,
-    dataset_item="item_01",
-    seed=0,
-    llamacpp=LlamaCPPParams(
-        n_ctx=4096,
-        temperature=0.3,
-    ),
-)
+dataset_root = Path("./datasets/polimi")
 
 
 def build_group_id(cfg: ModelConfig) -> str:
@@ -36,14 +36,19 @@ def build_run_id(cfg: ModelConfig) -> str:
 
 
 def generate_llamacpp_runs() -> Iterable[ModelConfig]:
-    models = ["gemma4-20b", "qwen-3-20b"]
-    dataset_items = [f"item_{i:02d}" for i in range(1, 14)]
+    text_models = ["gemma4-20b"]
+    chat_models = ["qwen-3-20b"]
+    dataset_store = load_dataset_store(dataset_root)
+
+    dataset_items = dataset_store.keys()
     seeds = [0, 1, 2]
 
-    for model in models:
+    for model in text_models:
         for item in dataset_items:
             for seed in seeds:
                 yield ModelConfig(
+                    task_type=TaskType.GENERATION,
+                    prompt_format=PromptFormat.TEXT,
                     model_host=ModelHost.LLAMACPP,
                     model=model,
                     few_shot=True,
@@ -51,24 +56,74 @@ def generate_llamacpp_runs() -> Iterable[ModelConfig]:
                     dataset_item=item,
                     seed=seed,
                     llamacpp=LlamaCPPParams(
+                        model_path=f"./models/{model}.gguf",
                         n_ctx=4096,
                         temperature=0.3,
+                        max_new_tokens=1024,
+                    ),
+                )
+
+    for model in chat_models:
+        for item in dataset_items:
+            for seed in seeds:
+                yield ModelConfig(
+                    task_type=TaskType.GENERATION,
+                    prompt_format=PromptFormat.CHAT,
+                    model_host=ModelHost.LLAMACPP,
+                    model=model,
+                    few_shot=True,
+                    grammar_prompting=True,
+                    dataset_item=item,
+                    seed=seed,
+                    llamacpp=LlamaCPPParams(
+                        model_path=f"./models/{model}.gguf",
+                        n_ctx=4096,
+                        temperature=0.3,
+                        max_new_tokens=1024,
                     ),
                 )
 
 
-def run_llm_generation(cfg: ModelConfig) -> tuple[str, str]:
-    prompt = f"Generate a UML diagram for dataset item {cfg.dataset_item}"
-    diagram = "@startuml\nAlice -> Bob: hello\n@enduml"
-    return diagram, prompt
+def run_llama_cpp_experiments() -> None:
 
+    registry = ProviderRegistry(
+        llamacpp_client=LlamaCPPClient(),
+    )
 
-def run_llama_cpp_experiments():
+    text_executor = GenerationExecutor.from_dataset_root(
+        dataset_root=dataset_root,
+        dataset_prefix="polimi",
+        prompt_builder=JinjaTextPromptBuilder(
+            template_by_task={
+                TaskType.GENERATION: "generation/completion.default.jinja",
+            }
+        ),
+        provider_registry=registry,
+        few_shot_selector=StaticFewShotSelector(),
+        few_shot_k=2,
+    )
+
+    chat_executor = GenerationExecutor.from_dataset_root(
+        dataset_root=dataset_root,
+        dataset_prefix="polimi",
+        prompt_builder=TaskChatPromptBuilder(),
+        provider_registry=registry,
+        few_shot_selector=StaticFewShotSelector(),
+        few_shot_k=2,
+    )
+
+    def routed_executor(cfg: ModelConfig) -> tuple[str, str]:
+        if cfg.prompt_format == PromptFormat.TEXT:
+            return text_executor(cfg)
+        if cfg.prompt_format == PromptFormat.CHAT:
+            return chat_executor(cfg)
+        raise ValueError(f"Unsupported prompt format: {cfg.prompt_format}")
+
     run_experiments(
         root_dir=root,
         config_generator=generate_llamacpp_runs,
         run_id_fn=build_run_id,
         group_id_fn=build_group_id,
-        executor=run_llm_generation,
+        executor=routed_executor,
         skip_completed=True,
     )
