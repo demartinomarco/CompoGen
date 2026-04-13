@@ -9,42 +9,50 @@ seed = 23
 mode = "random" # "random" or "fixed"
 num_examples = 3
 examples_pool = [
-  'polimi/20200904',
-  'polimi/20210113',
-  'polimi/20210205',
-  'polimi/20210624',
-  'polimi/20210726',
-  'polimi/20210903',
-  'polimi/20220124',
-  'polimi/20220214',
-  'polimi/20220610',
-  'polimi/20220701',
-  'polimi/20220907',
-  'polimi/20230113',
-  'polimi/20240719',
+  '20200904',
+  '20210113',
+  '20210205',
+  '20210624',
+  '20210726',
+  '20210903',
+  '20220124',
+  '20220214',
+  '20220610',
+  '20220701',
+  '20220907',
+  '20230113',
+  '20240719',
+  'bbb',
+  'ms',
+  'teammates',
+  'teastore',
 ]
 # If mode is "fixed", specify the examples to use here
-examples = ['polimi/20200904', 'polimi/20210113']
+examples = ['20200904', '20210113']
 
 [LLM]
 inference = [
-  'polimi/20200904',
-  'polimi/20210113',
-  'polimi/20210205',
-  'polimi/20210624',
-  'polimi/20210726',
-  'polimi/20210903',
-  'polimi/20220124',
-  'polimi/20220214',
-  'polimi/20220610',
-  'polimi/20220701',
-  'polimi/20220907',
-  'polimi/20230113',
-  'polimi/20240719',
+  '20200904',
+  '20210113',
+  '20210205',
+  '20210624',
+  '20210726',
+  '20210903',
+  '20220124',
+  '20220214',
+  '20220610',
+  '20220701',
+  '20220907',
+  '20230113',
+  '20240719',
+  'bbb',
+  'ms',
+  'teammates',
+  'teastore',
 ]
 model_host = 'mistralai' # 'ollama', 'local', 'llama_cpp', 'gemini', 'openai', or 'mistralai'
 grammar_in_prompt = true
-grammar_file = "resources/configs/plantuml_component_diagram.gbnf"
+grammar_file = "resources/prompt/generation/grammar.gbnf"
 use_system_prompt = true
 system_prompt_file = "resources/configs/generation/chat.system.jinja"
 

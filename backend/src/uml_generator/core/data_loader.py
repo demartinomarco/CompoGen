@@ -1,11 +1,14 @@
 import json
 import logging
 import os
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Dict, List
 
 from uml_generator.utils.chat_message import Message
+
+DIAGRAM_FILE_PATTERN = re.compile(r'component\w*\.puml')
 
 
 @dataclass(frozen=True)
@@ -16,6 +19,63 @@ class Experiment:
     generated_diagram: str
     date: datetime
     path: str
+
+
+@dataclass(frozen=True)
+class DiagramSample:
+    """One exam entry from the generation dataset."""
+    id: str
+    specifications: str
+    diagrams: list[str] = field(default_factory=list)  # all .puml variants, sorted
+
+
+def load_dataset(location: str) -> dict[str, DiagramSample]:
+    """Load the generation dataset from the new directory structure.
+
+    Expected layout::
+
+        {location}/{exam_id}/system_specifications.txt
+        {location}/{exam_id}/diagrams/component*.puml  (one or more variants)
+
+    Returns a dict keyed by exam_id (e.g. ``'20200904'``).
+    """
+    samples: dict[str, DiagramSample] = {}
+
+    for exam_id in sorted(os.listdir(location)):
+        exam_path = os.path.join(location, exam_id)
+        if not os.path.isdir(exam_path):
+            continue
+
+        spec_file = os.path.join(exam_path, "system_specifications.txt")
+        diagrams_dir = os.path.join(exam_path, "diagrams")
+
+        if not os.path.isfile(spec_file) or not os.path.isdir(diagrams_dir):
+            continue
+
+        with open(spec_file, "r", encoding="utf-8") as f:
+            specifications = f.read().strip()
+
+        if not specifications:
+            continue
+
+        diagrams: list[str] = []
+        for fname in sorted(os.listdir(diagrams_dir)):
+            if DIAGRAM_FILE_PATTERN.match(fname):
+                with open(os.path.join(diagrams_dir, fname), "r", encoding="utf-8") as f:
+                    content = f.read().strip()
+                if content:
+                    diagrams.append(content)
+
+        if not diagrams:
+            continue
+
+        samples[exam_id] = DiagramSample(
+            id=exam_id,
+            specifications=specifications,
+            diagrams=diagrams,
+        )
+
+    return samples
 
 
 @dataclass(frozen=True)
@@ -96,41 +156,30 @@ def parse_timestamp(date_str: str) -> datetime | None:
 
 
 def load_data_to_evaluate(
-    datasets_location: str,
+    datasets_location: str | list[str],
     experiments_location: str,
     from_date: datetime | None = None,
     to_date: datetime | None = None,
 ) -> List[Experiment]:
     """
     Load experiments and match them with reference datasets.
+
+    ``datasets_location`` may be a single path or a list of paths; all are
+    merged into one reference dict (keys must be unique across datasets).
     """
 
     # ---------------------------------------------------------
-    # 1. Load reference datasets (recursive)
-    # key: "polimi/20200904"
+    # 1. Load reference datasets
+    # key: exam_id, e.g. "20200904" or "bbb"
+    # Uses the first (alphabetically sorted) diagram variant as the reference.
     # ---------------------------------------------------------
     references: Dict[str, tuple[str, str]] = {}
 
-    logging.info("Loading reference diagrams")
-    for root, _, files in os.walk(datasets_location):
-        if (
-            "system_specifications.txt" not in files
-            or "component_diagram.txt" not in files
-        ):
-            continue
-
-        rel_path = os.path.relpath(root, datasets_location)
-
-        with open(
-            os.path.join(root, "system_specifications.txt"), encoding="utf-8"
-        ) as f:
-            description = f.read().strip()
-
-        with open(os.path.join(root, "component_diagram.txt"), encoding="utf-8") as f:
-            diagram = f.read().strip()
-
-        if description and diagram:
-            references[rel_path] = (description, diagram)
+    locations = [datasets_location] if isinstance(datasets_location, str) else datasets_location
+    logging.info("Loading reference diagrams from %s", locations)
+    for loc in locations:
+        for exam_id, sample in load_dataset(loc).items():
+            references[exam_id] = (sample.specifications, sample.diagrams[0])
 
     # ---------------------------------------------------------
     # 2. Iterate over experiments (date folders)
@@ -154,7 +203,7 @@ def load_data_to_evaluate(
             continue
 
         # -----------------------------------------------------
-        # 3. Walk experiment content (polimi/20200904/...)
+        # 3. Walk experiment content (e.g. 20200904/...)
         # -----------------------------------------------------
         for root, _, files in os.walk(experiment_root):
             if "component_diagram.txt" not in files:
@@ -202,35 +251,18 @@ def get_example(date: str) -> tuple[Message, Message]:
 
 
 def load_examples(location: str) -> dict[str, tuple[Message, Message]]:
-    example_files = {}
-
-    for root, dirs, files in os.walk(location):
-        if (
-            "system_specifications.txt" not in files
-            or "component_diagram.txt" not in files
-        ):
-            continue
-
-        system_spec_file = os.path.join(root, "system_specifications.txt")
-        component_diagram_file = os.path.join(root, "component_diagram.txt")
-
-        with open(system_spec_file, "r", encoding="utf-8") as f:
-            system_spec_content = f.read().strip()
-
-        with open(component_diagram_file, "r", encoding="utf-8") as f:
-            component_diagram_content = f.read().strip()
-
-        if not system_spec_content or not component_diagram_content:
-            continue
-
-        user_message = Message.user(system_spec_content)
-        assistant_message = Message.assistant(component_diagram_content)
-
-        relative_dir = os.path.relpath(root, location)
-
-        example_files[relative_dir] = (user_message, assistant_message)
-
-    return example_files
+    """Build a (user, assistant) message pair per exam, using the first diagram variant."""
+    dataset = load_dataset(location)
+    return {
+        exam_id: (
+            Message.user(sample.specifications),
+            Message.assistant(sample.diagrams[0]),
+        )
+        for exam_id, sample in dataset.items()
+    }
 
 
-examples: dict[str, tuple[Message, Message]] = load_examples("./resources/datasets/")
+examples: dict[str, tuple[Message, Message]] = {
+    **load_examples("./resources/data/polimi_exams"),
+    **load_examples("./resources/data/lissa"),
+}

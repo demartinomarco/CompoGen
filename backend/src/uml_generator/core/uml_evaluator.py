@@ -328,7 +328,10 @@ def _load_experiments() -> list:
     from_date = parse_timestamp(from_raw) if from_raw else None
     to_date = parse_timestamp(to_raw) if to_raw else None
 
-    datasets = settings.get("Evaluation.datasets_location", "./resources/datasets/")
+    datasets = settings.get(
+        "Evaluation.datasets_location",
+        ["./resources/data/polimi_exams", "./resources/data/lissa"],
+    )
     exp_loc = settings.get("Evaluation.experiments_location") or settings.get("Evaluation.experiments_root") or "./experiments/"
 
     return load_data_to_evaluate(datasets, exp_loc, from_date, to_date)
