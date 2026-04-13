@@ -1,51 +1,15 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, is_dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from pydantic import TypeAdapter
 
+from src.uml_generator.storage.json_io import dump_json, json_default, load_json, stable_json, timestamp_slug
 from uml_generator.domains.evaluation_models import EvaluationResult
 from uml_generator.domains.models import Experiment
-
-
-def _json_default(value: Any) -> Any:
-    if isinstance(value, datetime):
-        return value.isoformat()
-    if hasattr(value, "value"):  # Enum
-        return value.value
-    if is_dataclass(value):
-        return asdict(value)
-    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
-
-
-def _dump_json(path: Path, data: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(data, indent=2, ensure_ascii=False, default=_json_default),
-        encoding="utf-8",
-    )
-
-
-def _load_json(path: Path) -> dict[str, Any]:
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _timestamp_slug(dt: datetime | None = None) -> str:
-    dt = dt or datetime.now()
-    return dt.strftime("%Y-%m-%dT%H-%M-%S")
-
-
-def _to_jsonable(value: Any) -> Any:
-    return json.loads(json.dumps(value, ensure_ascii=False, default=_json_default))
-
-
-def _stable_json(value: Any) -> str:
-    return json.dumps(_to_jsonable(value), ensure_ascii=False, sort_keys=True)
-
 
 _EXPERIMENT_ADAPTER = TypeAdapter(Experiment)
 _EVALUATION_RESULT_ADAPTER = TypeAdapter(EvaluationResult)
@@ -87,7 +51,7 @@ def _evaluation_attempt_dir(
             / experiment.run_id
             / "evaluators"
             / evaluator_name
-            / _timestamp_slug(evaluated_at)
+            / timestamp_slug(evaluated_at)
     )
 
 
@@ -105,9 +69,9 @@ def write_evaluation_result(
     )
     evaluation_dir.mkdir(parents=True, exist_ok=True)
 
-    _dump_json(evaluation_dir / "evaluation.json", evaluation_result)
+    dump_json(evaluation_dir / "evaluation.json", evaluation_result)
 
-    _dump_json(
+    dump_json(
         evaluation_dir / "status.json",
         {
             "state": "complete",
@@ -131,7 +95,7 @@ def _planned_evaluation_key(
         experiment.group_id,
         experiment.run_id,
         evaluator_name,
-        _stable_json(experiment),
+        stable_json(experiment),
     )
 
 
@@ -180,7 +144,7 @@ def load_planned_evaluation_keys(root_dir: Path) -> set[tuple[str, str, str, str
                     group_id,
                     run_id,
                     evaluator_name,
-                    _stable_json(eval_config),
+                    stable_json(eval_config),
                 )
             )
 
@@ -231,7 +195,7 @@ def evaluation_exists(
                 group_id,
                 run_id,
                 completed_evaluator,
-                _stable_json(eval_config),
+                stable_json(eval_config),
             )
             if candidate_key == expected_key:
                 return True
@@ -247,7 +211,7 @@ def _load_complete_evaluation(attempt_dir: Path) -> EvaluationResult | None:
         return None
 
     try:
-        status = _load_json(status_path)
+        status = load_json(status_path)
     except Exception:
         return None
 
@@ -255,7 +219,7 @@ def _load_complete_evaluation(attempt_dir: Path) -> EvaluationResult | None:
         return None
 
     try:
-        payload = _load_json(evaluation_path)
+        payload = load_json(evaluation_path)
         return evaluation_result_from_dict(payload)
     except Exception:
         return None
@@ -345,5 +309,5 @@ def append_evaluation_plan_event(
         payload["result_path"] = result_path
 
     with plan_path.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(payload, ensure_ascii=False, default=_json_default))
+        f.write(json.dumps(payload, ensure_ascii=False, default=json_default))
         f.write("\n")
