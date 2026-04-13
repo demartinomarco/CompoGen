@@ -11,6 +11,16 @@ class ModelHost(str, Enum):
     IDENTITY = "identity"
 
 
+class PromptFormat(str, Enum):
+    TEXT = "text"
+    CHAT = "chat"
+
+
+class TaskType(str, Enum):
+    GENERATION = "generation"
+    EVALUATION = "evaluation"
+
+
 @dataclass(frozen=True)
 class GeminiParams:
     temperature: float | None = None
@@ -47,6 +57,10 @@ class LlamaCPPParams:
 
 @dataclass(frozen=True)
 class ModelConfig:
+    # --- task-level ---
+    task_type: TaskType
+    prompt_format: PromptFormat
+
     # --- group-level ---
     model_host: ModelHost
     model: str

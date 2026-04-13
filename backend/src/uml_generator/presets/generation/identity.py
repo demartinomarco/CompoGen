@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable, Iterable
 
-from uml_generator.domains.models import ModelConfig, ModelHost
+from uml_generator.domains.models import ModelConfig, ModelHost, TaskType
 from uml_generator.runners.experiment_runner import run_experiments
 from uml_generator.storage.dataset_store import DatasetReference, load_dataset_store
 
@@ -24,6 +24,8 @@ def generate_identity_runs(
 ) -> Iterable[ModelConfig]:
     for dataset_id in sorted(dataset_store.keys()):
         yield ModelConfig(
+            task_type=TaskType.GENERATION,
+            prompt_format=None,
             model_host=ModelHost.IDENTITY,
             model="",
             few_shot=False,
