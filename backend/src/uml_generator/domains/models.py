@@ -8,6 +8,7 @@ class ModelHost(str, Enum):
     GEMINI = "gemini"
     MISTRAL = "mistral"
     OPENAI = "openai"
+    IDENTITY = "identity"
 
 
 @dataclass(frozen=True)
