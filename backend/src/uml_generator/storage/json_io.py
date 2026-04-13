@@ -33,3 +33,11 @@ def load_json(path: Path) -> dict[str, Any]:
 def timestamp_slug(dt: datetime | None = None) -> str:
     dt = dt or datetime.now()
     return dt.strftime("%Y-%m-%dT%H-%M-%S")
+
+
+def to_jsonable(value: Any) -> Any:
+    return json.loads(json.dumps(value, ensure_ascii=False, default=json_default))
+
+
+def stable_json(value: Any) -> str:
+    return json.dumps(to_jsonable(value), ensure_ascii=False, sort_keys=True)

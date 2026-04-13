@@ -5,48 +5,16 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from src.uml_generator.runners.evaluation_planner import create_and_save_jobs
 from uml_generator.domains.evaluation_models import EvaluationResult
 from uml_generator.domains.models import Experiment
 from uml_generator.storage.evaluation_store import (
     append_evaluation_plan_event,
     create_evaluations_root,
     evaluation_exists,
-    evaluation_plan_key,
-    load_planned_evaluation_keys,
     write_evaluation_result,
 )
 from uml_generator.storage.experiment_store import load_all_experiments
-
-
-def _evaluator_name(method: Callable[[Experiment], Any]) -> str:
-    name = getattr(method, "__name__", None)
-    if isinstance(name, str) and name:
-        return name
-    return method.__class__.__name__
-
-
-def add_planned_evaluations(
-    eval_root_dir: Path,
-    jobs: list[tuple[Experiment, Experiment, str]],
-) -> None:
-    existing = load_planned_evaluation_keys(eval_root_dir)
-
-    for source_experiment, prepared_experiment, evaluator_name in jobs:
-        key = evaluation_plan_key(
-            experiment=prepared_experiment,
-            evaluator_name=evaluator_name,
-        )
-        if key in existing:
-            continue
-
-        append_evaluation_plan_event(
-            root_dir=eval_root_dir,
-            event="planned",
-            experiment=prepared_experiment,
-            source_experiment=source_experiment,
-            evaluator_name=evaluator_name,
-        )
-        existing.add(key)
 
 
 def run_evaluation(
@@ -61,7 +29,9 @@ def run_evaluation(
     experiments = load_all_experiments(experiment_root_dir)
     create_evaluations_root(eval_root_dir)
 
-    jobs = create_and_save_jobs(eval_methods, eval_parameters, eval_root_dir, experiments, filter)
+    jobs = create_and_save_jobs(
+        eval_methods, eval_parameters, eval_root_dir, experiments, filter
+    )
 
     for source_experiment, prepared_experiment, evaluator_name, eval_method in jobs:
         print(
@@ -126,31 +96,3 @@ def run_evaluation(
                 message=str(e),
             )
             raise
-
-
-def create_and_save_jobs(eval_methods, eval_parameters, eval_root_dir, experiments, filter):
-    jobs: list[tuple[Experiment, Experiment, str, Callable[[Experiment], Any]]] = []
-    for experiment in experiments:
-        if not filter(experiment):
-            continue
-
-        prepared_experiment = eval_parameters(experiment)
-
-        for eval_method in eval_methods:
-            evaluator_name = _evaluator_name(eval_method)
-            jobs.append(
-                (
-                    experiment,
-                    prepared_experiment,
-                    evaluator_name,
-                    eval_method,
-                )
-            )
-    add_planned_evaluations(
-        eval_root_dir=eval_root_dir,
-        jobs=[
-            (source_experiment, prepared_experiment, evaluator_name)
-            for source_experiment, prepared_experiment, evaluator_name, _ in jobs
-        ],
-    )
-    return jobs
