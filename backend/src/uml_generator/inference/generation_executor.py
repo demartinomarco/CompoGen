@@ -16,7 +16,6 @@ class GenerationExecutor:
     prompt_builder: PromptBuilder
     provider_registry: ProviderRegistry
     few_shot_selector: FewShotSelector
-    few_shot_k: int = 2
 
     def __call__(self, config: ModelConfig) -> tuple[str, str]:
         if config.task_type != TaskType.GENERATION:
@@ -32,27 +31,39 @@ class GenerationExecutor:
             )
 
         few_shot_examples: list[DatasetReference] = []
-        if config.few_shot:
+        if config.few_shot_k > 0:
             few_shot_examples = self.few_shot_selector.select(
                 task_type=config.task_type,
                 dataset_id=config.dataset_item,
                 dataset_store=self.dataset_store,
-                k=self.few_shot_k,
+                k=config.few_shot_k,
                 seed=config.seed,
             )
+
+        prompt_data = [
+            {
+                "id": i + 1,
+                "specifications": example.reference_text,
+                "component": example.reference_diagram,
+            }
+            for i, example in enumerate(few_shot_examples)
+        ]
+
+        prompt_data.append({
+            "id": len(prompt_data) + 1,
+            "specifications": dataset_item.reference_text,
+            "component": None,
+        })
 
         request = self.prompt_builder.build(
             PromptContext(
                 task_type=config.task_type,
                 prompt_format=config.prompt_format,
                 variables={
-                    "reference_text": dataset_item.reference_text,
-                    "reference_diagram": dataset_item.reference_diagram,
-                    "few_shot_examples": few_shot_examples,
-                    "grammar_prompting": config.grammar_prompting,
-                    "dataset_id": dataset_item.dataset_id,
+                    "data": prompt_data
                 },
-            )
+            ),
+            config
         )
 
         client = self.provider_registry.get_client(config)
@@ -63,21 +74,18 @@ class GenerationExecutor:
 
     @staticmethod
     def from_dataset_root(
-        *,
-        dataset_root: Path,
-        dataset_prefix: str,
-        prompt_builder: PromptBuilder,
-        provider_registry: ProviderRegistry,
-        few_shot_selector: FewShotSelector,
-        few_shot_k: int = 2,
+            *,
+            dataset_root: Path,
+            prompt_builder: PromptBuilder,
+            provider_registry: ProviderRegistry,
+            few_shot_selector: FewShotSelector,
     ) -> "GenerationExecutor":
-        dataset_store = load_dataset_store(dataset_root, dataset_prefix=dataset_prefix)
+        dataset_store = load_dataset_store(dataset_root)
         return GenerationExecutor(
             dataset_store=dataset_store,
             prompt_builder=prompt_builder,
             provider_registry=provider_registry,
             few_shot_selector=few_shot_selector,
-            few_shot_k=few_shot_k,
         )
 
     @staticmethod
