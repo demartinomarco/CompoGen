@@ -8,11 +8,9 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 @lru_cache(maxsize=1)
 def get_jinja_environment() -> Environment:
-    templates_dir = Path("./templates")
+    templates_dir = Path("resources/prompt/generation")
     return Environment(
         loader=FileSystemLoader(str(templates_dir)),
         undefined=StrictUndefined,
-        trim_blocks=True,
-        lstrip_blocks=True,
         autoescape=False,
     )
