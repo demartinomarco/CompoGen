@@ -64,7 +64,7 @@ class ModelConfig:
     # --- group-level ---
     model_host: ModelHost
     model: str
-    few_shot: bool
+    few_shot_k: int
     grammar_prompting: bool
 
     # --- run-level ---
@@ -72,6 +72,7 @@ class ModelConfig:
     seed: int
 
     # --- optional provider configs ---
+    supports_system_prompt: bool | None = False
     gemini: GeminiParams | None = None
     openai: OpenAIParams | None = None
     mistral: MistralParams | None = None
