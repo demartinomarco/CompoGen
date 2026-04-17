@@ -68,56 +68,46 @@ def _make_llamacpp_params(
 
 
 def generate_llamacpp_runs() -> Iterable[ModelConfig]:
-    text_models = [
-        "Qwen3-4B-Q4_K_M",
-        "Qwen3-8B-Q4_K_M",
-        "Qwen3-14B-Q4_K_M",
-        "Qwen3-32B-Q4_K_M",
-        "gemma-3-4b-pt-q4_0",
-        "gemma-3-12b-pt-q4_0",
-        "gemma-3-27b-pt-q4_0",
+    models = [
+        # text models
+        ("Qwen3-4B-Q4_K_M", PromptFormat.TEXT, True),
+        ("Qwen3-8B-Q4_K_M", PromptFormat.TEXT, True),
+        ("Qwen3-14B-Q4_K_M", PromptFormat.TEXT, True),
+        ("Qwen3-32B-Q4_K_M", PromptFormat.TEXT, True),
+        ("gemma-3-4b-pt-q4_0", PromptFormat.TEXT, False),
+        ("gemma-3-12b-pt-q4_0", PromptFormat.TEXT, False),
+        ("gemma-3-27b-pt-q4_0", PromptFormat.TEXT, False),
+
+        # chat models
+        ("gemma-3-4b-it-q4_0", PromptFormat.CHAT, True),
+        ("gemma-3-12b-it-q4_0", PromptFormat.CHAT, True),
+        ("gemma-3-27b-it-q4_0", PromptFormat.CHAT, True),
     ]
-    chat_models = ["gemma-3-4b-it-q4_0", "gemma-3-12b-it-q4_0", "gemma-3-27b-it-q4_0"]
 
     dataset_items = get_dataset_items_ids()
     seeds = [21, 23, 5, 28, 96]
     shots_number = [0, 1, 2, 3]
     grammar_constrained_generation = [True, False]
+    grammar_prompting = [True, False]
 
     for seed in seeds:
-        for model in text_models:
+        for model, prompt_format, supports_system in models:
             for item in dataset_items:
                 for gcd in grammar_constrained_generation:
-                    for shots in shots_number:
-                        yield ModelConfig(
-                            task_type=TaskType.GENERATION,
-                            prompt_format=PromptFormat.TEXT,
-                            model_host=ModelHost.LLAMACPP,
-                            model=model,
-                            few_shot_k=shots,
-                            grammar_prompting=True,
-                            dataset_item=item,
-                            seed=seed,
-                            llamacpp=_make_llamacpp_params(model, gcd),
-                        )
-
-    for seed in seeds:
-        for model in chat_models:
-            for item in dataset_items:
-                for gcd in grammar_constrained_generation:
-                    for shots in shots_number:
-                        yield ModelConfig(
-                            task_type=TaskType.GENERATION,
-                            prompt_format=PromptFormat.CHAT,
-                            model_host=ModelHost.LLAMACPP,
-                            model=model,
-                            few_shot_k=shots,
-                            grammar_prompting=True,
-                            dataset_item=item,
-                            supports_system_prompt=True,
-                            seed=seed,
-                            llamacpp=_make_llamacpp_params(model, gcd),
-                        )
+                    for gp in grammar_prompting:
+                        for shots in shots_number:
+                            yield ModelConfig(
+                                task_type=TaskType.GENERATION,
+                                prompt_format=prompt_format,
+                                model_host=ModelHost.LLAMACPP,
+                                model=model,
+                                few_shot_k=shots,
+                                grammar_prompting=gp,
+                                dataset_item=item,
+                                supports_system_prompt=supports_system,
+                                seed=seed,
+                                llamacpp=_make_llamacpp_params(model, gcd),
+                            )
 
 
 def run_llama_cpp_experiments() -> None:
