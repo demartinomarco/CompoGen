@@ -3,7 +3,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Iterable
 
-from src.uml_generator.storage.dataset_store import load_dataset_store
 from uml_generator.domains.models import (
     LlamaCPPParams,
     ModelConfig,
@@ -14,75 +13,111 @@ from uml_generator.domains.models import (
 from uml_generator.inference.clients.llamacpp_client import LlamaCPPClient
 from uml_generator.inference.generation_executor import GenerationExecutor
 from uml_generator.inference.provider_registry import ProviderRegistry
-from uml_generator.prompts.builders import JinjaTextPromptBuilder, JinjaChatPromptBuilder
+from uml_generator.prompts.builders import (
+    JinjaChatPromptBuilder,
+    JinjaTextPromptBuilder,
+)
 from uml_generator.prompts.few_shot import StaticFewShotSelector
 from uml_generator.runners.experiment_runner import run_experiments
+from uml_generator.storage.dataset_store import get_dataset_items_ids, get_dataset_store
 
 root = Path("experiments")
-dataset_root = Path("./resources/data/")
 
 
 def build_group_id(cfg: ModelConfig) -> str:
+    if cfg.llamacpp is None:
+        return ""
     return (
         f"{cfg.model_host.value}__"
         f"{cfg.model}__"
-        f"fewshot-{int(cfg.few_shot_k)}__"
-        f"grammar-{int(cfg.grammar_prompting)}"
+        f"fs-{int(cfg.few_shot_k)}__"
+        f"gp-{int(cfg.grammar_prompting)}__"
+        f"gcd-{int(cfg.llamacpp.grammar_constrained_generation or False)}"
     )
 
 
 def build_run_id(cfg: ModelConfig) -> str:
-    return f"{build_group_id(cfg)}__{cfg.dataset_item}__seed-{cfg.seed}"
+    return f"{cfg.dataset_item}__seed-{cfg.seed}"
+
+
+def _make_llamacpp_params(
+    model: str,
+    gcd: bool,
+    *,
+    max_new_tokens: int = 256,
+    top_k: int = 1,
+    n_ctx: int = 6144,
+    temperature: float = 0.3,
+    repeat_penalty: float = 1.15,
+    repeat_last_n: int = 256,
+    stop: list[str] | None = None,
+) -> LlamaCPPParams:
+    if stop is None:
+        stop = ["```"]
+    return LlamaCPPParams(
+        model_path=f"./models/{model}.gguf",
+        top_k=top_k,
+        n_ctx=n_ctx,
+        temperature=temperature,
+        max_new_tokens=max_new_tokens,
+        repeat_penalty=repeat_penalty,
+        repeat_last_n=repeat_last_n,
+        grammar_constrained_generation=gcd,
+        stop=stop,
+    )
 
 
 def generate_llamacpp_runs() -> Iterable[ModelConfig]:
-    text_models = ["gemma4-20b"]
-    chat_models = ["qwen-3-20b"]
-    dataset_store = load_dataset_store(dataset_root)
+    text_models = [
+        "Qwen3-4B-Q4_K_M",
+        "Qwen3-8B-Q4_K_M",
+        "Qwen3-14B-Q4_K_M",
+        "Qwen3-32B-Q4_K_M",
+        "gemma-3-4b-pt-q4_0",
+        "gemma-3-12b-pt-q4_0",
+        "gemma-3-27b-pt-q4_0",
+    ]
+    chat_models = ["gemma-3-4b-it-q4_0", "gemma-3-12b-it-q4_0", "gemma-3-27b-it-q4_0"]
 
-    dataset_items = dataset_store.keys()
-    seeds = [0, 1, 2]
+    dataset_items = get_dataset_items_ids()
+    seeds = [21, 23, 5, 28, 96]
+    shots_number = [0, 1, 2, 3]
+    grammar_constrained_generation = [True, False]
 
-    for model in text_models:
-        for item in dataset_items:
-            for seed in seeds:
-                yield ModelConfig(
-                    task_type=TaskType.GENERATION,
-                    prompt_format=PromptFormat.TEXT,
-                    model_host=ModelHost.LLAMACPP,
-                    model=model,
-                    few_shot_k=2,
-                    grammar_prompting=True,
-                    dataset_item=item,
-                    seed=seed,
-                    llamacpp=LlamaCPPParams(
-                        model_path=f"./models/{model}.gguf",
-                        n_ctx=4096,
-                        temperature=0.3,
-                        max_new_tokens=1024,
-                    ),
-                )
+    for seed in seeds:
+        for model in text_models:
+            for item in dataset_items:
+                for gcd in grammar_constrained_generation:
+                    for shots in shots_number:
+                        yield ModelConfig(
+                            task_type=TaskType.GENERATION,
+                            prompt_format=PromptFormat.TEXT,
+                            model_host=ModelHost.LLAMACPP,
+                            model=model,
+                            few_shot_k=shots,
+                            grammar_prompting=True,
+                            dataset_item=item,
+                            seed=seed,
+                            llamacpp=_make_llamacpp_params(model, gcd),
+                        )
 
-    for model in chat_models:
-        for item in dataset_items:
-            for seed in seeds:
-                yield ModelConfig(
-                    task_type=TaskType.GENERATION,
-                    prompt_format=PromptFormat.CHAT,
-                    model_host=ModelHost.LLAMACPP,
-                    model=model,
-                    few_shot_k=2,
-                    grammar_prompting=True,
-                    dataset_item=item,
-                    supports_system_prompt=True,
-                    seed=seed,
-                    llamacpp=LlamaCPPParams(
-                        model_path=f"./models/{model}.gguf",
-                        n_ctx=4096,
-                        temperature=0.3,
-                        max_new_tokens=1024,
-                    ),
-                )
+    for seed in seeds:
+        for model in chat_models:
+            for item in dataset_items:
+                for gcd in grammar_constrained_generation:
+                    for shots in shots_number:
+                        yield ModelConfig(
+                            task_type=TaskType.GENERATION,
+                            prompt_format=PromptFormat.CHAT,
+                            model_host=ModelHost.LLAMACPP,
+                            model=model,
+                            few_shot_k=shots,
+                            grammar_prompting=True,
+                            dataset_item=item,
+                            supports_system_prompt=True,
+                            seed=seed,
+                            llamacpp=_make_llamacpp_params(model, gcd),
+                        )
 
 
 def run_llama_cpp_experiments() -> None:
@@ -92,8 +127,10 @@ def run_llama_cpp_experiments() -> None:
 
     template_root = Path("./resources/prompt/generation")
 
-    text_executor = GenerationExecutor.from_dataset_root(
-        dataset_root=dataset_root,
+    dataset_store = get_dataset_store()
+
+    text_executor = GenerationExecutor(
+        dataset_store=dataset_store,
         prompt_builder=JinjaTextPromptBuilder(
             template_path=template_root / "completion.md.jinja",
             grammar_path=template_root / "grammar.gbnf",
@@ -102,8 +139,8 @@ def run_llama_cpp_experiments() -> None:
         few_shot_selector=StaticFewShotSelector(),
     )
 
-    chat_executor = GenerationExecutor.from_dataset_root(
-        dataset_root=dataset_root,
+    chat_executor = GenerationExecutor(
+        dataset_store=dataset_store,
         prompt_builder=JinjaChatPromptBuilder(
             template_path=template_root / "chat.jsonl.jinja",
             grammar_path=template_root / "grammar.gbnf",
