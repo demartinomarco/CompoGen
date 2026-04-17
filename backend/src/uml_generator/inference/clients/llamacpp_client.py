@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from uml_generator.domains.inference import PromptRequest
-from uml_generator.domains.models import ModelConfig
+from uml_generator.domains.models import LlamaCPPParams, ModelConfig
 from uml_generator.inference.clients.base import InferenceClient
 
 try:
@@ -13,64 +13,58 @@ except ImportError:  # pragma: no cover
 
 
 class LlamaCPPClient(InferenceClient):
-    def __init__(self) -> None:
-        self._cache: dict[str, Any] = {}
+    def __init__(self):
+        self._llm = None
 
-    def _get_llm(self, config: ModelConfig) -> Any:
-        llamacpp_cfg = config.llamacpp
-        if llamacpp_cfg is None or llamacpp_cfg.model_path is None:
-            raise ValueError("Missing llama.cpp config or model_path.")
+    def _create_llm(self, llamacpp_cfg: LlamaCPPParams) -> Any:
+        print("Creating LLM")
+        if Llama is Any:
+            raise ImportError(
+                "llama_cpp is not installed. Install llama-cpp-python to use LlamaCPPClient."
+            )
 
-        # if Llama is Any:
-        #     raise ImportError(
-        #         "llama_cpp is not installed. Install llama-cpp-python to use LlamaCPPClient."
-        #     )
-
-        # model_path = llamacpp_cfg.model_path
-        # if model_path not in self._cache:
-        #     self._cache[model_path] = Llama(
-        #         model_path=model_path,
-        #         n_ctx=llamacpp_cfg.n_ctx or 4096,
-        #         n_threads=llamacpp_cfg.n_threads,
-        #     )
-        # return self._cache[model_path]
-
-    def generate(self, config: ModelConfig, request: PromptRequest) -> str:
-        llm = self._get_llm(config)
-        llamacpp_cfg = config.llamacpp
-        if llamacpp_cfg is None:
-            raise ValueError("Missing llama.cpp params.")
-
-        temperature = (
-            llamacpp_cfg.temperature if llamacpp_cfg.temperature is not None else 0.0
+        return Llama(
+            model_path=llamacpp_cfg.model_path,
+            n_ctx=llamacpp_cfg.n_ctx,
+            n_threads=llamacpp_cfg.n_threads,
+            last_n_tokens_size=llamacpp_cfg.repeat_last_n,
+            n_gpu_layers=-1,
+            verbose=False,
         )
 
+    def _generation_kwargs(self, params: LlamaCPPParams) -> dict[str, Any]:
+        return {
+            "temperature": params.temperature
+            if params.temperature is not None
+            else 0.0,
+            "top_k": params.top_k,
+            "max_tokens": params.max_new_tokens,
+            "stop": params.stop,
+            "repeat_penalty": params.repeat_penalty,
+        }
+
+    def generate(self, config: ModelConfig, request: PromptRequest) -> str:
+        if not self._llm:
+            self._llm = self._create_llm(config.llamacpp)
+
+        print("LLM created")
         if request.prompt_text is not None:
-            return "text completion letsgooo"
-            response = llm(
+            print("Starting text completion")
+            response = self._llm(
                 prompt=request.prompt_text,
-                temperature=temperature,
-                top_k=llamacpp_cfg.top_k,
-                max_tokens=llamacpp_cfg.max_new_tokens,
-                stop=llamacpp_cfg.stop,
-                repeat_penalty=llamacpp_cfg.repeat_penalty,
-                repeat_last_n=llamacpp_cfg.repeat_last_n,
+                **self._generation_kwargs(config.llamacpp),
             )
+            print("Text completion done")
             return response["choices"][0]["text"]
 
         if request.messages is not None:
-            return "chat mode yuhuu"
-            response = llm.create_chat_completion(
+            response = self._llm.create_chat_completion(
                 messages=[
                     {"role": message.role, "content": message.content}
                     for message in request.messages
                 ],
-                temperature=temperature,
-                top_k=llamacpp_cfg.top_k,
-                max_tokens=llamacpp_cfg.max_new_tokens,
-                stop=llamacpp_cfg.stop,
+                **self._generation_kwargs(config.llamacpp),
             )
-            content = response["choices"][0]["message"]["content"]
-            return content if content is not None else ""
+            return response["choices"][0]["message"]["content"] or ""
 
         raise ValueError("Invalid PromptRequest.")
