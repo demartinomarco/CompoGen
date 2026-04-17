@@ -1,10 +1,10 @@
 import time
-from collections import deque
 from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 
 from uml_generator.domains.models import Experiment, ModelConfig
+from uml_generator.runners.progress import JobTimer, ProgressTracker, format_duration
 from uml_generator.storage.experiment_store import (
     create_experiment_group,
     write_experiment_result,
@@ -14,18 +14,6 @@ from uml_generator.storage.plan_registry import (
     experiment_exists,
     load_planned_job_keys,
 )
-
-
-def format_duration(seconds: float) -> str:
-    seconds = int(round(seconds))
-    hours, remainder = divmod(seconds, 3600)
-    minutes, secs = divmod(remainder, 60)
-
-    if hours > 0:
-        return f"{hours}h {minutes}m {secs}s"
-    if minutes > 0:
-        return f"{minutes}m {secs}s"
-    return f"{secs}s"
 
 
 def add_planned_jobs(
@@ -67,34 +55,10 @@ def run_experiments(
 
     add_planned_jobs(root_dir=root_dir, jobs=jobs)
 
-    total = len(jobs)
-    started_at = time.monotonic()
-    completed_jobs = 0
-    total_job_seconds = 0.0
-
-    window_size = 10
-    recent_job_durations = deque(maxlen=window_size)
+    tracker = ProgressTracker(total=len(jobs), window_size=10)
 
     for index, (group_id, run_id, config) in enumerate(jobs, start=1):
-        progress = f"[{index}/{total}]"
-        elapsed_total = time.monotonic() - started_at
-
-        if recent_job_durations:
-            avg_job_seconds = sum(recent_job_durations) / len(recent_job_durations)
-            remaining_jobs = total - completed_jobs
-            eta_seconds = avg_job_seconds * remaining_jobs
-
-            avg_text = format_duration(avg_job_seconds)
-            eta_text = format_duration(eta_seconds)
-        else:
-            avg_text = "unknown"
-            eta_text = "unknown"
-
-        print(
-            f"{progress} [group={group_id}] [run={run_id}] "
-            f"[elapsed={format_duration(elapsed_total)}] "
-            f"[avg/job={avg_text}] [eta={eta_text}]"
-        )
+        print(tracker.status_line(index, group=group_id, run=run_id))
 
         create_experiment_group(
             root_dir=root_dir,
@@ -102,16 +66,14 @@ def run_experiments(
             build_group_id=group_id_fn,
         )
 
-        job_started_at = time.monotonic()
+        timer = JobTimer()
 
         if skip_completed and experiment_exists(root_dir, group_id, run_id):
-            job_duration = time.monotonic() - job_started_at
-            completed_jobs += 1
-            total_job_seconds += job_duration
-
+            duration = timer.elapsed_seconds
             print(
-                f"{progress} Skipping existing completed experiment: {run_id} "
-                f"[job took {format_duration(job_duration)}]"
+                f"{tracker.prefix(index)} "
+                f"Skipping existing completed experiment: {run_id} "
+                f"[job took {format_duration(duration)}]"
             )
 
             append_plan_event(
@@ -125,9 +87,9 @@ def run_experiments(
             continue
 
         try:
-            print(f"{progress} Starting diagram generator")
+            print(f"{tracker.prefix(index)} Starting diagram generator")
             diagram, prompt = executor(config)
-            print(f"{progress} Diagram generator finished")
+            print(f"{tracker.prefix(index)} Diagram generator finished")
 
             experiment = Experiment(
                 run_id=run_id,
@@ -153,25 +115,19 @@ def run_experiments(
                 experiment_path=str(experiment_dir),
             )
 
-            job_duration = time.monotonic() - job_started_at
-            completed_jobs += 1
-            total_job_seconds += job_duration
-            recent_job_durations.append(job_duration)
-
-            elapsed_total = time.monotonic() - started_at
-            avg_job_seconds = total_job_seconds / completed_jobs
-            remaining_jobs = total - completed_jobs
-            eta_seconds = avg_job_seconds * remaining_jobs
+            duration = timer.elapsed_seconds
+            tracker.record_job(duration)
 
             print(
-                f"{progress} Completed [job took {format_duration(job_duration)}] "
-                f"[elapsed={format_duration(elapsed_total)}] "
-                f"[eta={format_duration(eta_seconds)}]"
+                f"{tracker.prefix(index)} Completed "
+                f"[job took {format_duration(duration)}] "
+                f"[elapsed={format_duration(tracker.elapsed_seconds())}] "
+                f"[eta={format_duration(tracker.eta_seconds() or 0)}]"
             )
 
         except Exception as e:
-            job_duration = time.monotonic() - job_started_at
-            print(f"{progress} Failed after {format_duration(job_duration)}: {e}")
+            duration = timer.elapsed_seconds
+            print(f"{tracker.prefix(index)} Failed after {format_duration(duration)}: {e}")
 
             append_plan_event(
                 root_dir=root_dir,
