@@ -29,7 +29,11 @@ setup(
     install_requires=requirements,
     entry_points={
         "console_scripts": [
-            "uml-experiment=uml_generator.tools.run_experiments.__main__:main"
+            "uml-experiment=uml_generator.tools.run_experiments.__main__:main",
+            "uml-remote-experiment=uml_generator.tools.run_remote_experiments.__main__:main",
+            "uml-remote-experiment-gemini=uml_generator.tools.run_gemini_experiments.__main__:main",
+            "uml-remote-experiment-mistral=uml_generator.tools.run_mistral_experiments.__main__:main",
+            "uml-remote-experiment-chatgpt=uml_generator.tools.run_chatgpt_experiments.__main__:main"
         ],
     },
     include_package_data=True,
