@@ -70,18 +70,18 @@ def _make_llamacpp_params(
 def generate_llamacpp_runs() -> Iterable[ModelConfig]:
     models = [
         # text models
-        ("Qwen3-4B-Q4_K_M", PromptFormat.TEXT, True),
-        ("Qwen3-8B-Q4_K_M", PromptFormat.TEXT, True),
-        ("Qwen3-14B-Q4_K_M", PromptFormat.TEXT, True),
-        ("Qwen3-32B-Q4_K_M", PromptFormat.TEXT, True),
+        ("Qwen3-4B-Q4_K_M", PromptFormat.TEXT, False),
+        ("Qwen3-8B-Q4_K_M", PromptFormat.TEXT, False),
+        ("Qwen3-14B-Q4_K_M", PromptFormat.TEXT, False),
+        ("Qwen3-32B-Q4_K_M", PromptFormat.TEXT, False),
         ("gemma-3-4b-pt-q4_0", PromptFormat.TEXT, False),
         ("gemma-3-12b-pt-q4_0", PromptFormat.TEXT, False),
         ("gemma-3-27b-pt-q4_0", PromptFormat.TEXT, False),
 
         # chat models
-        ("gemma-3-4b-it-q4_0", PromptFormat.CHAT, True),
-        ("gemma-3-12b-it-q4_0", PromptFormat.CHAT, True),
-        ("gemma-3-27b-it-q4_0", PromptFormat.CHAT, True),
+        ("gemma-3-4b-it-q4_0", PromptFormat.CHAT, False),
+        ("gemma-3-12b-it-q4_0", PromptFormat.CHAT, False),
+        ("gemma-3-27b-it-q4_0", PromptFormat.CHAT, False),
     ]
 
     dataset_items = get_dataset_items_ids()
