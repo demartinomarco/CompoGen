@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
+
+from llama_cpp.server.types import grammar
 
 from uml_generator.domains.inference import PromptRequest
 from uml_generator.domains.models import LlamaCPPParams, ModelConfig
 from uml_generator.inference.clients.base import InferenceClient
 
 try:
-    from llama_cpp import Llama
+    from llama_cpp import Llama, LlamaGrammar
 except ImportError:  # pragma: no cover
     Llama = Any  # type: ignore[assignment]
 
@@ -15,6 +18,7 @@ except ImportError:  # pragma: no cover
 class LlamaCPPClient(InferenceClient):
     def __init__(self):
         self._llm = None
+        self.grammar = LlamaGrammar.from_file(Path("./resources/prompt/generation/grammar.gbnf"))
 
     def _create_llm(self, llamacpp_cfg: LlamaCPPParams) -> Any:
         print("Creating LLM")
@@ -41,6 +45,7 @@ class LlamaCPPClient(InferenceClient):
             "max_tokens": params.max_new_tokens,
             "stop": params.stop,
             "repeat_penalty": params.repeat_penalty,
+            "grammar": self.grammar if params.grammar_constrained_generation else None,
         }
 
     def generate(self, config: ModelConfig, request: PromptRequest) -> str:
