@@ -4,7 +4,7 @@ import random
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from src.uml_generator.storage.dataset_store import DatasetItem, get_dataset_store
+from uml_generator.storage.dataset_store import DatasetItem, get_dataset_store
 from uml_generator.domains.models import TaskType
 from uml_generator.prompts.seed_generator import make_sampling_seed
 
