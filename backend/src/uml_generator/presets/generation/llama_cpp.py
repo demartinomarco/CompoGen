@@ -44,7 +44,7 @@ def _make_llamacpp_params(
     model: str,
     gcd: bool,
     *,
-    max_new_tokens: int = 256,
+    max_new_tokens: int = 512,
     top_k: int = 1,
     n_ctx: int = 6144,
     temperature: float = 0.3,
@@ -52,8 +52,6 @@ def _make_llamacpp_params(
     repeat_last_n: int = 256,
     stop: list[str] | None = None,
 ) -> LlamaCPPParams:
-    if stop is None:
-        stop = ["```"]
     return LlamaCPPParams(
         model_path=f"./models/{model}.gguf",
         top_k=top_k,
