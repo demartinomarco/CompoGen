@@ -1,39 +1,46 @@
-from pathlib import Path
-from typing import Any
-
-from uml_generator.domains.models import Experiment
+from uml_generator.domains.evaluation_models import EvaluationConfig
+from uml_generator.domains.evaluation_payloads import SyntaxResult
+from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
+from uml_generator.evalutation.plantuml_parser.errors import ParserError
+from uml_generator.evalutation.plantuml_parser.parser import Parser
+from uml_generator.evalutation.preparators import SingleEvaluationPreparator
+from uml_generator.evalutation.units import EvaluationUnit, SingleEvaluationUnit
 from uml_generator.runners.evaluation_runner import run_evaluation
 
-
-def syntax_check(experiment: Experiment) -> dict[str, Any]:
-    diagram = experiment.generated_diagram
-    is_valid = diagram.strip().startswith("@startuml") and diagram.strip().endswith(
-        "@enduml"
-    )
-    return {
-        "valid": is_valid,
-        "length": len(diagram),
-    }
+extractor = PlantUMLExtractor()
 
 
-def line_count(experiment: Experiment) -> int:
-    return len(experiment.generated_diagram.splitlines())
+def syntax_evaluator(
+    _: EvaluationConfig,
+    unit: EvaluationUnit,
+) -> SyntaxResult:
+    if not isinstance(unit, SingleEvaluationUnit):
+        raise TypeError("syntax_evaluator requires SingleEvaluationUnit")
+
+    diagram = unit.experiment.generated_diagram
+    diagram = PlantUMLExtractor.extract(diagram)
+    try:
+        __ = Parser(text=diagram).parse()
+        return SyntaxResult(
+            is_valid=True,
+            errors=[],
+        )
+    except ParserError as e:
+        return SyntaxResult(
+            is_valid=False,
+            errors=[e.message],
+        )
 
 
-def all_experiments(_: Experiment) -> bool:
-    return True
-
-
-def identity(experiment: Experiment) -> Experiment:
-    return experiment
+syntax_preparator = SingleEvaluationPreparator(
+    make_config=lambda _: EvaluationConfig(),
+)
 
 
 def run_syntax_check():
     run_evaluation(
-        experiment_root_dir=Path("./experiments"),
-        eval_root_dir=Path("./evaluations"),
-        filter=all_experiments,
-        eval_parameters=identity,
-        eval_methods=[syntax_check, line_count],
-        skip_completed=True,
+        filter=lambda e: True,
+        preparator=syntax_preparator,
+        evaluator_name="syntax_check",
+        evaluator=syntax_evaluator,
     )
