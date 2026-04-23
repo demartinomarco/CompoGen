@@ -1,0 +1,3 @@
+root ::= "A: "? decision "."
+
+code ::= "True" | "False"
