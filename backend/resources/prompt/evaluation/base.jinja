@@ -1,4 +1,4 @@
-{% macro component_guidelines(data) %}### The inputs are:
+{% macro component_guidelines(extrinsic=False) %}### The inputs are:
 - The informal specification expressed in *natural language* describing a software system.{% if extrinsic  %}
 - A *reference* component diagram, created by experts and written in PlantUML, that represents a possible architecture described by the specification.{% endif %}
 - A *candidate* component diagram, written in PlantUML, that *should represent* the architecture described by the specification.
