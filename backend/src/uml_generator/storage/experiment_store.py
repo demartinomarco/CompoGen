@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -26,7 +25,7 @@ def experiment_from_dict(data: dict[str, Any]) -> Experiment:
 
 
 def _copy_settings_dir(
-        destination_dir: Path, settings_source: Path = Path("./settings")
+    destination_dir: Path, settings_source: Path = Path("./settings")
 ) -> None:
     if not settings_source.exists():
         return
@@ -34,9 +33,9 @@ def _copy_settings_dir(
 
 
 def create_experiment_group(
-        root_dir: Path,
-        config: ModelConfig,
-        build_group_id: Callable[[ModelConfig], str],
+    root_dir: Path,
+    config: ModelConfig,
+    build_group_id: Callable[[ModelConfig], str],
 ) -> Path:
     group_id = build_group_id(config)
     group_dir = root_dir / "groups" / group_id
@@ -58,17 +57,17 @@ def create_experiment_group(
 
 
 def write_experiment_result(
-        root_dir: Path,
-        experiment: Experiment,
-        prompt: str,
+    root_dir: Path,
+    experiment: Experiment,
+    prompt: str,
 ) -> Path:
     run_attempt_dir = (
-            root_dir
-            / "groups"
-            / experiment.group_id
-            / "runs"
-            / experiment.run_id
-            / timestamp_slug(experiment.date)
+        root_dir
+        / "groups"
+        / experiment.group_id
+        / "runs"
+        / experiment.run_id
+        / timestamp_slug(experiment.date)
     )
     run_attempt_dir.mkdir(parents=True, exist_ok=True)
 
@@ -96,34 +95,50 @@ def write_experiment_result(
 
 
 def _load_complete_experiment(attempt_dir: Path) -> Experiment | None:
-    status_path = attempt_dir / "status.json"
-    experiment_path = attempt_dir / "experiment.json"
+    timestamp_dirs = sorted(
+        [p for p in attempt_dir.iterdir() if p.is_dir()],
+        key=lambda p: p.name,
+        reverse=True,
+    )
 
-    if not status_path.exists() or not experiment_path.exists():
-        print(f"Missing status or experiment file in attempt directory: {attempt_dir}")
+    if not timestamp_dirs:
+        print(f"No timestamped directories found in attempt: {attempt_dir}")
         return None
 
-    try:
-        status = load_json(status_path)
-    except Exception:
-        print(f"Failed to load status.json in attempt directory: {attempt_dir}")
-        return None
+    for ts_dir in timestamp_dirs:
+        status_path = ts_dir / "status.json"
+        experiment_path = ts_dir / "experiment.json"
 
-    if status.get("state") != "complete":
-        print(
-            f"Experiment in attempt directory {attempt_dir} is not marked as complete."
-        )
-        return None
+        if not status_path.exists() or not experiment_path.exists():
+            print(f"Missing status or experiment file in timestamp directory: {ts_dir}")
+            continue
 
-    try:
-        payload = load_json(experiment_path)
-        print(f"Loaded experiment payload from {experiment_path}: {payload}")
-        return experiment_from_dict(payload)
-    except Exception as e:
-        print(f"Failed to load experiment.json in attempt directory: {experiment_path}")
-        print(f"Error: {e}")
+        try:
+            status = load_json(status_path)
+        except Exception as e:
+            print(f"Failed to load status.json in timestamp directory: {ts_dir}")
+            print(f"Error: {e}")
+            continue
 
-        return None
+        if status.get("state") != "complete":
+            # print(f"Experiment in timestamp directory {ts_dir} is not marked as complete.")
+            continue
+
+        try:
+            payload = load_json(experiment_path)
+            # print(f"Loaded experiment payload from {experiment_path}: {payload}")
+            return experiment_from_dict(payload)
+        except Exception as e:
+            print(
+                f"Failed to load experiment.json in timestamp directory: {experiment_path}"
+            )
+            print(f"Error: {e}")
+            continue
+
+    print(
+        f"No complete experiment found in timestamped directories under: {attempt_dir}"
+    )
+    return None
 
 
 def load_all_experiments(root_dir: Path) -> list[Experiment]:
@@ -143,37 +158,36 @@ def load_all_experiments(root_dir: Path) -> list[Experiment]:
             continue
 
         for run_dir in runs_dir.iterdir():
-            print(f"Checking run directory: {run_dir}")
+            # print(f"Checking run directory: {run_dir}")
             if not run_dir.is_dir():
                 continue
 
-            latest_complete: Experiment | None = None
-
             for attempt_dir in run_dir.iterdir():
                 if not attempt_dir.is_dir():
-                    print(f"Skipping non-directory attempt: {attempt_dir}")
+                    # print(f"Skipping non-directory attempt: {attempt_dir}")
                     continue
 
                 experiment = _load_complete_experiment(attempt_dir)
                 if experiment is None:
-                    print(f"No complete experiment found in attempt: {attempt_dir}")
+                    # print(f"No complete experiment found in attempt: {attempt_dir}")
                     continue
 
-                if latest_complete is None or experiment.date > latest_complete.date:
-                    print(
-                        f"Found newer complete experiment: {experiment.run_id} "
-                        f"(date: {experiment.date}, "
-                        f"previous latest date: {latest_complete.date if latest_complete else 'None'})"
-                    )
-                    latest_complete = experiment
+                key = (experiment.group_id, experiment.run_id)
+                previous = latest_by_run.get(key)
 
-            if latest_complete is not None:
-                print(
-                    f"Latest complete experiment for run {latest_complete.run_id} "
-                    f"in group {latest_complete.group_id} is from {latest_complete.date}"
-                )
-                latest_by_run[(latest_complete.group_id, latest_complete.run_id)] = (
-                    latest_complete
-                )
+                if previous is None or experiment.date > previous.date:
+                    # print(
+                    #     f"Updating latest complete experiment for "
+                    #     f"group={experiment.group_id}, run={experiment.run_id} "
+                    #     f"to date={experiment.date} "
+                    #     f"(previous date: {previous.date if previous else 'None'})"
+                    # )
+                    latest_by_run[key] = experiment
+                # else:
+                # print(
+                #     f"Keeping existing experiment for "
+                #     f"group={experiment.group_id}, run={experiment.run_id} "
+                #     f"with newer date={previous.date}"
+                # )
 
     return list(latest_by_run.values())
