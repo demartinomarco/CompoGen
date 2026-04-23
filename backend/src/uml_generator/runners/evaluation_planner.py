@@ -1,73 +1,121 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+import json
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
-from typing import Any
 
-from uml_generator.domains.models import Experiment
-from uml_generator.storage.evaluation_store import (
-    append_evaluation_plan_event,
-    evaluation_plan_key,
-    load_planned_evaluation_keys,
+from pydantic import TypeAdapter
+
+from uml_generator.domains.evaluation_models import EvaluationConfig
+from uml_generator.evalutation.units import EvaluationUnit
+from uml_generator.storage.evaluation_store import generate_eval_id
+from uml_generator.storage.json_io import (
+    json_default,
+    stable_json,
 )
 
 
-def add_planned_evaluations(
-    eval_root_dir: Path,
-    jobs: list[tuple[Experiment, Experiment, str]],
-) -> None:
-    existing = load_planned_evaluation_keys(eval_root_dir)
-
-    for source_experiment, prepared_experiment, evaluator_name in jobs:
-        key = evaluation_plan_key(
-            experiment=prepared_experiment,
-            evaluator_name=evaluator_name,
-        )
-        if key in existing:
-            continue
-
-        append_evaluation_plan_event(
-            root_dir=eval_root_dir,
-            event="planned",
-            experiment=prepared_experiment,
-            source_experiment=source_experiment,
-            evaluator_name=evaluator_name,
-        )
-        existing.add(key)
+@dataclass
+class EvaluationPlanEvent:
+    event: str
+    time: str
+    eval_id: str
+    group_id: str
+    run_id: str
+    evaluator: str
+    eval_config: EvaluationConfig
+    message: str | None = None
+    result_path: str | None = None
 
 
-def create_and_save_jobs(
-    eval_methods, eval_parameters, eval_root_dir, experiments, filter
-):
-    jobs: list[tuple[Experiment, Experiment, str, Callable[[Experiment], Any]]] = []
-    for experiment in experiments:
-        if not filter(experiment):
-            continue
+_EVALUATION_PLAN_EVENT_ADAPTER = TypeAdapter(EvaluationPlanEvent)
 
-        prepared_experiment = eval_parameters(experiment)
 
-        for eval_method in eval_methods:
-            evaluator_name = _evaluator_name(eval_method)
-            jobs.append(
-                (
-                    experiment,
-                    prepared_experiment,
-                    evaluator_name,
-                    eval_method,
+_PLAN_CACHE: list["EvaluationPlanEvent"] = []
+
+
+def _plan_path(root_dir: Path) -> Path:
+    return root_dir / "plan.jsonl"
+
+
+def _load_plan_events(root_dir: Path) -> list[EvaluationPlanEvent]:
+    if _PLAN_CACHE:
+        return _PLAN_CACHE
+
+    plan_path = _plan_path(root_dir)
+    if not plan_path.exists():
+        return _PLAN_CACHE
+
+    with plan_path.open("r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+
+            try:
+                payload = json.loads(line)
+                _PLAN_CACHE.append(
+                    _EVALUATION_PLAN_EVENT_ADAPTER.validate_python(payload)
                 )
-            )
-    add_planned_evaluations(
-        eval_root_dir=eval_root_dir,
-        jobs=[
-            (source_experiment, prepared_experiment, evaluator_name)
-            for source_experiment, prepared_experiment, evaluator_name, _ in jobs
-        ],
+            except Exception:
+                continue
+
+    return _PLAN_CACHE
+
+
+def append_evaluation_plan_event(
+    root_dir: Path,
+    *,
+    event: str,
+    evaluator_name: str,
+    eval_config: EvaluationConfig,
+    eval_unit: EvaluationUnit,
+    message: str | None = None,
+    result_path: str | None = None,
+) -> None:
+    plan_path = _plan_path(root_dir)
+    plan_path.parent.mkdir(parents=True, exist_ok=True)
+
+    plan_event = EvaluationPlanEvent(
+        event=event,
+        time=datetime.now().isoformat(),
+        eval_id=generate_eval_id(evaluator_name, eval_unit),
+        group_id=eval_unit.group_id(),
+        run_id=eval_unit.run_id(),
+        evaluator=evaluator_name,
+        eval_config=eval_config,
+        message=message,
+        result_path=result_path,
     )
-    return jobs
+
+    _PLAN_CACHE.append(plan_event)
+
+    with plan_path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(plan_event, ensure_ascii=False, default=json_default))
+        f.write("\n")
 
 
-def _evaluator_name(method: Callable[[Experiment], Any]) -> str:
-    name = getattr(method, "__name__", None)
-    if isinstance(name, str) and name:
-        return name
-    return method.__class__.__name__
+def evaluation_exists(
+    root_dir: Path,
+    *,
+    evaluator_name: str,
+    eval_unit: EvaluationUnit,
+    eval_config: EvaluationConfig,
+) -> bool:
+    expected_eval_id = generate_eval_id(evaluator_name, eval_unit)
+    expected_config = stable_json(eval_config)
+
+    for plan_event in _load_plan_events(root_dir):
+        if plan_event.event != "completed":
+            continue
+
+        if plan_event.eval_id != expected_eval_id:
+            continue
+
+        if stable_json(plan_event.eval_config) != expected_config:
+            continue
+
+        return True
+
+    return False

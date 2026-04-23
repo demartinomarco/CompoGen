@@ -1,98 +1,97 @@
-from __future__ import annotations
-
-from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
-from src.uml_generator.runners.evaluation_planner import create_and_save_jobs
+from src.uml_generator.runners.evaluation_planner import (
+    append_evaluation_plan_event,
+    evaluation_exists,
+)
 from uml_generator.domains.evaluation_models import EvaluationResult
 from uml_generator.domains.models import Experiment
+from uml_generator.evalutation.types import EvaluationPreparator, Evaluator
 from uml_generator.storage.evaluation_store import (
-    append_evaluation_plan_event,
     create_evaluations_root,
-    evaluation_exists,
+    generate_eval_id,
     write_evaluation_result,
 )
 from uml_generator.storage.experiment_store import load_all_experiments
 
+experiment_root_dir = Path("experiments")
+eval_root_dir = Path("evaluations")
+
 
 def run_evaluation(
-    experiment_root_dir: Path,
-    eval_root_dir: Path,
     filter: Callable[[Experiment], bool],
-    eval_parameters: Callable[[Experiment], Experiment],
-    eval_methods: list[Callable[[Experiment], Any]],
+    preparator: EvaluationPreparator,
+    evaluator_name: str,
+    evaluator: Evaluator,
     *,
     skip_completed: bool = True,
 ) -> None:
     experiments = load_all_experiments(experiment_root_dir)
-    create_evaluations_root(eval_root_dir)
+    _ = create_evaluations_root(eval_root_dir)
 
-    jobs = create_and_save_jobs(
-        eval_methods, eval_parameters, eval_root_dir, experiments, filter
-    )
+    filtered = [e for e in experiments if filter(e)]
+    prepared = preparator.prepare(filtered)
 
-    for source_experiment, prepared_experiment, evaluator_name, eval_method in jobs:
+    for item in prepared:
+        group_id = item.unit.group_id()
+        run_id = item.unit.run_id()
+
         print(
-            f"[group={prepared_experiment.group_id}] "
-            f"[run={prepared_experiment.run_id}] "
-            f"[evaluator={evaluator_name}]"
+            f"Evaluating [group={group_id}] [run={run_id}] [evaluator={evaluator_name}]"
         )
 
         if skip_completed and evaluation_exists(
             eval_root_dir,
-            experiment=prepared_experiment,
             evaluator_name=evaluator_name,
+            eval_unit=item.unit,
+            eval_config=item.config,
         ):
             print(
-                f"Skipping completed evaluation: "
-                f"[group={prepared_experiment.group_id}] "
-                f"[run={prepared_experiment.run_id}] "
-                f"[evaluator={evaluator_name}]"
+                f"Skipping [group={group_id}] [run={run_id}] [evaluator={evaluator_name}]"
             )
             append_evaluation_plan_event(
                 root_dir=eval_root_dir,
                 event="skipped",
-                experiment=prepared_experiment,
-                source_experiment=source_experiment,
                 evaluator_name=evaluator_name,
-                message="completed evaluation already exists",
+                eval_config=item.config,
+                eval_unit=item.unit,
+                message="already completed",
             )
             continue
 
         try:
-            result = eval_method(prepared_experiment)
+            result = evaluator(item.config, item.unit)
 
             evaluation_result = EvaluationResult(
-                experiment_run_id=prepared_experiment.run_id,
-                experiment_group_id=prepared_experiment.group_id,
                 evaluator_name=evaluator_name,
                 evaluated_at=datetime.now(),
+                experiment_group_id=group_id,
+                experiment_run_id=run_id,
+                eval_id=generate_eval_id(evaluator_name, item.unit),
+                eval_config=item.config,
                 result=result,
-                experiment=prepared_experiment,
             )
 
-            evaluation_dir = write_evaluation_result(
-                root_dir=eval_root_dir,
-                evaluation_result=evaluation_result,
-            )
+            path = write_evaluation_result(eval_root_dir, evaluation_result)
 
             append_evaluation_plan_event(
                 root_dir=eval_root_dir,
                 event="completed",
-                experiment=prepared_experiment,
-                source_experiment=source_experiment,
                 evaluator_name=evaluator_name,
-                result_path=str(evaluation_dir),
+                eval_config=item.config,
+                eval_unit=item.unit,
+                result_path=str(path),
             )
+
         except Exception as e:
             append_evaluation_plan_event(
                 root_dir=eval_root_dir,
                 event="failed",
-                experiment=prepared_experiment,
-                source_experiment=source_experiment,
                 evaluator_name=evaluator_name,
+                eval_config=item.config,
+                eval_unit=item.unit,
                 message=str(e),
             )
             raise

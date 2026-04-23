@@ -26,7 +26,7 @@ def dump_json(path: Path, data: Any) -> None:
 
 
 def load_json(path: Path) -> dict[str, Any]:
-    print(f"Loading JSON from: {path}")
+    # print(f"Loading JSON from: {path}")
     return json.loads(path.read_text(encoding="utf-8"))
 
 
