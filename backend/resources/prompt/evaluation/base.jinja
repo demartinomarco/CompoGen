@@ -1,20 +1,19 @@
-{% macro component_guidelines(data) %}### The inputs are:
+{% macro component_guidelines(data) %}The evaluation is based on the following:
 - The informal specification expressed in *natural language* describing a software system.{% if extrinsic  %}
 - A *reference* component diagram, created by experts and written in PlantUML, that represents a possible architecture described by the specification.{% endif %}
 - A *candidate* component diagram, written in PlantUML, that *should represent* the architecture described by the specification.
 - An evaluation question to assess the correctness and completeness of the candidate diagram.
 
-### Output constraints:
-- Output exactly: `True` (meaning the diagram is correct and complete) or `False` (meaning the diagram is incorrect and/or incomplete).
-- Do not output any explanation, punctuation, extra text, labels, or formatting.
-- Never output anything other than exactly `True` or exactly `False`.
+The expected outcome of the evaluation is:
+- Exactly: `True` (meaning the diagram is correct and complete) or `False` (meaning the diagram is incorrect and/or incomplete).
+- No explanation or extra text, labels, or formatting are required.
 
-### Evaluation policy:
+The **evaluation policy** is the following:
 - Judge semantic architectural fidelity, not superficial textual similarity.
 - The diagram does not need to reproduce the specification literally.
 - Different but equivalent modeling choices are acceptable if the essential architecture is preserved.
 
-### Evaluation criteria:
+The **evaluation criteria** are the following:
 1. **Components**:
    - All *essential components* described or clearly implied by the specification must be present.
    - Components must have coherent roles (e.g., service, storage, external system, controller).
@@ -37,8 +36,8 @@
 5. **Correctness**:
    - The diagram must not contradict the specification.
    - Wrong responsibilities, wrong dependencies, or misleading structure → `False`.
-   - Addition of speculative components or relationships not present/implied in the specification → False.
+   - Addition of speculative components or relationships not present/implied in the specification → `False`.
 6. **Abstraction and Naming**:
    - Different levels of abstraction are allowed.
-   - Semantic equivalence is key: if a candidate uses different names but preserves the identical topological structure and responsibilities, it should be considered True.
+   - Semantic equivalence is key: if a candidate uses different names but preserves the identical topological structure and responsibilities, it should be considered `True`.
    - Reject only if abstraction/renaming hides or distorts essential architectural meaning.{% endmacro %}
