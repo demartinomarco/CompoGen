@@ -27,11 +27,11 @@ class LLMEvaluator:
                 f"LLMEvaluator requires an evaluation config, got {self.evaluator_config.task_type}"
             )
 
-        dataset_item = self.dataset_store.get(experiment.reference_name)
+        dataset_item = self.dataset_store.get(experiment.model_config.dataset_item)
         if dataset_item is None:
             available = ", ".join(sorted(self.dataset_store.keys()))
             raise KeyError(
-                f"Dataset item '{experiment.reference_name}' not found. Available items: {available}"
+                f"Dataset item '{experiment.model_config.dataset_item}' not found. Available items: {available}"
             )
 
         request = self.prompt_builder.build(
