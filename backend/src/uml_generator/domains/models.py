@@ -83,7 +83,6 @@ class ModelConfig:
 class Experiment:
     run_id: str
     group_id: str
-    reference_name: str
     generated_diagram: str
     date: datetime
     model_config: ModelConfig

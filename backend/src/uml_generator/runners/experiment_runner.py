@@ -94,7 +94,6 @@ def run_experiments(
             experiment = Experiment(
                 run_id=run_id,
                 group_id=group_id,
-                reference_name=config.dataset_item,
                 generated_diagram=diagram,
                 date=datetime.now(),
                 model_config=config,
