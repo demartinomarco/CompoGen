@@ -34,6 +34,7 @@ class LlamaCPPClient(InferenceClient):
             last_n_tokens_size=llamacpp_cfg.repeat_last_n,
             n_gpu_layers=-1,
             verbose=False,
+            chat_template_kwargs={"enable_thinking": False},
         )
 
     def _generation_kwargs(self, params: LlamaCPPParams) -> dict[str, Any]:
