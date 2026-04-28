@@ -33,7 +33,9 @@ setup(
             "uml-remote-experiment=uml_generator.tools.run_remote_experiments.__main__:main",
             "uml-remote-experiment-gemini=uml_generator.tools.run_gemini_experiments.__main__:main",
             "uml-remote-experiment-mistral=uml_generator.tools.run_mistral_experiments.__main__:main",
-            "uml-remote-experiment-chatgpt=uml_generator.tools.run_chatgpt_experiments.__main__:main"
+            "uml-remote-experiment-chatgpt=uml_generator.tools.run_chatgpt_experiments.__main__:main",
+            "uml-syntax-check=uml_generator.tools.run_syntax_check.__main__:main",
+            "uml-embeddings=uml_generator.tools.run_embeddings.__main__:main",
         ],
     },
     include_package_data=True,
