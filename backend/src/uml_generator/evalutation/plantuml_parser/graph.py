@@ -9,7 +9,7 @@ from uml_generator.evalutation.plantuml_parser.ast import RelationType
 @dataclass(frozen=True)
 class Graph:
     adjacency_matrix: list[list[int]]
-    component_names: list[str]
+    node_names: list[str]
 
 
 @dataclass(frozen=True)
@@ -23,15 +23,15 @@ class ComponentDiagram:
         """
         graph = self.to_graph()
         matrix = graph.adjacency_matrix
-        component_names = graph.component_names
+        node_names = graph.node_names
 
         print("Component Graph Information")
         print("=" * 40)
-        print(f"Total Components: {len(component_names)}")
-        print(f"Components: {', '.join(component_names)}")
+        print(f"Total Components: {len(node_names)}")
+        print(f"Components: {', '.join(node_names)}")
         print("\nAdjacency Matrix:")
-        print("    " + " ".join([f"{name[:3]:>3}" for name in component_names]))
-        for i, name in enumerate(component_names):
+        print("    " + " ".join([f"{name[:3]:>3}" for name in node_names]))
+        for i, name in enumerate(node_names):
             row = " ".join([f"{val:>3}" for val in matrix[i]])
             print(f"{name[:3]:3} {row}")
 
