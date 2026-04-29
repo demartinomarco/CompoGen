@@ -36,6 +36,7 @@ setup(
             "uml-remote-experiment-chatgpt=uml_generator.tools.run_chatgpt_experiments.__main__:main",
             "uml-syntax-check=uml_generator.tools.run_syntax_check.__main__:main",
             "uml-embeddings=uml_generator.tools.run_embeddings.__main__:main",
+            "uml-similarity-mask=uml_generator.tools.run_graph_similarity_mask.__main__:main",
         ],
     },
     include_package_data=True,

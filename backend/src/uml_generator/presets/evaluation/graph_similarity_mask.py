@@ -1,0 +1,153 @@
+# uml_generator/presets/evaluation/graph_similarity_mask.py
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from uml_generator.domains.evaluation_models import EvaluationConfig
+from uml_generator.domains.evaluation_payloads import MaskResult
+from uml_generator.domains.models import Experiment
+from uml_generator.evalutation.graph_similarity import GraphSimilarityMask
+from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
+from uml_generator.evalutation.plantuml_parser import Parser, ParserError
+from uml_generator.evalutation.plantuml_parser.graph import Graph
+from uml_generator.evalutation.preparators import GroupEvaluationPreparator
+from uml_generator.evalutation.types import Evaluator
+from uml_generator.evalutation.units import EvaluationUnit, GroupEvaluationUnit
+from uml_generator.presets.evaluation.evaluation_common import (
+    ReferenceSelector,
+    base_reference,
+    group_id_for_generated_evaluation,
+    has_reference,
+    is_generated_experiment,
+)
+from uml_generator.runners.evaluation_runner import run_evaluation
+from uml_generator.storage.dataset_store import get_dataset_item
+
+
+@dataclass(frozen=True)
+class MaskSpec:
+    name: str
+    reference_selector: ReferenceSelector
+
+
+GRAPH_SIMILARITY_MASK_SPECS = [
+    MaskSpec("diagram_base_00", base_reference(0)),
+    MaskSpec("diagram_base_01", base_reference(1)),
+]
+
+
+def sanitize_matrix(matrix: list[list[float]]) -> list[list[float | None]]:
+    return [
+        [None if isinstance(x, float) and math.isnan(x) else x for x in row]
+        for row in matrix
+    ]
+
+
+def make_mask_config(embedding_model: str):
+    def make_config(_: list[Experiment]) -> EvaluationConfig:
+        return EvaluationConfig(
+            model_config=None,
+            embedding_model=embedding_model,
+        )
+
+    return make_config
+
+
+def make_mask_preparator(embedding_model: str) -> GroupEvaluationPreparator:
+    return GroupEvaluationPreparator(
+        group_by=group_id_for_generated_evaluation,
+        make_config=make_mask_config(embedding_model),
+    )
+
+
+def parse_graph(text: str) -> Graph | None:
+    try:
+        plantuml = PlantUMLExtractor.extract(text)
+        return Parser(text=plantuml).parse().to_graph()
+    except ParserError:
+        return None
+    except Exception as exc:
+        print(f"Failed to parse graph: {exc}")
+        return None
+
+
+def make_mask_evaluator(
+    *,
+    masker: GraphSimilarityMask,
+    reference_selector: ReferenceSelector,
+) -> Evaluator:
+    def mask_evaluator(
+        config: EvaluationConfig,
+        unit: EvaluationUnit,
+    ) -> MaskResult:
+        if not isinstance(unit, GroupEvaluationUnit):
+            raise TypeError("mask_evaluator requires GroupEvaluationUnit")
+
+        masks_by_dataset_item: dict[str, list[list[float]]] = {}
+
+        for experiment in unit.experiments:
+            dataset_item_name = experiment.model_config.dataset_item
+            item = get_dataset_item(dataset_item_name)
+            reference = reference_selector(item)
+
+            if reference is None:
+                continue
+
+            generated_graph = parse_graph(experiment.generated_diagram)
+            reference_graph = parse_graph(reference)
+
+            if generated_graph is None or reference_graph is None:
+                masks_by_dataset_item[dataset_item_name] = [[None]]
+                continue
+
+            mask = masker.compute_mask(
+                first_graph=generated_graph,
+                second_graph=reference_graph,
+            )
+
+            mask_list = mask.float().cpu().numpy().tolist()
+            mask_list = sanitize_matrix(mask_list)
+
+            masks_by_dataset_item[dataset_item_name] = mask_list
+
+        return MaskResult(masks_by_dataset_item=masks_by_dataset_item)
+
+    return mask_evaluator
+
+
+def run_graph_similarity_mask(
+    *,
+    mask_spec: MaskSpec,
+    embedding_model: str,
+) -> None:
+    config = EvaluationConfig(
+        model_config=None,
+        embedding_model=embedding_model,
+    )
+
+    masker = GraphSimilarityMask(config)
+
+    run_evaluation(
+        filter=lambda e: (
+            is_generated_experiment(e)
+            and has_reference(mask_spec.reference_selector, e)
+        ),
+        preparator=make_mask_preparator(embedding_model),
+        evaluator_name=(
+            f"graph_similarity_mask_{mask_spec.name}/"
+            f"{embedding_model.replace('/', '_')}"
+        ),
+        evaluator=make_mask_evaluator(
+            masker=masker,
+            reference_selector=mask_spec.reference_selector,
+        ),
+    )
+
+
+def compute_graph_similarity_masks() -> None:
+    for mask_spec in GRAPH_SIMILARITY_MASK_SPECS:
+        run_graph_similarity_mask(
+            mask_spec=mask_spec,
+            embedding_model="Qwen/Qwen3-Embedding-4B",
+        )
