@@ -17,6 +17,69 @@ class GraphSimilarityResult:
     hungarian_matched_frac: float | None = None
 
 
+class GraphSimilarityMask:
+    def __init__(self, eval_config: EvaluationConfig):
+        self.embedder = CodeEmbedding(eval_config.embedding_model or "")
+
+    def compute_mask(
+        self,
+        first_graph: Graph,
+        second_graph: Graph,
+    ) -> torch.Tensor:
+        names_a = first_graph.component_names
+        names_b = second_graph.component_names
+
+        m = len(names_b)
+        n = len(names_a)
+
+        mask = torch.zeros((m, n), dtype=torch.float32)
+
+        if m == 0 or n == 0:
+            return mask
+
+        embeddings_a, embeddings_b = self._encode_centered_embeddings(
+            names_a,
+            names_b,
+        )
+
+        similarity = embeddings_b @ embeddings_a.T
+        similarity = similarity.clamp(0.0, 1.0).to(dtype=torch.float32)
+
+        mask[:, :] = similarity.detach().cpu()
+        return mask
+
+    @staticmethod
+    def _normalize_rows(embeddings: torch.Tensor) -> torch.Tensor:
+        norms = embeddings.norm(dim=1, keepdim=True).clamp_min(1.0e-12)
+        return embeddings / norms
+
+    def _encode_centered_embeddings(
+        self,
+        names_a: list[str],
+        names_b: list[str],
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        embeddings_a = self._encode_names(names_a)
+        embeddings_b = self._encode_names(names_b)
+
+        mean_embedding = torch.vstack([embeddings_a, embeddings_b]).mean(
+            dim=0,
+            keepdim=True,
+        )
+
+        embeddings_a = self._normalize_rows(embeddings_a - mean_embedding)
+        embeddings_b = self._normalize_rows(embeddings_b - mean_embedding)
+
+        return embeddings_a, embeddings_b
+
+    def _encode_names(self, names: list[str]) -> torch.Tensor:
+        return self.embedder.model.encode(
+            names,
+            convert_to_tensor=True,
+            show_progress_bar=False,
+            normalize_embeddings=False,
+        )
+
+
 class GraphSimilarity:
     MATCHING_CONFIG = dict(
         steps=10000,
@@ -28,38 +91,6 @@ class GraphSimilarity:
         verbose_every=None,
         seed=23,
     )
-
-    def __init__(self, eval_config: EvaluationConfig):
-        self.embedder = CodeEmbedding(eval_config.embedding_model or "")
-
-    def compute_mask(
-        self,
-        first_graph: Graph,
-        second_graph: Graph,
-        m: int,
-        n: int,
-    ) -> torch.Tensor:
-        names_a = first_graph.component_names
-        names_b = second_graph.component_names
-
-        mask = torch.zeros((m, n), dtype=torch.float32)
-
-        h = min(len(names_b), m)
-        w = min(len(names_a), n)
-
-        if h == 0 or w == 0:
-            return mask
-
-        embeddings_a, embeddings_b = self._encode_centered_embeddings(
-            names_a[:w],
-            names_b[:h],
-        )
-
-        similarity = embeddings_b @ embeddings_a.T
-        similarity = similarity.clamp(0.0, 1.0).to(dtype=torch.float32)
-
-        mask[:h, :w] = similarity.detach().cpu()
-        return mask
 
     def compute_similarity_pair(
         self,
@@ -146,37 +177,6 @@ class GraphSimilarity:
 
         sim = (mat_a * mat_b).sum() / denominator
         return float(sim.detach().cpu())
-
-    def _encode_centered_embeddings(
-        self,
-        names_a: list[str],
-        names_b: list[str],
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        embeddings_a = self._encode_names(names_a)
-        embeddings_b = self._encode_names(names_b)
-
-        mean_embedding = torch.vstack([embeddings_a, embeddings_b]).mean(
-            dim=0,
-            keepdim=True,
-        )
-
-        embeddings_a = self._normalize_rows(embeddings_a - mean_embedding)
-        embeddings_b = self._normalize_rows(embeddings_b - mean_embedding)
-
-        return embeddings_a, embeddings_b
-
-    def _encode_names(self, names: list[str]) -> torch.Tensor:
-        return self.embedder.model.encode(
-            names,
-            convert_to_tensor=True,
-            show_progress_bar=False,
-            normalize_embeddings=False,
-        )
-
-    @staticmethod
-    def _normalize_rows(embeddings: torch.Tensor) -> torch.Tensor:
-        norms = embeddings.norm(dim=1, keepdim=True).clamp_min(1.0e-12)
-        return embeddings / norms
 
     @staticmethod
     def _to_adjacency_tensor(graph: Graph) -> torch.Tensor:
