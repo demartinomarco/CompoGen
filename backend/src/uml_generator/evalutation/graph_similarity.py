@@ -26,8 +26,8 @@ class GraphSimilarityMask:
         first_graph: Graph,
         second_graph: Graph,
     ) -> torch.Tensor:
-        names_a = first_graph.component_names
-        names_b = second_graph.component_names
+        names_a = first_graph.node_names
+        names_b = second_graph.node_names
 
         m = len(names_b)
         n = len(names_a)
