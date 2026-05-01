@@ -10,12 +10,12 @@ class SyntaxResult:
 @dataclass(frozen=True)
 class MatrixResult:
     item_names: list[str]
-    matrix: list[list[float]]
+    matrix: list[list[float | None]]
 
 
 @dataclass(frozen=True)
 class MaskResult:
-    masks_by_dataset_item: dict[str, list[list[float]]]
+    masks_by_dataset_item: dict[str, list[list[float | None]]]
 
 
 EvaluationPayload = SyntaxResult | MatrixResult | MaskResult
