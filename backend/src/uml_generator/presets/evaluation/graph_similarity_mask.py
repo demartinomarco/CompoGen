@@ -142,6 +142,7 @@ def run_graph_similarity_mask(
             masker=masker,
             reference_selector=mask_spec.reference_selector,
         ),
+        skip_completed=False,
     )
 
 
