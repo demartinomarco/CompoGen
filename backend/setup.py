@@ -37,6 +37,8 @@ setup(
             "uml-syntax-check=uml_generator.tools.run_syntax_check.__main__:main",
             "uml-embeddings=uml_generator.tools.run_embeddings.__main__:main",
             "uml-similarity-mask=uml_generator.tools.run_graph_similarity_mask.__main__:main",
+            "uml-similarity=uml_generator.tools.run_graph_similarity.__main__:main",
+            "uml-results=uml_generator.tools.extract_eval.__main__:main",
         ],
     },
     include_package_data=True,
