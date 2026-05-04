@@ -51,7 +51,7 @@ class JinjaPromptBuilder(PromptBuilder, ABC):
         return variables
 
     def _render_string(self, context: PromptContext, config: ModelConfig) -> str:
-        env = get_jinja_environment()
+        env = get_jinja_environment(self.template_path.parent)
         template_source = self.template_path.read_text(encoding="utf-8")
         template = env.from_string(template_source)
         render_variables = self._build_render_variables(context, config)

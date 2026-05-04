@@ -6,11 +6,10 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 
-@lru_cache(maxsize=1)
-def get_jinja_environment() -> Environment:
-    templates_dir = Path("resources/prompt/generation")
+@lru_cache(maxsize=None)
+def get_jinja_environment(templates_dir: str | Path) -> Environment:
     return Environment(
-        loader=FileSystemLoader(str(templates_dir)),
+        loader=FileSystemLoader(str(Path(templates_dir))),
         undefined=StrictUndefined,
         autoescape=False,
     )
