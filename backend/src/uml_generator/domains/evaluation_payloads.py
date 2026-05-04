@@ -18,4 +18,13 @@ class MaskResult:
     masks_by_dataset_item: dict[str, list[list[float | None]]]
 
 
-EvaluationPayload = SyntaxResult | MatrixResult | MaskResult
+@dataclass(frozen=True)
+class LLMBinaryResult:
+    eval_type: str
+    reference_id: str | None
+    decision: bool | None
+    raw_response: str
+    prompt: str
+
+
+EvaluationPayload = SyntaxResult | MatrixResult | MaskResult | LLMBinaryResult
