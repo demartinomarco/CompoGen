@@ -4,26 +4,26 @@ import os
 import time
 from typing import Any
 
-from mistralai.client import Mistral
-from mistralai.client.utils import BackoffStrategy, RetryConfig
+from mistralai import Mistral
 
 from uml_generator.domains.inference import PromptRequest
 from uml_generator.domains.models import ModelConfig
 from uml_generator.inference.clients.base import InferenceClient
-from uml_generator.inference.clients.rate_limiter import _SharedRateLimiter, _BackoffState, _parse_retry_after_seconds, \
-    _safe_header_get
+from uml_generator.inference.clients.rate_limiter import (
+    _BackoffState,
+    _parse_retry_after_seconds,
+    _safe_header_get,
+    _SharedRateLimiter,
+)
 
 
 class MistralClient(InferenceClient):
     def __init__(self, max_attempts: int = 8):
-        # Let the SDK do some of the retry work globally.
         api_key = os.environ.get("MISTRAL_API_KEY")
         if not api_key:
             raise RuntimeError("Missing MISTRAL_API_KEY")
 
-        self._client = Mistral(
-            api_key=api_key,
-        )
+        self._client = Mistral(api_key=api_key)
         self._limiter = _SharedRateLimiter()
         self._max_attempts = max_attempts
 
@@ -39,7 +39,11 @@ class MistralClient(InferenceClient):
 
         raise ValueError("Invalid PromptRequest.")
 
-    def _build_kwargs(self, config: ModelConfig, request: PromptRequest) -> dict[str, Any]:
+    def _build_kwargs(
+        self,
+        config: ModelConfig,
+        request: PromptRequest,
+    ) -> dict[str, Any]:
         kwargs: dict[str, Any] = {
             "model": config.model,
             "messages": self._build_messages(request),
@@ -47,13 +51,13 @@ class MistralClient(InferenceClient):
 
         if config.mistral and config.mistral.temperature is not None:
             kwargs["temperature"] = config.mistral.temperature
+
         if config.mistral and config.mistral.stop is not None:
             kwargs["stop"] = config.mistral.stop
 
         return kwargs
 
     def _extract_text(self, response: Any) -> str:
-        # Current Mistral chat responses are typically in choices[0].message.content.
         choice0 = response.choices[0]
         content = choice0.message.content
 
@@ -61,17 +65,46 @@ class MistralClient(InferenceClient):
             return content
 
         if isinstance(content, list):
-            # Some SDK/model variants may return structured content parts.
-            texts: list[str] = []
-            for item in content:
-                text = getattr(item, "text", None)
-                if text:
-                    texts.append(text)
-                elif isinstance(item, dict) and "text" in item:
-                    texts.append(str(item["text"]))
-            return "".join(texts)
+            chunks: list[str] = []
+            for chunk in content:
+                if isinstance(chunk, str):
+                    chunks.append(chunk)
+                elif isinstance(chunk, dict) and chunk.get("type") == "text":
+                    chunks.append(str(chunk.get("text", "")))
+                else:
+                    text = getattr(chunk, "text", None)
+                    if text is not None:
+                        chunks.append(str(text))
+
+            return "".join(chunks)
 
         return str(content or "")
+
+    def _sleep_for_rate_limit_error(self, exc: Exception, attempt: int) -> None:
+        response = getattr(exc, "response", None)
+        response_headers = getattr(response, "headers", None)
+
+        retry_after = _parse_retry_after_seconds(
+            _safe_header_get(response_headers, "retry-after")
+        )
+
+        if retry_after is None:
+            retry_after = min(60.0, 2**attempt)
+
+        self._limiter.defer_for(retry_after)
+        self._limiter.wait()
+
+    @staticmethod
+    def _is_rate_limit_error(exc: Exception) -> bool:
+        status_code = getattr(exc, "status_code", None)
+        if status_code == 429:
+            return True
+
+        response = getattr(exc, "response", None)
+        if getattr(response, "status_code", None) == 429:
+            return True
+
+        return "rate limit" in str(exc).lower() or "429" in str(exc)
 
     def generate(self, config: ModelConfig, request: PromptRequest) -> str:
         kwargs = self._build_kwargs(config, request)
@@ -79,26 +112,17 @@ class MistralClient(InferenceClient):
 
         for _ in range(self._max_attempts):
             self._limiter.wait()
+
             try:
                 response = self._client.chat.complete(**kwargs)
                 return self._extract_text(response)
-            except Exception as exc:
-                status_code = getattr(exc, "status_code", None)
 
-                if status_code == 429:
-                    retry_after = _parse_retry_after_seconds(
-                        _safe_header_get(getattr(exc, "headers", None), "retry-after")
-                    )
-                    wait_seconds = retry_after or backoff.next_delay_seconds(
-                        base=1.0,
-                        cap=60.0,
-                    )
-                    self._limiter.defer_for(wait_seconds)
-                    self._limiter.wait()
+            except Exception as exc:
+                if self._is_rate_limit_error(exc):
+                    self._sleep_for_rate_limit_error(exc, backoff.attempt)
+                    backoff.next_delay_seconds()
                     continue
 
-                # Let the SDK's built-in retry layer do most transient handling;
-                # this is just a final fallback.
                 delay = backoff.next_delay_seconds(base=1.0, cap=30.0)
                 time.sleep(delay)
 
