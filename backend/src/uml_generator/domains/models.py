@@ -53,6 +53,7 @@ class LlamaCPPParams:
     repeat_last_n: int | None = None
     stop: list[str] | None = None
     grammar_constrained_generation: bool | None = None
+    grammar_path: str | None = None
 
 
 @dataclass(frozen=True)
