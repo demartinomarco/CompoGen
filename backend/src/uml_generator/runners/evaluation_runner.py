@@ -16,6 +16,7 @@ from uml_generator.runners.evaluation_planner import (
     append_evaluation_plan_event,
     evaluation_exists,
 )
+from uml_generator.runners.progress import JobTimer, ProgressTracker, format_duration
 from uml_generator.storage.evaluation_store import (
     create_evaluations_root,
     generate_eval_id,
@@ -93,7 +94,7 @@ def _handle_job_result(
         result_path=str(path),
     )
 
-    print(f"Saved [group={group_id}] [run={run_id}] -> {path}")
+    # print(f"Saved [group={group_id}] [run={run_id}] -> {path}")
 
 
 def run_evaluation(
@@ -137,14 +138,48 @@ def run_evaluation(
         f"evaluator={evaluator_name} with n_jobs={n_jobs}; "
         f"pending={len(pending)}"
     )
-
     if n_jobs == 1:
-        for item in pending:
+        tracker = ProgressTracker(total=len(pending), window_size=10)
+
+        for index, item in enumerate(pending, start=1):
+            group_id = item.unit.group_id()
+            run_id = item.unit.run_id()
+
+            print(
+                tracker.status_line(
+                    index,
+                    evaluator=evaluator_name,
+                    group=group_id,
+                    run=run_id,
+                )
+            )
+
+            timer = JobTimer()
+
             job_result = _run_prepared_evaluation_worker(item, evaluator)
+
             _handle_job_result(
                 job_result=job_result,
                 evaluator_name=evaluator_name,
             )
+
+            duration = timer.elapsed_seconds
+            tracker.record_job(duration)
+
+            if job_result.error is not None:
+                print(
+                    f"{tracker.prefix(index)} Failed "
+                    f"[job took {format_duration(duration)}] "
+                    f"[elapsed={format_duration(tracker.elapsed_seconds())}] "
+                    f"[eta={format_duration(tracker.eta_seconds() or 0)}]"
+                )
+            else:
+                print(
+                    f"{tracker.prefix(index)} Completed "
+                    f"[job took {format_duration(duration)}] "
+                    f"[elapsed={format_duration(tracker.elapsed_seconds())}] "
+                    f"[eta={format_duration(tracker.eta_seconds() or 0)}]"
+                )
     else:
         job_results = Parallel(
             n_jobs=n_jobs,
