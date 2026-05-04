@@ -131,7 +131,7 @@ class TestParser(unittest.TestCase):
         graph = diagram.to_graph()
 
         self.assertEqual(
-            graph.component_names,
+            graph.node_names,
             ["ComponentA", "ComponentB", "InterfaceA"],
         )
 
@@ -155,7 +155,7 @@ InterfaceB --( [ComponentB]
         graph = diagram.to_graph()
 
         self.assertEqual(
-            graph.component_names,
+            graph.node_names,
             ["ComponentA", "ComponentB", "InterfaceA", "InterfaceB"],
         )
 
@@ -180,7 +180,7 @@ I -- [B]
         graph = diagram.to_graph()
 
         self.assertEqual(
-            graph.component_names,
+            graph.node_names,
             ["A", "B", "I"],
         )
 
@@ -205,7 +205,7 @@ I -- [B]
 
         # Nodes should include both components and the interface
         self.assertEqual(
-            graph.component_names,
+            graph.node_names,
             ["ComponentA", "ComponentB", "InterfaceA"],
         )
 
