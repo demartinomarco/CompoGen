@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import random
+import time
 from typing import Any
 
 import openai
@@ -8,8 +10,13 @@ from openai import OpenAI
 from uml_generator.domains.inference import PromptRequest
 from uml_generator.domains.models import ModelConfig
 from uml_generator.inference.clients.base import InferenceClient
-from uml_generator.inference.clients.rate_limiter import _BackoffState, _parse_openai_reset_duration_seconds, \
-    _safe_header_get, _parse_retry_after_seconds, _SharedRateLimiter
+from uml_generator.inference.clients.rate_limiter import (
+    _BackoffState,
+    _parse_openai_reset_duration_seconds,
+    _parse_retry_after_seconds,
+    _safe_header_get,
+    _SharedRateLimiter,
+)
 
 
 class OpenAIClient(InferenceClient):
@@ -30,14 +37,13 @@ class OpenAIClient(InferenceClient):
 
         raise ValueError("Invalid PromptRequest.")
 
-    def _build_create_kwargs(self, config: ModelConfig, request: PromptRequest) -> dict[str, Any]:
+    def _build_create_kwargs(
+        self, config: ModelConfig, request: PromptRequest
+    ) -> dict[str, Any]:
         kwargs: dict[str, Any] = {
             "model": config.model,
             "input": self._build_input(request),
         }
-
-        if config.supports_system_prompt and getattr(request, "system_prompt", None):
-            kwargs["instructions"] = request.system_prompt
 
         if config.openai and config.openai.temperature is not None:
             kwargs["temperature"] = config.openai.temperature
@@ -66,7 +72,6 @@ class OpenAIClient(InferenceClient):
 
         delays: list[float] = []
 
-        # Leave a small safety margin instead of waiting for a hard 429.
         if rr is not None and rr <= 1 and reset_requests is not None:
             delays.append(reset_requests)
         if rt is not None and rt <= 256 and reset_tokens is not None:
@@ -75,7 +80,9 @@ class OpenAIClient(InferenceClient):
         if delays:
             self._limiter.defer_for(max(delays))
 
-    def _sleep_for_rate_limit_error(self, exc: openai.APIStatusError, attempt: int) -> None:
+    def _sleep_for_rate_limit_error(
+        self, exc: openai.APIStatusError, attempt: int
+    ) -> None:
         headers = getattr(exc, "response", None)
         response_headers = getattr(headers, "headers", None)
 
@@ -95,7 +102,7 @@ class OpenAIClient(InferenceClient):
                 wait_seconds = max(wait_seconds or 0.0, candidate)
 
         if wait_seconds is None:
-            wait_seconds = min(60.0, (2 ** attempt) + random.random())
+            wait_seconds = min(60.0, (2**attempt) + random.random())
 
         self._limiter.defer_for(wait_seconds)
         self._limiter.wait()
@@ -106,19 +113,23 @@ class OpenAIClient(InferenceClient):
 
         for _ in range(self._max_attempts):
             self._limiter.wait()
+
             try:
-                raw = self._client.responses.with_raw_response.create(**kwargs)
-                self._update_limit_from_success_headers(dict(raw.headers))
-                parsed = raw.parse()
-                return parsed.output_text or ""
+                raw_response = self._client.responses.with_raw_response.create(**kwargs)
+                self._update_limit_from_success_headers(dict(raw_response.headers))
+
+                response = raw_response.parse()
+                return response.output_text or ""
+
             except openai.RateLimitError as exc:
-                # 429
                 self._sleep_for_rate_limit_error(exc, backoff.attempt)
                 backoff.next_delay_seconds()
-            except openai.APIStatusError:
-                raise
+
             except openai.APIConnectionError:
                 delay = backoff.next_delay_seconds()
                 time.sleep(delay)
+
+            except openai.APIStatusError:
+                raise
 
         raise RuntimeError("OpenAI request failed after exhausting retries.")
