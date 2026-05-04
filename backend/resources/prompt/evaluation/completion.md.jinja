@@ -1,0 +1,60 @@
+{% import "base.jinja" as macros %}# Component Diagram Evaluation
+
+The following are examples of *component diagram* binary True/False evaluations.
+The component diagrams under evaluation are generated from *informal specifications* expressed in *natural language*.
+The diagrams, written using the *PlantUML* standard, should represent the architectural view of the software system described in the specifications.
+
+The task is to decide whether a candidate PlantUML component diagram is *complete* and *correct* with respect to an input specification{% if extrinsic  %}and a reference diagram{% endif %}.
+
+{{ macros.component_guidelines(extrinsic=extrinsic) }}
+
+{% for example in few_shots %}
+---
+
+### Input Specification
+
+{{ example.specification }}
+{% if extrinsic %}
+### Reference Diagram
+
+```plantuml
+{{ example.reference }}
+```
+{% endif %}
+
+### Candidate Diagram
+
+```plantuml
+{{ example.candidate }}
+```
+
+### Evaluation
+
+Q: Is the candidate diagram correct and complete according to the specification{% if extrinsic %} and the solution proposed by the reference diagram{% endif %}?
+
+A: {{ example.label }}
+{% endfor %}
+
+---
+
+### Input Specification
+
+{{ specification }}
+{% if extrinsic  %}
+### Reference Diagram
+
+```plantuml
+{{ reference }}
+```
+{% endif %}
+### Candidate Diagram
+
+```plantuml
+{{ candidate }}
+```
+
+### Evaluation
+
+Q: Is the candidate diagram correct and complete according to the specification{% if extrinsic %} and the solution proposed by the reference diagram{% endif %}?
+
+A:
