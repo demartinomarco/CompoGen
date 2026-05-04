@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,7 @@ from pydantic import TypeAdapter
 from uml_generator.domains.evaluation_models import EvaluationConfig, EvaluationResult
 from uml_generator.domains.evaluation_payloads import (
     EvaluationPayload,
+    LLMBinaryResult,
     MaskResult,
     MatrixResult,
     SyntaxResult,
@@ -79,7 +81,7 @@ def _restore_float_matrix(value: Any) -> list[list[float | None]]:
 
 
 def _restore_evaluation_payload(payload: Any) -> EvaluationPayload:
-    if isinstance(payload, (SyntaxResult, MatrixResult, MaskResult)):
+    if isinstance(payload, (SyntaxResult, MatrixResult, MaskResult, LLMBinaryResult)):
         return payload
 
     if not isinstance(payload, dict):
@@ -116,6 +118,23 @@ def _restore_evaluation_payload(payload: Any) -> EvaluationPayload:
                 str(item_name): _restore_float_matrix(mask)
                 for item_name, mask in raw_masks.items()
             },
+        )
+
+    if {"eval_type", "reference_id", "decision", "raw_response", "prompt"} <= set(
+        payload.keys()
+    ):
+        decision = payload.get("decision")
+
+        return LLMBinaryResult(
+            eval_type=str(payload.get("eval_type")),
+            reference_id=(
+                None
+                if payload.get("reference_id") is None
+                else str(payload.get("reference_id"))
+            ),
+            decision=None if decision is None else bool(decision),
+            raw_response=str(payload.get("raw_response", "")),
+            prompt=str(payload.get("prompt", "")),
         )
 
     raise ValueError(
@@ -163,6 +182,29 @@ def _evaluation_attempt_dir(root_dir: Path, *, eval_result: EvaluationResult) ->
     )
 
 
+def _write_llm_prompt_if_present(
+    evaluation_dir: Path,
+    evaluation_result: EvaluationResult,
+) -> EvaluationResult:
+    result = evaluation_result.result
+
+    if not isinstance(result, LLMBinaryResult):
+        return result
+
+    prompt = result.prompt
+    if not prompt:
+        return
+
+    (evaluation_dir / "prompt.txt").write_text(prompt, encoding="utf-8")
+    return replace(
+        evaluation_result,
+        result=replace(
+            result,
+            prompt="prompt.txt",
+        ),
+    )
+
+
 def write_evaluation_result(
     root_dir: Path,
     evaluation_result: EvaluationResult,
@@ -175,6 +217,8 @@ def write_evaluation_result(
 
     evaluation_dir = _evaluation_attempt_dir(root_dir, eval_result=evaluation_result)
     evaluation_dir.mkdir(parents=True, exist_ok=True)
+
+    evaluation_result = _write_llm_prompt_if_present(evaluation_dir, evaluation_result)
 
     dump_json(
         evaluation_dir / "evaluation.json",

@@ -30,9 +30,8 @@ class EvaluationPlanEvent:
 
 
 _EVALUATION_PLAN_EVENT_ADAPTER = TypeAdapter(EvaluationPlanEvent)
-
-
 _PLAN_CACHE: list["EvaluationPlanEvent"] = []
+_COMPLETED_EVALUATION_CACHE: set[tuple[str, str]] | None = None
 
 
 def _plan_path(root_dir: Path) -> Path:
@@ -91,9 +90,30 @@ def append_evaluation_plan_event(
 
     _PLAN_CACHE.append(plan_event)
 
+    global _COMPLETED_EVALUATION_CACHE
+    if event == "completed" and _COMPLETED_EVALUATION_CACHE is not None:
+        _COMPLETED_EVALUATION_CACHE.add(
+            (plan_event.eval_id, stable_json(plan_event.eval_config))
+        )
+
     with plan_path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(plan_event, ensure_ascii=False, default=json_default))
         f.write("\n")
+
+
+def _completed_evaluation_keys(root_dir: Path) -> set[tuple[str, str]]:
+    global _COMPLETED_EVALUATION_CACHE
+
+    if _COMPLETED_EVALUATION_CACHE is not None:
+        return _COMPLETED_EVALUATION_CACHE
+
+    _COMPLETED_EVALUATION_CACHE = {
+        (plan_event.eval_id, stable_json(plan_event.eval_config))
+        for plan_event in _load_plan_events(root_dir)
+        if plan_event.event == "completed"
+    }
+
+    return _COMPLETED_EVALUATION_CACHE
 
 
 def evaluation_exists(
@@ -106,16 +126,4 @@ def evaluation_exists(
     expected_eval_id = generate_eval_id(evaluator_name, eval_unit)
     expected_config = stable_json(eval_config)
 
-    for plan_event in _load_plan_events(root_dir):
-        if plan_event.event != "completed":
-            continue
-
-        if plan_event.eval_id != expected_eval_id:
-            continue
-
-        if stable_json(plan_event.eval_config) != expected_config:
-            continue
-
-        return True
-
-    return False
+    return (expected_eval_id, expected_config) in _completed_evaluation_keys(root_dir)
