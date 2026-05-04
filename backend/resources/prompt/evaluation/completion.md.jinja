@@ -8,6 +8,33 @@ The task is to decide whether a candidate PlantUML component diagram is *complet
 
 {{ macros.component_guidelines(extrinsic=extrinsic) }}
 
+{% for example in few_shots %}
+---
+
+### Input Specification
+
+{{ example.specification }}
+{% if extrinsic %}
+### Reference Diagram
+
+```plantuml
+{{ example.reference }}
+```
+{% endif %}
+
+### Candidate Diagram
+
+```plantuml
+{{ example.candidate }}
+```
+
+### Evaluation
+
+Q: Is the candidate diagram correct and complete according to the specification{% if extrinsic %} and the solution proposed by the reference diagram{% endif %}?
+
+A: {{ example.label }}
+{% endfor %}
+
 ---
 
 ### Input Specification
@@ -30,4 +57,4 @@ The task is to decide whether a candidate PlantUML component diagram is *complet
 
 Q: Is the candidate diagram correct and complete according to the specification{% if extrinsic %} and the solution proposed by the reference diagram{% endif %}?
 
-A: 
+A:
