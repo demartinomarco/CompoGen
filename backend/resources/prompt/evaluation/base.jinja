@@ -5,13 +5,14 @@
 - An evaluation question to assess the correctness and completeness of the candidate diagram.
 
 The expected outcome of the evaluation is:
-- Exactly: `True` (meaning the diagram is correct and complete) or `False` (meaning the diagram is incorrect and/or incomplete).
-- No explanation or extra text, labels, or formatting are required.
+- `True`: meaning the diagram is correct and complete.
+- `False`: meaning the diagram is incorrect and/or incomplete.
+No explanation or extra text, labels, or formatting are required.
 
 The **evaluation policy** is the following:
 - Judge semantic architectural fidelity, not superficial textual similarity.
-- The diagram does not need to reproduce the specification literally.
-- Different but equivalent modeling choices are acceptable if the essential architecture is preserved.
+- The diagram does not need to reproduce the specification literally.{% if extrinsic  %}
+- The *reference* component diagram is to be considered as an example of a possible architectural view, not as the only viable solution.{% endif %}
 
 The **evaluation criteria** are the following:
 1. **Components**:
@@ -31,12 +32,13 @@ The **evaluation criteria** are the following:
   - The relation `[Component Name] --( Interface_Name_I` means that the component is *requiring* the interface
 4. **Completeness**:
    - The diagram must cover the core architecture described in the specification.
-   - Missing core components, interfaces, or interactions → `False`.
+   - Missing core components, interfaces, or interactions that significantly alter the architectural meaning imply `False`.
+   - Minor omissions that do not change the overall structure or responsibilities are acceptable.
    - The diagram is complete if all essential architectural elements inferred from the specification are present, even if grouped or abstracted.
 5. **Correctness**:
    - The diagram must not contradict the specification.
    - Wrong responsibilities, wrong dependencies, or misleading structure → `False`.
-   - Addition of speculative components or relationships not present/implied in the specification → `False`.
+   - Additional components or relationships that are architecturally reasonable and directly implied by the specification are acceptable; only additions that contradict or substantially distort the specified architecture imply `False`.
 6. **Abstraction and Naming**:
    - Different levels of abstraction are allowed.
    - Semantic equivalence is key: if a candidate uses different names but preserves the identical topological structure and responsibilities, it should be considered `True`.
