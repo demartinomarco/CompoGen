@@ -189,11 +189,11 @@ def _write_llm_prompt_if_present(
     result = evaluation_result.result
 
     if not isinstance(result, LLMBinaryResult):
-        return result
+        return evaluation_result
 
     prompt = result.prompt
     if not prompt:
-        return
+        return evaluation_result
 
     (evaluation_dir / "prompt.txt").write_text(prompt, encoding="utf-8")
     return replace(

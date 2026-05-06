@@ -1,0 +1,3 @@
+from uml_generator.presets.evaluation.code_bleu_matrix import compute_codebleu_matrices
+
+compute_codebleu_matrices()

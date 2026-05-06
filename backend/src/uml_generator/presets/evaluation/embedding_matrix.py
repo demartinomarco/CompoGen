@@ -1,6 +1,5 @@
+# src/uml_generator/presets/evaluation/embedding_matrix.py
 from __future__ import annotations
-
-from dataclasses import dataclass
 
 from uml_generator.domains.evaluation_models import EvaluationConfig
 from uml_generator.domains.evaluation_payloads import MatrixResult
@@ -14,33 +13,21 @@ from uml_generator.presets.evaluation.embedding_common import (
     require_group_unit,
 )
 from uml_generator.presets.evaluation.evaluation_common import (
-    ReferenceSelector,
-    base_reference,
     group_id_for_generated_evaluation,
     has_reference,
     is_generated_experiment,
-    reference_text,
+)
+from uml_generator.presets.evaluation.matrix_common import (
+    EVALUATION_MATRIX_SPECS,
+    MatrixSpec,
+    make_reference_list,
 )
 from uml_generator.runners.evaluation_runner import run_evaluation
-from uml_generator.storage.dataset_store import get_dataset_item
-
-
-@dataclass(frozen=True)
-class MatrixSpec:
-    name: str
-    reference_selector: ReferenceSelector
-
-
-EVALUATION_MATRIX_SPECS = [
-    MatrixSpec("text_diagram", reference_text),
-    MatrixSpec("diagram_base_00", base_reference(0)),
-    MatrixSpec("diagram_base_01", base_reference(1)),
-]
 
 
 def make_matrix_evaluator(
     *,
-    reference_selector: ReferenceSelector,
+    matrix_spec: MatrixSpec,
     embedder: CodeEmbedding,
 ) -> Evaluator:
     def matrix_evaluator(
@@ -50,22 +37,15 @@ def make_matrix_evaluator(
         group_unit = require_group_unit(unit, "matrix_evaluator")
 
         experiments = group_unit.experiments
-        references = [
-            reference_selector(get_dataset_item(e.model_config.dataset_item))
-            for e in experiments
-        ]
-
-        if any(ref is None for ref in references):
-            raise RuntimeError(
-                "This evaluation unit contains an experiment whose dataset item "
-                "does not provide the selected reference. The run filter should "
-                "have removed it."
-            )
+        references = make_reference_list(
+            experiments=experiments,
+            reference_selector=matrix_spec.reference_selector,
+        )
 
         return make_matrix_result(
             embedder=embedder,
             experiments=experiments,
-            references=[ref for ref in references if ref is not None],
+            references=references,
         )
 
     return matrix_evaluator
@@ -88,9 +68,10 @@ def run_embedding_matrix(
         ),
         evaluator_name=f"embedding_{matrix_spec.name}/{embedding_model.replace('/', '_')}",
         evaluator=make_matrix_evaluator(
-            reference_selector=matrix_spec.reference_selector,
+            matrix_spec=matrix_spec,
             embedder=embedder,
         ),
+        skip_completed=False,
     )
 
 
