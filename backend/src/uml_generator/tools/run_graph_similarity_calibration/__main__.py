@@ -1,0 +1,3 @@
+from uml_generator.presets.evaluation.graph_similarity_calibration import compute_graph_similarity_calibration_matrices
+
+compute_graph_similarity_calibration_matrices()
