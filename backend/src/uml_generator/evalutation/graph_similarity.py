@@ -92,6 +92,12 @@ class GraphSimilarity:
         seed=23,
     )
 
+    def __init__(
+        self,
+        verbose_every: int | None = MATCHING_CONFIG["verbose_every"],
+    ):
+        self.verbose_every = verbose_every
+
     def compute_similarity_pair(
         self,
         first_graph: Graph,
@@ -188,11 +194,16 @@ class GraphSimilarity:
         source: torch.Tensor,
         mask_soft: torch.Tensor,
     ) -> float:
+        matching_config = {
+            **self.MATCHING_CONFIG,
+            "verbose_every": self.verbose_every,
+        }
+
         weights, _, _ = fit_two_sided_partial(
             A=target,
             B=source,
             mask_soft=mask_soft,
-            **self.MATCHING_CONFIG,
+            **matching_config,
         )
 
         assignments, _ = discretize_greedy(
