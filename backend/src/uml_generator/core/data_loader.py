@@ -261,8 +261,10 @@ def load_examples(location: str) -> dict[str, tuple[Message, Message]]:
         for exam_id, sample in dataset.items()
     }
 
-
-examples: dict[str, tuple[Message, Message]] = {
-    **load_examples("./resources/data/polimi_exams"),
-    **load_examples("./resources/data/lissa"),
-}
+try:
+    examples: dict[str, tuple[Message, Message]] = {
+        **load_examples("./resources/data/polimi_exams"),
+        **load_examples("./resources/data/lissa"),
+    }
+except FileNotFoundError:
+    examples: dict[str, tuple[Message, Message]] = {}
