@@ -1,6 +1,3 @@
-import re
-
-
 class PlantUMLExtractor:
     """
     Extracts a PlantUML diagram from raw LLM output.
@@ -14,12 +11,12 @@ class PlantUMLExtractor:
     START_TOKEN = "@startuml"
     END_TOKEN = "@enduml"
 
-    @classmethod
-    def extract(cls, text: str) -> str:
+    @staticmethod
+    def extract(text: str) -> str:
         if not text:
             return text
 
-        start_idx = text.lower().find(cls.START_TOKEN)
+        start_idx = text.lower().find(PlantUMLExtractor.START_TOKEN)
         if start_idx == -1:
             # No start token → return original (parser will fail naturally if invalid)
             return text.strip()
@@ -27,11 +24,11 @@ class PlantUMLExtractor:
         # Cut everything before @startuml
         trimmed = text[start_idx:]
 
-        end_idx = trimmed.lower().find(cls.END_TOKEN)
+        end_idx = trimmed.lower().find(PlantUMLExtractor.END_TOKEN)
         if end_idx == -1:
             # No @enduml → return until end
             return trimmed.strip()
 
         # Include the full "@enduml"
-        end_idx += len(cls.END_TOKEN)
+        end_idx += len(PlantUMLExtractor.END_TOKEN)
         return trimmed[:end_idx].strip()

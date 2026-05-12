@@ -5,7 +5,6 @@ from uml_generator.evalutation.plantuml_parser import Parser
 
 
 class TestParser(unittest.TestCase):
-
     def assertInvalid(self, text):
         with self.assertRaises(Exception) as ctx:
             Parser(text=text).parse()
@@ -107,7 +106,9 @@ class TestParser(unittest.TestCase):
         )
 
     def test_component_diagrams(self):
-        base_path = os.path.join(os.path.dirname(__file__), "..", "resources", "datasets", "polimi")
+        base_path = os.path.join(
+            os.path.dirname(__file__), "..", "resources", "datasets", "polimi"
+        )
 
         for root, dirs, files in os.walk(base_path):
             for file in files:
@@ -115,7 +116,111 @@ class TestParser(unittest.TestCase):
                     continue
                 file_path = os.path.join(root, file)
                 parser = Parser(path=file_path)
-                self.assertTrue(parser.parse(), msg=f"Parsing failed for file: {file_path}")
+                self.assertTrue(
+                    parser.parse(), msg=f"Parsing failed for file: {file_path}"
+                )
+
+    def test_to_graph_includes_interfaces_as_nodes(self):
+        diagram = Parser(
+            text="""@startuml
+[ComponentA] -- InterfaceA
+[ComponentB] -- InterfaceA
+@enduml"""
+        ).parse()
+
+        graph = diagram.to_graph()
+
+        self.assertEqual(
+            graph.node_names,
+            ["ComponentA", "ComponentB", "InterfaceA"],
+        )
+
+        self.assertEqual(
+            graph.adjacency_matrix,
+            [
+                [0, 0, 1],
+                [0, 0, 1],
+                [0, 0, 0],
+            ],
+        )
+
+    def test_to_graph_uses_reverse_direction_for_implements(self):
+        diagram = Parser(
+            text="""@startuml
+[ComponentA] --( InterfaceA
+InterfaceB --( [ComponentB]
+@enduml"""
+        ).parse()
+
+        graph = diagram.to_graph()
+
+        self.assertEqual(
+            graph.node_names,
+            ["ComponentA", "ComponentB", "InterfaceA", "InterfaceB"],
+        )
+
+        self.assertEqual(
+            graph.adjacency_matrix,
+            [
+                [0, 0, 0, 0],
+                [0, 0, 0, 1],
+                [1, 0, 0, 0],
+                [0, 0, 0, 0],
+            ],
+        )
+
+    def test_to_graph_is_directional(self):
+        diagram = Parser(
+            text="""@startuml
+[A] -- I
+I -- [B]
+@enduml"""
+        ).parse()
+
+        graph = diagram.to_graph()
+
+        self.assertEqual(
+            graph.node_names,
+            ["A", "B", "I"],
+        )
+
+        self.assertEqual(
+            graph.adjacency_matrix,
+            [
+                [0, 0, 1],
+                [0, 0, 0],
+                [0, 1, 0],
+            ],
+        )
+
+    def test_to_graph_mixed_extends_and_implements(self):
+        diagram = Parser(
+            text="""@startuml
+    [ComponentA] -- InterfaceA
+    [ComponentB] --( InterfaceA
+    @enduml"""
+        ).parse()
+
+        graph = diagram.to_graph()
+
+        # Nodes should include both components and the interface
+        self.assertEqual(
+            graph.node_names,
+            ["ComponentA", "ComponentB", "InterfaceA"],
+        )
+
+        # Expected directions:
+        # ComponentA -- InterfaceA      => ComponentA -> InterfaceA
+        # ComponentB --( InterfaceA     => InterfaceA -> ComponentB
+        self.assertEqual(
+            graph.adjacency_matrix,
+            [
+                # A   B   I
+                [0, 0, 1],  # ComponentA -> InterfaceA
+                [0, 0, 0],  # ComponentB
+                [0, 1, 0],  # InterfaceA -> ComponentB
+            ],
+        )
 
 
 if __name__ == "__main__":

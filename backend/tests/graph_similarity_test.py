@@ -12,7 +12,7 @@ graph_a = Graph(
         [1, 0, 1],
         [0, 1, 0],
     ],
-    component_names=["A", "B", "C"],
+    node_names=["A", "B", "C"],
 )
 
 
@@ -26,7 +26,7 @@ graph_b = Graph(
         [1, 0, 1],
         [1, 1, 0],
     ],
-    component_names=["A", "B", "C"],
+    node_names=["A", "B", "C"],
 )
 
 
@@ -40,7 +40,7 @@ graph_c = Graph(
         [0, 1, 0, 0],
         [0, 0, 0, 0],
     ],
-    component_names=["A", "B", "C", "D"],
+    node_names=["A", "B", "C", "D"],
 )
 
 
