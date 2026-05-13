@@ -4,6 +4,7 @@ from statistics import harmonic_mean
 
 import torch
 from isographs import discretize_greedy, fit_two_sided_partial
+from joblib import Parallel, delayed
 
 from uml_generator.domains.evaluation_models import EvaluationConfig
 from uml_generator.evalutation.code_embedding import CodeEmbedding
@@ -154,21 +155,35 @@ class GraphSimilarity:
         gen_graphs: list[Graph | None],
         ref_graphs: list[Graph],
         masks_by_pair: dict[tuple[int, int], torch.Tensor],
+        n_jobs: int = 1,
     ) -> list[list[float]]:
         self._validate_lengths(names, gen_graphs, ref_graphs)
 
         n = len(names)
         matrix = [[math.nan for _ in range(n)] for _ in range(n)]
+        pairs = [(i, j) for i in range(n) for j in range(n)]
 
-        for i in range(n):
-            for j in range(n):
+        if n_jobs == 1:
+            for i, j in pairs:
                 score = self._compute_pair_safely(
                     first_graph=gen_graphs[i],
                     second_graph=ref_graphs[j],
                     mask_soft=masks_by_pair.get((i, j)),
                     pair_label=(names[i], names[j]),
                 )
-
+                if score is not None:
+                    matrix[i][j] = float(score)
+        else:
+            scores = Parallel(n_jobs=n_jobs, prefer="processes")(
+                delayed(self._compute_pair_safely)(
+                    first_graph=gen_graphs[i],
+                    second_graph=ref_graphs[j],
+                    mask_soft=masks_by_pair.get((i, j)),
+                    pair_label=(names[i], names[j]),
+                )
+                for i, j in pairs
+            )
+            for (i, j), score in zip(pairs, scores):
                 if score is not None:
                     matrix[i][j] = float(score)
 

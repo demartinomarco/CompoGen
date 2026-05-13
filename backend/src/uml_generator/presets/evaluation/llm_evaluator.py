@@ -50,6 +50,7 @@ LOCAL_FAMILY_BIGGEST_MODELS: dict[str, str] = {
 REMOTE_EVALUATE_ALL_MODELS: list[tuple[ModelHost, str]] = [
     (ModelHost.GEMINI, "gemini-3-flash-preview"),
     (ModelHost.OPENAI, "gpt-5.2-2025-12-11"),
+    (ModelHost.MISTRAL, "mistral-large-2512"),
 ]
 
 
@@ -341,6 +342,20 @@ def make_remote_eval_config(host: ModelHost, model: str) -> ModelConfig:
             seed=EVAL_SEED,
             supports_system_prompt=True,
             gemini=_make_gemini_eval_params(),
+        )
+
+    if host == ModelHost.MISTRAL:
+        return ModelConfig(
+            task_type=TaskType.EVALUATION,
+            prompt_format=PromptFormat.CHAT,
+            model_host=host,
+            model=model,
+            few_shot_k=0,
+            grammar_prompting=False,
+            dataset_item="unused-for-evaluation",
+            seed=EVAL_SEED,
+            supports_system_prompt=True,
+            mistral=_make_mistral_eval_params(),
         )
 
     raise ValueError(f"Unsupported remote all-evaluator host: {host}")
