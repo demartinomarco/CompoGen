@@ -19,6 +19,12 @@ class MaskResult:
 
 
 @dataclass(frozen=True)
+class PairMaskResult:
+    item_names: list[str]
+    masks_by_pair: dict[str, list[list[float | None]] | None]
+
+
+@dataclass(frozen=True)
 class LLMBinaryResult:
     eval_type: str
     reference_id: str | None
@@ -27,4 +33,4 @@ class LLMBinaryResult:
     prompt: str
 
 
-EvaluationPayload = SyntaxResult | MatrixResult | MaskResult | LLMBinaryResult
+EvaluationPayload = SyntaxResult | MatrixResult | MaskResult | PairMaskResult | LLMBinaryResult

@@ -13,6 +13,7 @@ from uml_generator.domains.evaluation_payloads import (
     LLMBinaryResult,
     MaskResult,
     MatrixResult,
+    PairMaskResult,
     SyntaxResult,
 )
 from uml_generator.domains.models import ModelConfig
@@ -81,7 +82,9 @@ def _restore_float_matrix(value: Any) -> list[list[float | None]]:
 
 
 def _restore_evaluation_payload(payload: Any) -> EvaluationPayload:
-    if isinstance(payload, (SyntaxResult, MatrixResult, MaskResult, LLMBinaryResult)):
+    if isinstance(
+        payload, (SyntaxResult, MatrixResult, MaskResult, PairMaskResult, LLMBinaryResult)
+    ):
         return payload
 
     if not isinstance(payload, dict):
@@ -97,6 +100,16 @@ def _restore_evaluation_payload(payload: Any) -> EvaluationPayload:
         return SyntaxResult(
             is_valid=bool(payload["is_valid"]),
             errors=[str(error) for error in errors],
+        )
+
+    if "item_names" in payload and "masks_by_pair" in payload:
+        raw_pairs = payload.get("masks_by_pair") or {}
+        return PairMaskResult(
+            item_names=[str(item) for item in payload.get("item_names", [])],
+            masks_by_pair={
+                str(k): None if v is None else _restore_float_matrix(v)
+                for k, v in raw_pairs.items()
+            },
         )
 
     if "item_names" in payload and "matrix" in payload:

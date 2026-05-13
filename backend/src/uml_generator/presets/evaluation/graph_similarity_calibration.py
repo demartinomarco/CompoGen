@@ -1,22 +1,18 @@
-# src/uml_generator/presets/evaluation/graph_similarity_calibration.py
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import torch
 
 from uml_generator.domains.evaluation_models import EvaluationConfig
-from uml_generator.domains.evaluation_payloads import MatrixResult
+from uml_generator.domains.evaluation_payloads import MatrixResult, PairMaskResult
 from uml_generator.domains.models import Experiment, ModelHost
-from uml_generator.evalutation.graph_similarity import (
-    GraphSimilarity,
-    GraphSimilarityMask,
-)
+from uml_generator.evalutation.graph_similarity import GraphSimilarity
 from uml_generator.evalutation.plantuml_parser.graph import Graph
 from uml_generator.evalutation.preparators import GroupEvaluationPreparator
 from uml_generator.evalutation.types import Evaluator
 from uml_generator.evalutation.units import EvaluationUnit, GroupEvaluationUnit
-from uml_generator.presets.evaluation.embedding_common import EMBEDDING_MODELS_TO_TRY
 from uml_generator.presets.evaluation.graph_similarity_mask import (
     parse_graph,
     sanitize_matrix,
@@ -27,6 +23,10 @@ from uml_generator.storage.dataset_store import (
     get_dataset_item,
     get_dataset_store,
 )
+from uml_generator.storage.evaluation_store import load_all_evaluations
+
+EVAL_ROOT_DIR = Path("evaluations")
+CALIBRATION_MASK_EVALUATOR_PREFIX = "graph_similarity_calibration_mask/"
 
 
 @dataclass(frozen=True)
@@ -184,26 +184,45 @@ def is_identity_experiment_for_dataset_and_role(
     )
 
 
-def build_masks_by_pair(
+def load_pair_mask_result(
     *,
-    left_graphs: list[Graph | None],
-    right_graphs: list[Graph],
-    masker: GraphSimilarityMask,
+    dataset_name: str,
+    spec: GraphSimilarityCalibrationMatrixSpec,
+    embedding_model: str,
+) -> PairMaskResult | None:
+    target_name = (
+        f"{CALIBRATION_MASK_EVALUATOR_PREFIX}"
+        f"{dataset_name}_{spec.name}_{embedding_model.replace('/', '_')}"
+    )
+
+    matching = [
+        e
+        for e in load_all_evaluations(EVAL_ROOT_DIR)
+        if e.evaluator_name == target_name and isinstance(e.result, PairMaskResult)
+    ]
+
+    if not matching:
+        return None
+
+    return max(matching, key=lambda e: e.evaluated_at).result
+
+
+def _pair_masks_from_result(
+    pair_mask_result: PairMaskResult,
+    item_names: list[str],
 ) -> dict[tuple[int, int], torch.Tensor]:
     masks_by_pair: dict[tuple[int, int], torch.Tensor] = {}
 
-    for i, left_graph in enumerate(left_graphs):
-        if left_graph is None:
-            continue
+    for i, name_i in enumerate(item_names):
+        for j, name_j in enumerate(item_names):
+            key = f"{name_i}|{name_j}"
+            mask_list = pair_mask_result.masks_by_pair.get(key)
 
-        for j, right_graph in enumerate(right_graphs):
-            try:
-                masks_by_pair[(i, j)] = masker.compute_mask(
-                    first_graph=left_graph,
-                    second_graph=right_graph,
-                )
-            except Exception as exc:
-                print(f"Failed to compute mask for pair ({i}, {j}): {exc}")
+            if mask_list is None:
+                continue
+
+            tensor = torch.tensor(mask_list, dtype=torch.float32)
+            masks_by_pair[(i, j)] = tensor
 
     return masks_by_pair
 
@@ -212,7 +231,8 @@ def make_graph_similarity_calibration_evaluator(
     *,
     spec: GraphSimilarityCalibrationMatrixSpec,
     similarity: GraphSimilarity,
-    masker: GraphSimilarityMask,
+    pair_mask_result: PairMaskResult | None,
+    n_jobs: int = -1,
 ) -> Evaluator:
     def graph_similarity_calibration_evaluator(
         _: EvaluationConfig,
@@ -240,27 +260,24 @@ def make_graph_similarity_calibration_evaluator(
             if right_diagram is None:
                 continue
 
-            left_graph = parse_graph(experiment.generated_diagram)
             right_graph = parse_graph(right_diagram)
-
             if right_graph is None:
                 continue
 
             names.append(dataset_item_name)
-            left_graphs.append(left_graph)
+            left_graphs.append(parse_graph(experiment.generated_diagram))
             right_graphs.append(right_graph)
 
-        masks_by_pair = build_masks_by_pair(
-            left_graphs=left_graphs,
-            right_graphs=right_graphs,
-            masker=masker,
-        )
+        masks_by_pair: dict[tuple[int, int], torch.Tensor] = {}
+        if pair_mask_result is not None:
+            masks_by_pair = _pair_masks_from_result(pair_mask_result, names)
 
         matrix = similarity.compute_similarity_matrix(
             names=names,
             gen_graphs=left_graphs,
             ref_graphs=right_graphs,
             masks_by_pair=masks_by_pair,
+            n_jobs=n_jobs,
         )
 
         return MatrixResult(
@@ -277,7 +294,7 @@ def run_graph_similarity_calibration_matrix(
     spec: GraphSimilarityCalibrationMatrixSpec,
     embedding_model: str,
     similarity: GraphSimilarity,
-    masker: GraphSimilarityMask,
+    pair_mask_result: PairMaskResult | None,
 ) -> None:
     run_evaluation(
         filter=lambda e: is_identity_experiment_for_dataset_and_role(
@@ -293,7 +310,7 @@ def run_graph_similarity_calibration_matrix(
         evaluator=make_graph_similarity_calibration_evaluator(
             spec=spec,
             similarity=similarity,
-            masker=masker,
+            pair_mask_result=pair_mask_result,
         ),
         skip_completed=False,
     )
@@ -302,13 +319,7 @@ def run_graph_similarity_calibration_matrix(
 def compute_graph_similarity_calibration_matrices() -> None:
     embedding_model = "Qwen/Qwen3-Embedding-4B"
 
-    config = EvaluationConfig(
-        model_config=None,
-        embedding_model=embedding_model,
-    )
-
     similarity = GraphSimilarity()
-    masker = GraphSimilarityMask(config)
 
     for dataset_name in dataset_names():
         specs = make_unique_specs_for_dataset(dataset_name)
@@ -319,10 +330,22 @@ def compute_graph_similarity_calibration_matrices() -> None:
                 f"{dataset_name} [{spec_index}/{len(specs)}] {spec.name}"
             )
 
+            pair_mask_result = load_pair_mask_result(
+                dataset_name=dataset_name,
+                spec=spec,
+                embedding_model=embedding_model,
+            )
+
+            if pair_mask_result is None:
+                print(
+                    f"  Warning: no stored mask found for {dataset_name} {spec.name}, "
+                    "running without masks (similarity scores will be unreliable)"
+                )
+
             run_graph_similarity_calibration_matrix(
                 dataset_name=dataset_name,
                 spec=spec,
                 embedding_model=embedding_model,
                 similarity=similarity,
-                masker=masker,
+                pair_mask_result=pair_mask_result,
             )
