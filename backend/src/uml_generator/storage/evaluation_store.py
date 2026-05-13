@@ -113,9 +113,11 @@ def _restore_evaluation_payload(payload: Any) -> EvaluationPayload:
         )
 
     if "item_names" in payload and "matrix" in payload:
+        raw_ref = payload.get("ref_names")
         return MatrixResult(
             item_names=[str(item) for item in payload.get("item_names", [])],
             matrix=_restore_float_matrix(payload.get("matrix")),
+            ref_names=[str(r) for r in raw_ref] if raw_ref else None,
         )
 
     if "masks_by_dataset_item" in payload:

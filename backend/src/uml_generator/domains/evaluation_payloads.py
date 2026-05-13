@@ -11,6 +11,7 @@ class SyntaxResult:
 class MatrixResult:
     item_names: list[str]
     matrix: list[list[float | None]]
+    ref_names: list[str] | None = None
 
 
 @dataclass(frozen=True)
