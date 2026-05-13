@@ -82,7 +82,7 @@ class GraphSimilarityMask:
 
 class GraphSimilarity:
     MATCHING_CONFIG = dict(
-        steps=10000,
+        steps=5000,
         lr=0.1,
         loss_type="bce",
         lambda_kl=0.1,

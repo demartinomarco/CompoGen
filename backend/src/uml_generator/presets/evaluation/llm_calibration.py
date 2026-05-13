@@ -198,11 +198,11 @@ POLIMI_INCORRECT_EXTRINSIC_SPECS: tuple[CalibrationPairSpec, ...] = (
 )
 
 LISSA_CORRECT_EXTRINSIC_SPECS: tuple[CalibrationPairSpec, ...] = (
-    # base 0 as reference and base 0 shuffle as candidate
+    # base 0 as reference and details 0 as candidate (lissa has no shuffle variant)
     CalibrationPairSpec(
         pair_kind="correct",
         reference_role=DiagramRole(tag="base", version=0),
-        candidate_role=DiagramRole(tag="shuffle", version=0),
+        candidate_role=DiagramRole(tag="details", version=0),
     ),
 )
 
