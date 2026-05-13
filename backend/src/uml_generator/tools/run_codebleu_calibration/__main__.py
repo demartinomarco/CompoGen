@@ -1,0 +1,3 @@
+from uml_generator.presets.evaluation.codebleu_calibration import compute_codebleu_calibration_matrices
+
+compute_codebleu_calibration_matrices()
