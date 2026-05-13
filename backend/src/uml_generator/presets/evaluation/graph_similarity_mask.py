@@ -4,6 +4,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from joblib import Parallel, delayed
+
 from uml_generator.domains.evaluation_models import EvaluationConfig
 from uml_generator.domains.evaluation_payloads import MaskResult
 from uml_generator.domains.models import Experiment
@@ -72,10 +74,48 @@ def parse_graph(text: str) -> Graph | None:
         return None
 
 
+def _compute_mask_for_experiment(
+    experiment: Experiment,
+    reference_selector: ReferenceSelector,
+    masker: GraphSimilarityMask,
+) -> tuple[str, list[list[float | None]] | None]:
+    """Compute the similarity mask for a single experiment.
+
+    Returns (dataset_item_name, mask_list), where mask_list is None when the
+    reference is unavailable (caller should skip the item entirely) and
+    [[None]] when parsing fails.
+
+    This is a module-level function so joblib threads can call it without
+    pickling a closure.  The masker is shared across threads; PyTorch
+    read-only inference releases the GIL and is thread-safe.
+    """
+    dataset_item_name = experiment.model_config.dataset_item
+    item = get_dataset_item(dataset_item_name)
+    reference = reference_selector(item)
+
+    if reference is None:
+        return dataset_item_name, None
+
+    generated_graph = parse_graph(experiment.generated_diagram)
+    reference_graph = parse_graph(reference)
+
+    if generated_graph is None or reference_graph is None:
+        return dataset_item_name, [[None]]
+
+    mask = masker.compute_mask(
+        first_graph=generated_graph,
+        second_graph=reference_graph,
+    )
+
+    mask_list = mask.float().cpu().numpy().tolist()
+    return dataset_item_name, sanitize_matrix(mask_list)
+
+
 def make_mask_evaluator(
     *,
     masker: GraphSimilarityMask,
     reference_selector: ReferenceSelector,
+    n_jobs: int = -1,
 ) -> Evaluator:
     def mask_evaluator(
         config: EvaluationConfig,
@@ -84,34 +124,21 @@ def make_mask_evaluator(
         if not isinstance(unit, GroupEvaluationUnit):
             raise TypeError("mask_evaluator requires GroupEvaluationUnit")
 
-        masks_by_dataset_item: dict[str, list[list[float]]] = {}
+        results: list[tuple[str, list[list[float | None]] | None]] = Parallel(
+            n_jobs=n_jobs,
+            prefer="threads",
+        )(
+            delayed(_compute_mask_for_experiment)(experiment, reference_selector, masker)
+            for experiment in unit.experiments
+        )
 
-        for experiment in unit.experiments:
-            dataset_item_name = experiment.model_config.dataset_item
-            item = get_dataset_item(dataset_item_name)
-            reference = reference_selector(item)
-
-            if reference is None:
-                continue
-
-            generated_graph = parse_graph(experiment.generated_diagram)
-            reference_graph = parse_graph(reference)
-
-            if generated_graph is None or reference_graph is None:
-                masks_by_dataset_item[dataset_item_name] = [[None]]
-                continue
-
-            mask = masker.compute_mask(
-                first_graph=generated_graph,
-                second_graph=reference_graph,
-            )
-
-            mask_list = mask.float().cpu().numpy().tolist()
-            mask_list = sanitize_matrix(mask_list)
-
-            masks_by_dataset_item[dataset_item_name] = mask_list
-
-        return MaskResult(masks_by_dataset_item=masks_by_dataset_item)
+        return MaskResult(
+            masks_by_dataset_item={
+                name: mask
+                for name, mask in results
+                if mask is not None
+            }
+        )
 
     return mask_evaluator
 
