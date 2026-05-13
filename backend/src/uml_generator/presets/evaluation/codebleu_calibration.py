@@ -17,7 +17,7 @@ from uml_generator.presets.evaluation.embedding_calibration import (
 from uml_generator.presets.evaluation.embedding_common import require_group_unit
 from uml_generator.presets.evaluation.matrix_common import compute_pairwise_matrix
 from uml_generator.runners.evaluation_runner import run_evaluation
-from uml_generator.storage.dataset_store import get_dataset_item
+from uml_generator.storage.dataset_store import get_dataset_item, get_dataset_store
 
 
 def group_id_for_codebleu_calibration(experiment: Experiment) -> str:
@@ -35,6 +35,7 @@ def make_codebleu_calibration_preparator() -> GroupEvaluationPreparator:
 def make_codebleu_calibration_evaluator(
     *,
     spec: CalibrationMatrixSpec,
+    dataset_name: str,
     evaluator: CodeBLEUDiagramEvaluator,
 ) -> Evaluator:
     def codebleu_calibration_evaluator(
@@ -43,27 +44,47 @@ def make_codebleu_calibration_evaluator(
     ) -> MatrixResult:
         group_unit = require_group_unit(unit, "codebleu_calibration_evaluator")
 
-        references: list[str] = []
-        kept_experiments: list[Experiment] = []
-
-        for experiment in group_unit.experiments:
-            item = get_dataset_item(experiment.model_config.dataset_item)
-            reference = diagram_at_index(item, spec.left.index)
-
-            if reference is None:
-                continue
-
-            references.append(reference)
-            kept_experiments.append(experiment)
-
-        return MatrixResult(
-            item_names=[e.model_config.dataset_item for e in kept_experiments],
-            matrix=compute_pairwise_matrix(
-                generated_diagrams=[e.generated_diagram for e in kept_experiments],
-                references=references,
-                score_pair=evaluator.evaluate,
-            ),
+        # Generated: experiments at spec.right.index, sorted by item key for alignment
+        gen_experiments: list[Experiment] = sorted(
+            [
+                e for e in group_unit.experiments
+                if diagram_at_index(
+                    get_dataset_item(e.model_config.dataset_item), spec.right.index
+                ) is not None
+            ],
+            key=lambda e: e.model_config.dataset_item,
         )
+
+        if not gen_experiments:
+            return MatrixResult(item_names=[], matrix=[])
+
+        # References: ALL items in dataset with spec.left.index, sorted by key
+        ref_entries = sorted(
+            [
+                (key, item) for key, item in get_dataset_store().items()
+                if item.dataset_name == dataset_name
+                and diagram_at_index(item, spec.left.index) is not None
+            ],
+            key=lambda kv: kv[0],
+        )
+
+        if not ref_entries:
+            return MatrixResult(item_names=[], matrix=[])
+
+        references = [diagram_at_index(item, spec.left.index) for _, item in ref_entries]
+        ref_names = [key for key, _ in ref_entries]
+        gen_names = [e.model_config.dataset_item for e in gen_experiments]
+
+        matrix = compute_pairwise_matrix(
+            generated_diagrams=[e.generated_diagram for e in gen_experiments],
+            references=references,
+            score_pair=evaluator.evaluate,
+        )
+
+        if gen_names == ref_names:
+            return MatrixResult(item_names=gen_names, matrix=matrix)
+
+        return MatrixResult(item_names=gen_names, matrix=matrix, ref_names=ref_names)
 
     return codebleu_calibration_evaluator
 
@@ -84,6 +105,7 @@ def run_codebleu_calibration_matrix(
         evaluator_name=f"codebleu_calibration/{dataset_name}_{spec.name}",
         evaluator=make_codebleu_calibration_evaluator(
             spec=spec,
+            dataset_name=dataset_name,
             evaluator=evaluator,
         ),
     )
