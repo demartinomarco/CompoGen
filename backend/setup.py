@@ -46,6 +46,7 @@ setup(
             "uml-llm-eval-chatgpt=uml_generator.tools.run_llm_eval_chatgpt.__main__:main",
             "uml-llm-eval-mistral=uml_generator.tools.run_llm_eval_mistral.__main__:main",
             "uml-code-bleu-mistral=uml_generator.tools.run_code_bleu.__main__:main",
+            "uml-code-bleu-calibration=uml_generator.tools.run_codebleu_calibration.__main__:main",
         ],
     },
     include_package_data=True,
