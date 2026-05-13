@@ -166,21 +166,59 @@ POLIMI_CORRECT_EXTRINSIC_SPECS: tuple[CalibrationPairSpec, ...] = (
         reference_role=DiagramRole(tag="base", version=1),
         candidate_role=DiagramRole(tag="base", version=0),
     ),
-    # base 0 as reference and base 0 shuffle as candidate
+    # base 0 as reference and shuffle 0 as candidate
     CalibrationPairSpec(
         pair_kind="correct",
         reference_role=DiagramRole(tag="base", version=0),
         candidate_role=DiagramRole(tag="shuffle", version=0),
     ),
-    # base 1 as reference and base 1 shuffle as candidate
+    # base 1 as reference and shuffle 1 as candidate
     CalibrationPairSpec(
         pair_kind="correct",
         reference_role=DiagramRole(tag="base", version=1),
         candidate_role=DiagramRole(tag="shuffle", version=1),
     ),
+    # base 0 as reference and rename 0 as candidate
+    CalibrationPairSpec(
+        pair_kind="correct",
+        reference_role=DiagramRole(tag="base", version=0),
+        candidate_role=DiagramRole(tag="rename", version=0),
+    ),
+    # base 1 as reference and rename 1 as candidate
+    CalibrationPairSpec(
+        pair_kind="correct",
+        reference_role=DiagramRole(tag="base", version=1),
+        candidate_role=DiagramRole(tag="rename", version=1),
+    ),
+    # base 0 as reference and shuffle_rename 0 as candidate
+    CalibrationPairSpec(
+        pair_kind="correct",
+        reference_role=DiagramRole(tag="base", version=0),
+        candidate_role=DiagramRole(tag="shuffle_rename", version=0),
+    ),
+    # base 1 as reference and shuffle_rename 1 as candidate
+    CalibrationPairSpec(
+        pair_kind="correct",
+        reference_role=DiagramRole(tag="base", version=1),
+        candidate_role=DiagramRole(tag="shuffle_rename", version=1),
+    ),
 )
 
 POLIMI_INCORRECT_EXTRINSIC_SPECS: tuple[CalibrationPairSpec, ...] = (
+    # base 0 as reference and base 0 of the other item as candidate (same role, different spec)
+    CalibrationPairSpec(
+        pair_kind="incorrect",
+        reference_role=DiagramRole(tag="base", version=0),
+        candidate_role=DiagramRole(tag="base", version=0),
+        candidate_from_other_item=True,
+    ),
+    # base 1 as reference and base 1 of the other item as candidate (same role, different spec)
+    CalibrationPairSpec(
+        pair_kind="incorrect",
+        reference_role=DiagramRole(tag="base", version=1),
+        candidate_role=DiagramRole(tag="base", version=1),
+        candidate_from_other_item=True,
+    ),
     # base 0 as reference and base 1 of the other item as candidate
     CalibrationPairSpec(
         pair_kind="incorrect",
@@ -195,14 +233,48 @@ POLIMI_INCORRECT_EXTRINSIC_SPECS: tuple[CalibrationPairSpec, ...] = (
         candidate_role=DiagramRole(tag="base", version=0),
         candidate_from_other_item=True,
     ),
+    # base 0 as reference and rename 0 of the other item as candidate
+    CalibrationPairSpec(
+        pair_kind="incorrect",
+        reference_role=DiagramRole(tag="base", version=0),
+        candidate_role=DiagramRole(tag="rename", version=0),
+        candidate_from_other_item=True,
+    ),
+    # base 1 as reference and rename 1 of the other item as candidate
+    CalibrationPairSpec(
+        pair_kind="incorrect",
+        reference_role=DiagramRole(tag="base", version=1),
+        candidate_role=DiagramRole(tag="rename", version=1),
+        candidate_from_other_item=True,
+    ),
+    # base 0 as reference and shuffle 0 of the other item as candidate
+    CalibrationPairSpec(
+        pair_kind="incorrect",
+        reference_role=DiagramRole(tag="base", version=0),
+        candidate_role=DiagramRole(tag="shuffle", version=0),
+        candidate_from_other_item=True,
+    ),
+    # base 1 as reference and shuffle 1 of the other item as candidate
+    CalibrationPairSpec(
+        pair_kind="incorrect",
+        reference_role=DiagramRole(tag="base", version=1),
+        candidate_role=DiagramRole(tag="shuffle", version=1),
+        candidate_from_other_item=True,
+    ),
 )
 
 LISSA_CORRECT_EXTRINSIC_SPECS: tuple[CalibrationPairSpec, ...] = (
-    # base 0 as reference and details 0 as candidate (lissa has no shuffle variant)
+    # base 0 as reference and details 0 as candidate (only teammates has details)
     CalibrationPairSpec(
         pair_kind="correct",
         reference_role=DiagramRole(tag="base", version=0),
         candidate_role=DiagramRole(tag="details", version=0),
+    ),
+    # details 0 as reference and base 0 as candidate
+    CalibrationPairSpec(
+        pair_kind="correct",
+        reference_role=DiagramRole(tag="details", version=0),
+        candidate_role=DiagramRole(tag="base", version=0),
     ),
 )
 
@@ -211,6 +283,20 @@ LISSA_INCORRECT_EXTRINSIC_SPECS: tuple[CalibrationPairSpec, ...] = (
     CalibrationPairSpec(
         pair_kind="incorrect",
         reference_role=DiagramRole(tag="base", version=0),
+        candidate_role=DiagramRole(tag="base", version=0),
+        candidate_from_other_item=True,
+    ),
+    # base 0 as reference and details 0 of the other item (teammates) as candidate
+    CalibrationPairSpec(
+        pair_kind="incorrect",
+        reference_role=DiagramRole(tag="base", version=0),
+        candidate_role=DiagramRole(tag="details", version=0),
+        candidate_from_other_item=True,
+    ),
+    # details 0 as reference (teammates only) and base 0 of the other item as candidate
+    CalibrationPairSpec(
+        pair_kind="incorrect",
+        reference_role=DiagramRole(tag="details", version=0),
         candidate_role=DiagramRole(tag="base", version=0),
         candidate_from_other_item=True,
     ),
