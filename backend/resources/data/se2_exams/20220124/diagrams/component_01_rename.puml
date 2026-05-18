@@ -1,0 +1,22 @@
+@startuml
+[Self Service Terminal] --( Identity_Verification_I
+[Self Service Terminal] --( Currency_Exchange_I
+[Point Of Sale Client] --( Identity_Verification_I
+[Point Of Sale Client] --( Currency_Exchange_I
+[Identity Verification Module] -- Identity_Verification_I
+[Identity Verification Module] --( Profile_Information_I
+[Ledger Processing Unit] -- Currency_Exchange_I
+[Ledger Processing Unit] --( Profile_Information_I
+[Ledger Processing Unit] --( Ledger_Record_I
+[Vendor Interface] --( Purchase_Processing_I
+[Merchant Management System] -- Purchase_Processing_I
+[Merchant Management System] --( Vendor_Registry_I
+[Merchant Management System] --( Ledger_Record_I
+[Persistence Layer] -- Profile_Information_I
+[Persistence Layer] -- Vendor_Registry_I
+[Persistence Layer] -- Ledger_Record_I
+[Reporting Proxy] -- Business_Intelligence_I
+[Reporting Proxy] --( Vendor_Registry_I
+[Reporting Proxy] --( Ledger_Record_I
+[External Insight Provider] --( Business_Intelligence_I
+@enduml

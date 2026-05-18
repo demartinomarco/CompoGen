@@ -1,0 +1,20 @@
+@startuml
+[Admission Manager] -- Admission_I
+[Admission Manager] --( Application_Data_I
+[Admission Manager] --( Registration_Data_I
+[Admission Manager] --( Email_I
+[Email Service] -- Email_I
+[Storage] -- User_Data_I
+[Storage] -- Registration_Data_I
+[Storage] -- Application_Data_I
+[Child Registration Manager] -- Child_Registration_I
+[Child Registration Manager] --( Registration_Data_I
+[Child Registration Manager] --( Authentication_I
+[Authentication System] -- Authentication_I
+[Authentication System] --( User_Data_I
+[Parent App] --( Authentication_I
+[Parent App] --( Child_Registration_I
+[Parent App] --( Admission_I
+[School Admin App] --( Authentication_I
+[School Admin App] --( Admission_I
+@enduml

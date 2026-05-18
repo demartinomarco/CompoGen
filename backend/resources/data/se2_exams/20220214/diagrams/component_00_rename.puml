@@ -1,0 +1,19 @@
+@startuml
+[Alert Dispatcher] --( Alert_Broadcast_I
+[Alert Dispatcher] -- Alert_Controller_I
+[Virtual Bidder Client] -- Alert_Broadcast_I
+[Virtual Bidder Client] -- Bidder_Engagement_I
+[Virtual Bidder Client] --( Bidding_Processor_I
+[Bidding Engine] --( Alert_Controller_I
+[Bidding Engine] -- Bidding_Processor_I
+[Bidding Engine] --( Visual_Display_I
+[Bidding Engine] --( Data_Persistence_I
+[Floor Display Unit] -- Visual_Display_I
+[Event Configuration Suite] --( Bidding_Processor_I
+[Event Configuration Suite] -- Event_Setup_I
+[Event Configuration Suite] --( Auction_Control_I
+[Auction Orchestrator] -- Auction_Control_I
+[Auction Orchestrator] --( Data_Persistence_I
+[Persistence Repository] -- Data_Persistence_I
+[Persistence Repository] -- External_Analytics_I
+@enduml

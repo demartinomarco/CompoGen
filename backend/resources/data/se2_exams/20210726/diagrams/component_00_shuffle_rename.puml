@@ -1,0 +1,27 @@
+@startuml
+[Perimeter Monitoring Engine] --( Alert_Dispatcher_I
+[Information Repository] -- Data_Retrieval_I
+[Soil Moisture Evaluator] --( Data_Retrieval_I
+[Notification Manager] -- Alert_Dispatcher_I
+[Visual Feed Controller] -- Optical_Input_I
+[Soil Moisture Evaluator] -- Moisture_Logic_I
+[Agricultural Parameters Hub] --( Data_Retrieval_I
+[Irrigation Controller] -- Irrigation_Control_I
+[Perimeter Monitoring Engine] --( Optical_Input_I
+[Notification Manager] --( Message_Relay_I
+[Hardware Telemetry Adapter] -- Telemetry_Access_I
+[Perimeter Monitoring Engine] --( Visual_Analysis_I
+[System Settings Portal] --( Field_Setup_I
+[Perimeter Monitoring Engine] --( Data_Retrieval_I
+[Computer Vision Processor] -- Visual_Analysis_I
+[Perimeter Monitoring Engine] -- Surveillance_Policy_I
+[Agricultural Parameters Hub] -- Field_Setup_I
+[Audible Warning Device] -- Sound_Signal_I
+[Agricultural Parameters Hub] --( Surveillance_Policy_I
+[Messaging Gateway] -- Message_Relay_I
+[Soil Moisture Evaluator] --( Irrigation_Control_I
+[Soil Moisture Evaluator] --( Telemetry_Access_I
+[System Settings Portal] -- Operator_Dashboard_I
+[Agricultural Parameters Hub] --( Moisture_Logic_I
+[Notification Manager] --( Sound_Signal_I
+@enduml

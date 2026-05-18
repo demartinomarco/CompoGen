@@ -1,0 +1,17 @@
+@startuml
+[Feature Coordinator] --( Actuator_Manager_I
+[Adaptive Cruise Control] -- Feature_I
+[Feature Coordinator] -- Data_I
+[Simple Logger] -- Data_I
+[Automated Lane Keeping] -- Feature_I
+[Automated Emergency Braking] -- Feature_I
+[External Inputs Manager] --( Data_I
+[External Inputs Manager] -- Sensor_Manager_I
+[Feature Coordinator] --( Feature_I
+[External Inputs Manager] --( Sensor_I
+[External Inputs Manager] --( Steering_Wheel_I
+[Actuator Manager] --( Actuator_I
+[External Inputs Manager] -- Steering_Wheel_Detection_I
+[External Inputs Manager] -- Engagement_Button_I
+[Actuator Manager] -- Actuator_Manager_I
+@enduml

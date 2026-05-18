@@ -1,0 +1,20 @@
+@startuml
+[Car Monitor] --( Data_Collection_I
+[Parking Monitor] -- Data_Collection_I
+[Parking Monitor] -- Parking_I
+[Parking Monitor] -- User_Update_I
+[Parking Monitor] --( Park_Update_I
+[Parking Monitor] --( Data_Storage_I
+[Data Storage] -- Data_Storage_I
+[Driver GUI] --( Parking_I
+[Driver GUI] -- User_I
+[Driver GUI] --( User_Request_I
+[Driver GUI] -- Notification_I
+[User Request Manager] --( User_Update_I
+[User Request Manager] -- Park_Update_I
+[User Request Manager] --( Data_Storage_I
+[User Request Manager] -- User_Request_I
+[User Request Manager] --( Notification_Manager_I
+[Notification Manager] -- Notification_Manager_I
+[Notification Manager] --( Notification_I
+@enduml

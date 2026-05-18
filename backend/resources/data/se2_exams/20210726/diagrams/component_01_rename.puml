@@ -1,0 +1,24 @@
+@startuml
+[Operator Dashboard] --( System_Settings_I
+[Operator Dashboard] -- Alert_Broadcast_I
+[Policy Manager] -- System_Settings_I
+[Policy Manager] --( Botanical_Profile_I
+[Policy Manager] --( Telemetry_Stream_I
+[Policy Manager] --( Monitor_Adjustment_I
+[Policy Manager] --( Optic_Calibration_I
+[Environmental Monitor] -- Monitor_Adjustment_I
+[Environmental Monitor] --( Telemetry_Stream_I
+[Visual Observer] -- Optic_Calibration_I
+[Visual Observer] --( Visual_Feed_I
+[Alert Dispatcher] --( Visual_Feed_I
+[Alert Dispatcher] --( Botanical_Profile_I
+[Alert Dispatcher] --( Alert_Broadcast_I
+[Alert Dispatcher] --( Optic_Calibration_I
+[Hydration Logic] --( Telemetry_Stream_I
+[Hydration Logic] --( Botanical_Profile_I
+[Hydration Logic] --( Hydration_Command_I
+[Watering Hardware] -- Hydration_Command_I
+[Data Repository] -- Telemetry_Stream_I
+[Data Repository] -- Visual_Feed_I
+[Data Repository] -- Botanical_Profile_I
+@enduml

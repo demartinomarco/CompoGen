@@ -1,0 +1,19 @@
+@startuml
+[Discovery Engine] --( Data_Retrieval_I
+[Identity Registry] -- Account_Creation_I
+[Event Inventory Controller] --( Data_Retrieval_I
+[Event Inventory Controller] -- Inventory_Management_I
+[Personalization Logic] --( Email_Notification_I
+[Personalization Logic] --( Mobile_Messaging_I
+[Personalization Logic] --( Data_Retrieval_I
+[Identity Registry] --( Data_Retrieval_I
+[Discovery Engine] -- Discovery_Query_I
+[Client Interface Portal] --( Account_Creation_I
+[Client Interface Portal] --( Authentication_Session_I
+[Identity Registry] -- Geographic_Location_I
+[Persistence Storage Service] -- Data_Retrieval_I
+[Organizer Dashboard] --( Inventory_Management_I
+[Identity Registry] -- Authentication_Session_I
+[Client Interface Portal] --( Discovery_Query_I
+[Client Interface Portal] --( Geographic_Location_I
+@enduml

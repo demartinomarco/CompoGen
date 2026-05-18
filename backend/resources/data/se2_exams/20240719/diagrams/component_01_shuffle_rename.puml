@@ -1,0 +1,21 @@
+@startuml
+[Mission Control Orchestrator] --( Steering_Adjustment_I
+[Mission Control Orchestrator] --( Manual_Input_I
+[Driver Input Interface] -- Steering_Adjustment_I
+[Mission Control Orchestrator] -- Processing_Trigger_I
+[Alert Notification Module] -- Safety_Alert_I
+[Mission Control Orchestrator] --( Safety_Alert_I
+[Autonomous Logic Modules] --( Perception_Stream_I
+[Data Archiving Service] -- Processing_Trigger_I
+[Mission Control Orchestrator] --( Control_Instruction_I
+[Autonomous Logic Modules] -- Logic_Execution_I
+[Mission Control Orchestrator] --( Perception_Stream_I
+[Environment Perception Units] --( Processing_Trigger_I
+[Mission Control Orchestrator] --( Logic_Execution_I
+[Mechanical Execution Units] -- Control_Instruction_I
+[Persistence Repository] -- Persistence_Access_I
+[Data Archiving Service] --( Perception_Stream_I
+[Data Archiving Service] --( Persistence_Access_I
+[Environment Perception Units] -- Perception_Stream_I
+[Driver Input Interface] -- Manual_Input_I
+@enduml

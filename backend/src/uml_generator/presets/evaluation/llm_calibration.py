@@ -322,7 +322,7 @@ class LLMCalibrationPreparator:
         for dataset_name, items in items_by_dataset.items():
             dataset_key = dataset_name.lower()
 
-            if dataset_key == "polimi_exams":
+            if dataset_key == "se2_exams":
                 pair_specs = (
                     POLIMI_CORRECT_EXTRINSIC_SPECS + POLIMI_INCORRECT_EXTRINSIC_SPECS
                 )

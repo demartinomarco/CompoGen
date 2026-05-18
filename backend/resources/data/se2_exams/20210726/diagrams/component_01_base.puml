@@ -1,0 +1,24 @@
+@startuml
+[Farmer App] --( Configuration_I
+[Farmer App] -- Notification_I
+[Configuration System] -- Configuration_I
+[Configuration System] --( Plant_Data_I
+[Configuration System] --( Sensor_Data_I
+[Configuration System] --( Configure_Sensor_I
+[Configuration System] --( Configure_Camera_I
+[Sensor] -- Configure_Sensor_I
+[Sensor] --( Sensor_Data_I
+[Camera] -- Configure_Camera_I
+[Camera] --( Camera_Data_I
+[Alarm System] --( Camera_Data_I
+[Alarm System] --( Plant_Data_I
+[Alarm System] --( Notification_I
+[Alarm System] --( Configure_Camera_I
+[Irrigation Engine] --( Sensor_Data_I
+[Irrigation Engine] --( Plant_Data_I
+[Irrigation Engine] --( Irrigation_Control_I
+[Irrigation System] -- Irrigation_Control_I
+[Storage] -- Sensor_Data_I
+[Storage] -- Camera_Data_I
+[Storage] -- Plant_Data_I
+@enduml

@@ -1,0 +1,27 @@
+@startuml
+[Media Discovery Service] -- Data_Retrieval_I
+[Broadcast Coordinator] -- Media_Transmission_I
+[Faculty Content Portal] --( Content_Submission_I
+[Subject Categorization Module] -- Thematic_Reference_I
+[Identity Control Center] -- Data_Retrieval_I
+[Student Dashboard Interface] --( Authentication_Session_I
+[Student Dashboard Interface] --( Catalog_Navigation_I
+[Broadcast Coordinator] --( Mail_Relay_I
+[Media Discovery Service] -- Catalog_Navigation_I
+[Asset Ingestion Gateway] -- Content_Submission_I
+[Broadcast Coordinator] --( External_Media_Adapter_I
+[Identity Control Center] -- Authentication_Session_I
+[Shared Annotation Engine]--( Alert_Dispatch_I
+[Broadcast Coordinator] -- Data_Retrieval_I
+[Asset Ingestion Gateway] -- Data_Retrieval_I
+[Broadcast Coordinator] -- Collaborative_Viewing_I
+[Student Dashboard Interface] -- Alert_Dispatch_I
+[Automated Classification Engine] -- Data_Retrieval_I
+[Student Dashboard Interface] --( Collaborative_Viewing_I
+[Persistence Repository] -- Data_Retrieval_I
+[Faculty Content Portal] --( Authentication_Session_I
+[Faculty Content Portal] --( Thematic_Reference_I
+[Shared Annotation Engine]-- Annotation_Service_I
+[Student Dashboard Interface] --(Media_Transmission_I
+[Subject Categorization Module] -- Data_Retrieval_I
+@enduml

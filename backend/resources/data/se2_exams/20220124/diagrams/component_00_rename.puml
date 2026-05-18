@@ -1,0 +1,17 @@
+@startuml
+[Terminal Interface Module] -- Terminal_Service_I
+[Terminal Interface Module] --( Identity_Provider_I
+[Terminal Interface Module] --( Festival_Control_I
+[Point Of Sale Client] --( Identity_Provider_I
+[Identity Registry] -- Identity_Provider_I
+[Point Of Sale Client] -- Transaction_Processor_I
+[Point Of Sale Client] --( Festival_Control_I
+[Vendor Transaction Portal] -- Vendor_Terminal_I
+[Vendor Transaction Portal] -- Festival_Control_I
+[Identity Registry] --( Data_Persistence_I
+[Festival Operations Hub] -- Festival_Control_I
+[Festival Operations Hub] --( Data_Persistence_I
+[Festival Operations Hub] --( Reporting_Integration_I
+[Festival Operations Hub] --( Reporting_Integration_I
+[Ledger Persistence Engine] -- Data_Persistence_I
+@enduml

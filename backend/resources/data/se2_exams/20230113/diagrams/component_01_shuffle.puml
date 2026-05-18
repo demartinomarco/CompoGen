@@ -1,0 +1,32 @@
+@startuml
+[Storage] -- User_Storage_I
+[Group Manager] --( User_Manager_I
+[Media Manager] --( Media_Storage_I
+[Audio Translator] -- Translation_I
+[Storage] -- Annotation_Storage_I
+[User Manager] -- Authorization_I
+[PubCoReader App] --( Chat_I
+[Group Manager] -- Group_I
+[Media Manager] --( Translation_I
+[Group Manager] --( Notification_I
+[Media Manager] -- Media_I
+[Notification Gateway] --( Live_Update_I
+[Chat Manager] --( Notification_I
+[Storage] -- Group_Storage_I
+[Annotation Manager] -- Annotation_I
+[Chat Manager] -- Chat_I
+[PubCoReader App] --( Media_I
+[Group Manager] --( Group_Storage_I
+[Annotation Manager] --( Notification_I
+[PubCoReader App] --( Annotation_I
+[Annotation Manager] --( Annotation_Storage_I
+[Chat Manager] --( Chat_Storage_I
+[PubCoReader App] --( Authorization_I
+[Notification Gateway] -- Notification_I
+[User Manager] -- User_Manager_I
+[User Manager] --( User_Storage_I
+[Storage] -- Chat_Storage_I
+[PubCoReader App] -- Live_Update_I
+[PubCoReader App] --( Group_I
+[Storage] -- Media_Storage_I
+@enduml
