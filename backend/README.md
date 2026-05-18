@@ -1,0 +1,231 @@
+# CompoGen: Automatic Generation and Evaluation of Component Diagrams
+
+> Replication package for the paper *"CompoGen: Automatic Generation and Evaluation of Component Diagrams"*, submitted at the 20th International Symposium on Empirical Software Engineering and Measurement (ESEM 2026).
+
+## Overview
+
+**CompoGen** is an empirical framework for the automated generation and multi-dimensional evaluation of UML component diagrams from informal natural language specifications using Large Language Models (LLMs).
+
+The study investigates how prompting strategies, grammar-based constraints, and model selection affect the quality of generated diagrams, and proposes an evaluation pipeline that combines syntactic, semantic, and structural metrics to enable reproducible, scalable assessment without relying on manual inspection.
+
+Over **15,640 diagrams** were generated and evaluated across a diverse set of open-source and closed-source LLMs.
+
+### Pipeline
+
+```
+Natural Language           Prompt             LLM
+  Specification    ──►   Construction   ──►  Inference  ──►  PlantUML Diagram
+                           │                                        │
+                     Prompt Type                             Automated Evaluation
+                     Few-Shot (0–3)                         ┌────────────────────┐
+                     System Prompt                          │ Syntactic: parse   │
+                     Grammar Prompting                      │   rate, CodeBLEU   │
+                                                            │ Semantic: embedding│
+                     Generation Settings                    │   similarity, LLM  │
+                     Grammar-Constrained                    │   classification   │
+                     Decoding (local only)                  │ Structural: graph  │
+                                                            │   overlap          │
+                     Model Selection                        └────────────────────┘
+                     Self-Hosted / Remote API
+```
+
+---
+
+## Setup
+
+**Requirements:** Python ≥ 3.8
+
+```bash
+pip install -e .
+```
+
+For self-hosted inference (Llama.cpp backend), install the `llama-cpp-python` library separately following its [installation guide](https://github.com/abetlen/llama-cpp-python).
+
+The structural similarity metric requires [`graphs_alignment`](https://github.com/vincenzo-scotti/graphs_alignment).
+
+---
+
+## Datasets
+
+The framework uses two datasets of informal software specifications and corresponding expert-designed PlantUML component diagrams, located in `resources/data/`.
+
+| Dataset | Specs | Diagrams | Diagram variants | Source |
+|---|---|---|---|---|
+| **SE II Exams** | 13 | 26 | 78 | M.Sc. Software Engineering course exam traces |
+| **LiSSA** | 4 | 4 | 1 | Architecture documentation from open-source systems (bbb, ms, teammates, teastore) |
+
+The SE II Exams dataset extends prior work by adding an alternative base diagram per specification and automatically generating structural variants via element reordering, synonym replacement, and their combination — increasing structural diversity while preserving semantic consistency.
+
+The LiSSA dataset was adapted from a traceability link recovery benchmark by rephrasing architectural documentation as informal specifications and converting diagrams to PlantUML.
+
+### PlantUML subset
+
+The project uses a restricted, standardized subset of PlantUML component diagram syntax:
+
+```
+[Component Name] --   Interface_Name_I   // Exposes
+[Component Name] --(  Interface_Name_I   // Requires
+```
+
+Naming conventions: `Title Case` for components, `Pascal_Snake_Case` suffixed with `_I` for interfaces.
+
+---
+
+## Running Experiments
+
+### Diagram Generation
+
+Run generation with self-hosted models (via Llama.cpp):
+
+```bash
+uml-experiment
+```
+
+Run generation with remote API providers:
+
+```bash
+uml-remote-experiment          # Generic remote
+uml-remote-experiment-gemini   # Gemini
+uml-remote-experiment-mistral  # Mistral
+uml-remote-experiment-chatgpt  # OpenAI ChatGPT
+```
+
+Experiments are stored under `experiments/groups/{group_id}/runs/`. Execution is **resumable** — already-completed runs are skipped automatically.
+
+### Evaluation
+
+Run individual evaluation metrics:
+
+```bash
+uml-syntax-check           # PlantUML parse rate (intrinsic syntactic)
+uml-code-bleu              # CodeBLEU score (extrinsic syntactic)
+uml-embeddings             # Compute and store code embeddings
+uml-graph-similarity       # Graph-based structural overlap (extrinsic)
+uml-graph-similarity-mask  # Graph overlap with embedding-based node matching
+uml-llm-eval               # LLM-based correctness classification
+```
+
+Evaluation results are stored under `evaluations/{evaluator_name}/`. Like generation, evaluation runs are resumable.
+
+### Metric Calibration
+
+Calibration derives binarization thresholds for continuous metrics using k-fold cross-validation with bootstrapping:
+
+```bash
+uml-similarity-calibration
+uml-embeddings-calibration
+uml-llm-eval-calibration
+uml-code-bleu-calibration
+```
+
+### Extracting Results
+
+```bash
+uml-results   # Aggregate evaluation results into CSV files under results/
+```
+
+---
+
+## Evaluation Metrics
+
+Metrics are organized along two dimensions: **syntactic vs. semantic** quality, and **intrinsic vs. extrinsic** evaluation.
+
+| Dimension | Type | Metric |
+|---|---|---|
+| Syntactic | Intrinsic | Parse rate (PlantUML grammar conformance) |
+| Syntactic | Extrinsic | CodeBLEU structural similarity with reference diagrams |
+| Semantic | Intrinsic | Specification–artifact embedding similarity (Qwen3-Embedding-4B/8B) |
+| Semantic | Intrinsic | LLM-based correctness classification w.r.t. specification |
+| Semantic | Extrinsic | Reference–artifact embedding similarity |
+| Semantic | Extrinsic | LLM-based classification w.r.t. specification and reference |
+| Semantic | Extrinsic | Graph-based semantic-aware approximate structural matching |
+
+Continuous metrics are binarized via calibrated thresholds and interpreted as **probabilistic classifiers**, enabling a unified estimate of the proportion of correctly generated diagrams corrected for false positive and negative rates:
+
+$$\pi = \frac{\text{PPV} - \text{FPR}}{\text{TPR} - \text{FPR}}$$
+
+---
+
+## Models
+
+### Self-Hosted (via Llama.cpp)
+
+| Model | Type | Sizes |
+|---|---|---|
+| Gemma 3 | Pre-Trained | 4B, 12B, 27B |
+| Gemma 3 | Fine-Tuned (Instruction) | 4B, 12B, 27B |
+| Qwen 3 | Pre-Trained | 4B, 8B, 14B, 32B |
+
+Self-hosted models use 4-bit quantization (`Q4_0` for Qwen 3, `Q4_K_M` for Gemma 3) and support **Grammar-Constrained Decoding (GCD)** to enforce PlantUML syntax at the token level.
+
+### Remote API
+
+| Model | Provider |
+|---|---|
+| ChatGPT 5.2 (2025-12-11) | OpenAI |
+| Gemini 3 Flash Preview | Google DeepMind |
+| Mistral Large 2512 | Mistral AI |
+
+Remote models use **Grammar Prompting (GP)** — grammar rules included in the system prompt — since GCD is not available via API.
+
+---
+
+## Key Findings
+
+**RQ1 — Do the metrics capture diagram quality?**
+Embedding-based metrics achieve near-perfect F₁ in the intrinsic setting (~99%). LLM-based classifiers are the most effective overall (>85% F₁ with large models) but are model-dependent. CodeBLEU shows limited effectiveness (~30% F₁). Combining complementary metrics is necessary for reliable quality assessment.
+
+**RQ2 — What is the effectiveness of LLMs?**
+Large API-based models (Gemini, GPT, Mistral) achieve ~60–65% estimated correctness. Self-hosted models are competitive in the 10–20B range. Pre-trained models consistently outperform fine-tuned instruction variants at smaller scales. Even the best models exhibit residual errors in structural fidelity.
+
+**RQ3 — What is the cost?**
+Self-hosted models generate diagrams in a few seconds per item with predictable latency. API models are slower and less predictable, with higher per-item cost. Generation time is largely independent of few-shot count due to caching.
+
+**RQ4 — What configurations matter?**
+Grammar-based constraints (GCD and GP) and few-shot learning (especially 0→1 shot) substantially improve correctness with negligible impact on generation time. Model size improves performance but introduces a cost trade-off. Fine-tuning degrades parse rate in smaller Gemma models.
+
+---
+
+## Repository Structure
+
+```
+resources/
+├── data/
+│   ├── se2_exams/          # SE II Exams specifications and diagrams
+│   └── lissa/              # LiSSA system specifications and diagrams
+└── prompt/                 # Jinja2 prompt templates and GBNF grammar
+src/uml_generator/
+├── domains/                # Data models (ModelConfig, Experiment, evaluation payloads)
+├── inference/              # LLM client abstraction (Llama.cpp, OpenAI, Gemini, Mistral)
+├── prompts/                # Prompt builders, few-shot selection, Jinja2 environment
+├── evalutation/            # PlantUML parser, graph similarity, embeddings, CodeBLEU
+├── runners/                # Experiment and evaluation orchestration
+├── storage/                # JSON persistence, plan registry for resumable runs
+├── presets/                # Pre-built generation and evaluation workflows
+└── tools/                  # CLI entry points (run_*/  __main__.py)
+experiments/                # Generated diagram outputs
+evaluations/                # Evaluation results
+results/
+├── generation/             # Aggregated CSVs: syntax, embeddings, LLM, timing
+└── evaluation/             # Calibration CSVs: thresholds and classifier performance
+notebooks/                  # Analysis and visualization notebooks
+```
+
+---
+
+## Tests
+
+```bash
+pytest tests/
+pytest tests/plantum_parser_test.py -v                                    # specific file
+pytest tests/plantum_parser_test.py::test_parse_simple_component -v       # single test
+```
+
+---
+
+## Citation
+
+```bibtex
+TBD
+}
+```
