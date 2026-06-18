@@ -1,0 +1,11 @@
+.idea
+.env
+__pycache__
+*.egg-info
+experiments
+.DS_Store
+.copilot/
+.github/
+resources/models/
+node_modules/
+.svelte-kit/
