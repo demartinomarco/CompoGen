@@ -18,3 +18,5 @@ tree-sitter==0.22.3
 tree-sitter-python==0.21.0
 codebleu==0.7.0
 isographs @ git+https://github.com/vincenzo-scotti/graphs_alignment.git@3704c4c32c08214d41cf076a632976318f6521ed
+fastapi~=0.115.0
+uvicorn[standard]~=0.34.0
