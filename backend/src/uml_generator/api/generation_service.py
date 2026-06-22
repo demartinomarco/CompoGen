@@ -1,10 +1,16 @@
 from __future__ import annotations
 
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from uml_generator.domains.models import ModelConfig, PromptFormat
+from uml_generator.domains.inference import AgenticOutput
+from uml_generator.domains.models import (
+    AgenticConfig,
+    AgenticMode,
+    ModelConfig,
+    PromptFormat,
+)
 from uml_generator.inference.clients.llama_server_client import LlamaServerClient
 from uml_generator.inference.generation_executor import AgenticGenerationExecutor
 from uml_generator.inference.llama_server_process import LlamaServerManager
@@ -84,14 +90,14 @@ class GenerationService:
             server_manager=server_manager,
         )
 
-    def generate(self, config: ModelConfig) -> tuple[str, str]:
-        with self._lock:
+    def generate(self, config: ModelConfig) -> tuple[str, str, AgenticOutput | None]:
+        with self._lock:    
             if config.prompt_format == PromptFormat.TEXT:
                 return self.text_executor(config)
-
+    
             if config.prompt_format == PromptFormat.CHAT:
                 return self.chat_executor(config)
-
+    
             raise ValueError(f"Unsupported prompt format: {config.prompt_format}")
 
     def close(self) -> None:

@@ -5,14 +5,15 @@ from typing import Any, AsyncIterator
 
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, TypeAdapter
-
 from uml_generator.api.generation_service import GenerationService
 from uml_generator.domains.models import ModelConfig, TaskType
+from uml_generator.domains.inference import AgenticOutput
 
 
 class GenerateDiagramResponse(BaseModel):
     generated_text: str
     sent_prompt: str
+    agentic_output: AgenticOutput | None = None
 
 
 model_config_adapter = TypeAdapter(ModelConfig)
@@ -63,7 +64,7 @@ def generate_diagram(
     service: GenerationService = request.app.state.generation_service
 
     try:
-        generated_text, sent_prompt = service.generate(config)
+        generated_text, sent_prompt, agentic_output = service.generate(config)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
@@ -72,8 +73,9 @@ def generate_diagram(
         raise HTTPException(status_code=504, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
-
+    
     return GenerateDiagramResponse(
         generated_text=generated_text,
         sent_prompt=sent_prompt,
+        agentic_output=agentic_output,
     )

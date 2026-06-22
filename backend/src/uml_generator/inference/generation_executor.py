@@ -5,12 +5,17 @@ from dataclasses import dataclass, field
 from typing import Sequence
 
 from uml_generator.domains.inference import (
+    AgenticOutput,
     ChatMessage,
     PromptRequest,
     ToolCall,
     ToolSpec,
 )
-from uml_generator.domains.models import AgenticMode, ModelConfig, TaskType
+from uml_generator.domains.models import (
+    AgenticMode,
+    ModelConfig,
+    TaskType,
+)
 from uml_generator.inference.diagram_tools import (
     DiagramToolContext,
     DiagramToolProvider,
@@ -25,6 +30,9 @@ from uml_generator.storage.dataset_store import (
     get_dataset_store,
 )
 
+GenerationResult = tuple[str, str]
+DetailedGenerationResult = tuple[str, str, AgenticOutput | None]
+
 
 @dataclass
 class GenerationExecutor:
@@ -33,7 +41,7 @@ class GenerationExecutor:
     provider_registry: ProviderRegistry
     few_shot_selector: FewShotSelector
 
-    def __call__(self, config: ModelConfig) -> tuple[str, str]:
+    def __call__(self, config: ModelConfig) -> tuple[str, str, AgenticOutput | None]:
         request, _ = self._build_generation_request(config)
 
         print("Initializing LLM")
@@ -45,7 +53,7 @@ class GenerationExecutor:
         print("Generation done")
         sent_prompt = self._serialize_request(request)
 
-        return generated_diagram, sent_prompt
+        return generated_diagram, sent_prompt, None
 
     def _build_generation_request(
         self,
@@ -119,7 +127,7 @@ class GenerationExecutor:
 class AgenticGenerationExecutor(GenerationExecutor):
     tool_provider: DiagramToolProvider = field(default_factory=DiagramToolProvider)
 
-    def __call__(self, config: ModelConfig) -> tuple[str, str]:
+    def __call__(self, config: ModelConfig) -> tuple[str, str, AgenticOutput | None]:
         request, dataset_item = self._build_generation_request(config)
 
         agentic_mode = config.agentic.mode if config.agentic else AgenticMode.OFF
@@ -132,7 +140,7 @@ class AgenticGenerationExecutor(GenerationExecutor):
             generated_diagram = client.generate(config, request)
 
             print("Generation done")
-            return generated_diagram, self._serialize_request(request)
+            return generated_diagram, self._serialize_request(request), None
 
         if agentic_mode != AgenticMode.MODEL_TOOLS:
             raise ValueError(f"Unsupported agentic mode: {agentic_mode}")
@@ -178,7 +186,7 @@ class AgenticGenerationExecutor(GenerationExecutor):
 
             return result
 
-        generated_diagram = client.generate_with_tools(
+        agentic_output = client.generate_with_tools(
             config,
             agentic_request,
             tools=self._tool_specs(),
@@ -187,7 +195,11 @@ class AgenticGenerationExecutor(GenerationExecutor):
         )
 
         print("Agentic generation done")
-        return generated_diagram, self._serialize_request(agentic_request)
+        return (
+            agentic_output.finalOutput,
+            self._serialize_request(agentic_request),
+            agentic_output,
+        )
 
     def _tool_specs(self) -> Sequence[ToolSpec]:
         if hasattr(self.tool_provider, "tool_specs"):

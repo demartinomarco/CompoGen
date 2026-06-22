@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
-
 Role = Literal["system", "user", "assistant"]
 
 
@@ -51,6 +50,35 @@ class ToolResult:
 
 
 @dataclass(frozen=True)
+class AgenticToolCall:
+    id: str
+    name: str
+    parameters: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class AgenticToolResult:
+    callId: str
+    name: str
+    success: bool
+    response: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class AgenticStep:
+    type: Literal["thinking", "tool_call", "tool_result"]
+    content: str | AgenticToolCall | AgenticToolResult
+    timestamp: str
+
+
+@dataclass(frozen=True)
+class AgenticOutput:
+    steps: list[AgenticStep]
+    finalOutput: str
+    duration: int  # milliseconds
+
+
+@dataclass(frozen=True)
 class PromptRequest:
     """
     Provider-agnostic request.
@@ -60,6 +88,7 @@ class PromptRequest:
     - messages
     must be set.
     """
+
     prompt_text: str | None = None
     messages: list[ChatMessage] | None = None
 

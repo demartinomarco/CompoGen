@@ -1,17 +1,28 @@
 from __future__ import annotations
 
 import json
+import re
+import time
 from collections.abc import Callable, Sequence
+from datetime import datetime, timezone
 from typing import Any
 
 from openai import OpenAI
 from uml_generator.domains.inference import (
+    AgenticOutput,
+    AgenticStep,
+    AgenticToolCall,
+    AgenticToolResult,
     PromptRequest,
     ToolCall,
     ToolResult,
     ToolSpec,
 )
-from uml_generator.domains.models import LlamaCPPParams, ModelConfig
+from uml_generator.domains.models import (
+    LlamaCPPParams,
+    ModelConfig,
+)
+from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
 from uml_generator.inference.clients.base import InferenceClient
 from uml_generator.inference.llama_server_process import LlamaServerManager
 
@@ -78,17 +89,25 @@ class LlamaServerClient(InferenceClient):
         tools: Sequence[ToolSpec],
         tool_executor: Callable[[ToolCall], ToolResult],
         max_tool_iterations: int = 4,
-    ) -> str:
+    ) -> AgenticOutput:
         if request.messages is None:
             raise ValueError(
                 "LlamaServerClient.generate_with_tools requires a chat PromptRequest."
             )
 
+        started_at = time.perf_counter()
+
         client = self._client_for_config(config)
         messages = self._messages_from_request(request)
         tool_defs = [tool.as_openai_tool() for tool in tools]
 
+        steps: list[AgenticStep] = []
         generated_parts: list[str] = []
+
+        diagram_candidates: list[str] = []
+        tool_diagrams_by_call_id: dict[str, str] = {}
+        last_valid_diagram: str | None = None
+
         tool_iterations = 0
 
         while True:
@@ -108,29 +127,75 @@ class LlamaServerClient(InferenceClient):
             if generated_text:
                 generated_parts.append(generated_text)
 
+                diagram = PlantUMLExtractor.extract_last(generated_text)
+                if diagram:
+                    diagram_candidates.append(diagram)
+
+            thinking_texts = self._extract_thinking(message)
+            for thought in thinking_texts:
+                diagram = PlantUMLExtractor.extract_last(thought)
+                if diagram:
+                    diagram_candidates.append(diagram)
+
+                timestamp = self._utc_now()
+                steps.append(
+                    AgenticStep(
+                        type="thinking",
+                        content=thought,
+                        timestamp=timestamp,
+                    )
+                )
+
             print("[agentic][llama-server] LLM response received")
             print(f"[agentic][llama-server] finish_reason={choice.finish_reason!r}")
             print(f"[agentic][llama-server] tool_calls={len(tool_calls)}")
 
-            if not tool_calls:
-                return self._join_generated_parts(generated_parts)
+            if not tool_calls or tool_iterations >= max_tool_iterations:
+                final_output = ""
 
-            if tool_iterations >= max_tool_iterations:
-                print(
-                    "[agentic][llama-server] max tool iterations reached; "
-                    "returning generated assistant output without executing more tools"
+                # 1. Prefer the final assistant content if it contains a diagram.
+                if message.content:
+                    diagram = PlantUMLExtractor.extract_last(message.content)
+                    if diagram:
+                        final_output = diagram
+
+                # 2. Otherwise prefer the latest complete diagram generated anywhere
+                #    by the model: content, thinking, or tool-call arguments.
+                if not final_output:
+                    for diagram in reversed(diagram_candidates):
+                        if PlantUMLExtractor.is_complete(diagram):
+                            final_output = diagram
+                            break
+
+                # 3. Otherwise use the last syntax-valid diagram.
+                if not final_output and last_valid_diagram:
+                    final_output = last_valid_diagram
+
+                # 4. Otherwise use the latest partial diagram.
+                if not final_output and diagram_candidates:
+                    final_output = diagram_candidates[-1]
+
+                # 5. Final fallback.
+                if not final_output:
+                    joined_output = self._join_generated_parts(generated_parts)
+                    final_output = PlantUMLExtractor.extract(joined_output)
+
+                return AgenticOutput(
+                    steps=steps,
+                    finalOutput=final_output,
+                    duration=int((time.perf_counter() - started_at) * 1000),
                 )
-                return self._join_generated_parts(generated_parts)
 
-            assistant_tool_message = {
-                "role": "assistant",
-                "content": message.content or "",
-                "tool_calls": [
-                    self._tool_call_to_openai_message_dict(tool_call)
-                    for tool_call in tool_calls
-                ],
-            }
-            messages.append(assistant_tool_message)
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": message.content or "",
+                    "tool_calls": [
+                        self._tool_call_to_openai_message_dict(tool_call)
+                        for tool_call in tool_calls
+                    ],
+                }
+            )
 
             for index, tool_call in enumerate(tool_calls, start=1):
                 function = tool_call.function
@@ -146,6 +211,25 @@ class LlamaServerClient(InferenceClient):
 
                 arguments = self._parse_tool_arguments(raw_arguments)
 
+                diagram_arg = arguments.get("diagram")
+                if isinstance(diagram_arg, str) and diagram_arg.strip():
+                    normalized_diagram = PlantUMLExtractor.extract(diagram_arg)
+                    tool_diagrams_by_call_id[call_id] = normalized_diagram
+                    diagram_candidates.append(normalized_diagram)
+
+                timestamp = self._utc_now()
+                steps.append(
+                    AgenticStep(
+                        type="tool_call",
+                        content=AgenticToolCall(
+                            id=call_id,
+                            name=tool_name,
+                            parameters=arguments,
+                        ),
+                        timestamp=timestamp,
+                    )
+                )
+
                 tool_result = self._execute_tool_safely(
                     tool_executor=tool_executor,
                     call=ToolCall(
@@ -156,6 +240,29 @@ class LlamaServerClient(InferenceClient):
                 )
 
                 generated_parts.append(self._tool_result_text(tool_result))
+
+                if (
+                    tool_result.name == "syntax_check"
+                    and tool_result.content.get("ok") is True
+                    and tool_result.content.get("is_valid") is True
+                ):
+                    checked_diagram = tool_diagrams_by_call_id.get(call_id)
+                    if checked_diagram:
+                        last_valid_diagram = checked_diagram
+
+                timestamp = self._utc_now()
+                steps.append(
+                    AgenticStep(
+                        type="tool_result",
+                        content=AgenticToolResult(
+                            callId=call_id,
+                            name=tool_result.name,
+                            success=self._success_from_tool_result(tool_result),
+                            response=tool_result.content,
+                        ),
+                        timestamp=timestamp,
+                    )
+                )
 
                 messages.append(
                     {
@@ -170,6 +277,60 @@ class LlamaServerClient(InferenceClient):
                 )
 
             tool_iterations += 1
+
+    @staticmethod
+    def _utc_now() -> str:
+        return (
+            datetime.now(timezone.utc)
+            .isoformat(timespec="milliseconds")
+            .replace("+00:00", "Z")
+        )
+
+    @staticmethod
+    def _success_from_tool_result(result: ToolResult) -> bool:
+        if "ok" in result.content:
+            return bool(result.content["ok"])
+        if "success" in result.content:
+            return bool(result.content["success"])
+        return "error" not in result.content
+
+    @staticmethod
+    def _extract_thinking(message: Any) -> list[str]:
+        thoughts: list[str] = []
+        seen: set[str] = set()
+
+        def add(value: Any) -> None:
+            if not value:
+                return
+
+            text = str(value).strip()
+            if not text:
+                return
+
+            if text in seen:
+                return
+
+            seen.add(text)
+            thoughts.append(text)
+
+        # Direct field, if exposed by the SDK.
+        add(getattr(message, "reasoning_content", None))
+
+        # Extra fields, where llama-server/OpenAI-compatible responses often store it.
+        extra = getattr(message, "model_extra", None) or {}
+        for key in ("reasoning_content", "reasoning", "thinking"):
+            add(extra.get(key))
+
+        # Optional fallback for preserved <think>...</think> blocks in content.
+        content = message.content or ""
+        for match in re.finditer(r"<think>(.*?)</think>", content, flags=re.DOTALL):
+            add(match.group(1))
+
+        return thoughts
+
+    @staticmethod
+    def _strip_thinking(text: str) -> str:
+        return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
 
     @staticmethod
     def _tool_result_text(tool_result: ToolResult) -> str:

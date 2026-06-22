@@ -8,8 +8,9 @@ from uml_generator.domains.inference import (
     ToolCall,
     ToolResult,
     ToolSpec,
+    AgenticOutput,
 )
-from uml_generator.domains.models import ModelConfig
+from uml_generator.domains.models import  ModelConfig
 
 
 class InferenceClient(ABC):
@@ -25,7 +26,7 @@ class InferenceClient(ABC):
         tools: Sequence[ToolSpec],
         tool_executor: Callable[[ToolCall], ToolResult],
         max_tool_iterations: int,
-    ) -> str:
+    ) -> AgenticOutput:
         raise NotImplementedError(
             f"{self.__class__.__name__} does not support native model tool calls."
         )
