@@ -2,17 +2,12 @@ from __future__ import annotations
 
 import json
 import re
-import time
 from collections.abc import Callable, Sequence
-from datetime import datetime, timezone
 from typing import Any
 
 from openai import OpenAI
 from uml_generator.domains.inference import (
     AgenticOutput,
-    AgenticStep,
-    AgenticToolCall,
-    AgenticToolResult,
     PromptRequest,
     ToolCall,
     ToolResult,
@@ -22,7 +17,11 @@ from uml_generator.domains.models import (
     LlamaCPPParams,
     ModelConfig,
 )
-from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
+from uml_generator.inference.clients.agentic_tools import (
+    AgenticRunState,
+    execute_tool_safely,
+    parse_tool_arguments,
+)
 from uml_generator.inference.clients.base import InferenceClient
 from uml_generator.inference.llama_server_process import LlamaServerManager
 
@@ -95,18 +94,11 @@ class LlamaServerClient(InferenceClient):
                 "LlamaServerClient.generate_with_tools requires a chat PromptRequest."
             )
 
-        started_at = time.perf_counter()
+        state = AgenticRunState()
 
         client = self._client_for_config(config)
         messages = self._messages_from_request(request)
         tool_defs = [tool.as_openai_tool() for tool in tools]
-
-        steps: list[AgenticStep] = []
-        generated_parts: list[str] = []
-
-        diagram_candidates: list[str] = []
-        tool_diagrams_by_call_id: dict[str, str] = {}
-        last_valid_diagram: str | None = None
 
         tool_iterations = 0
 
@@ -124,67 +116,17 @@ class LlamaServerClient(InferenceClient):
             tool_calls = list(message.tool_calls or [])
 
             generated_text = self._assistant_generated_text(message)
-            if generated_text:
-                generated_parts.append(generated_text)
+            state.record_model_text(generated_text)
 
-                diagram = PlantUMLExtractor.extract_last(generated_text)
-                if diagram:
-                    diagram_candidates.append(diagram)
-
-            thinking_texts = self._extract_thinking(message)
-            for thought in thinking_texts:
-                diagram = PlantUMLExtractor.extract_last(thought)
-                if diagram:
-                    diagram_candidates.append(diagram)
-
-                timestamp = self._utc_now()
-                steps.append(
-                    AgenticStep(
-                        type="thinking",
-                        content=thought,
-                        timestamp=timestamp,
-                    )
-                )
+            for thought in self._extract_thinking(message):
+                state.record_thinking(thought)
 
             print("[agentic][llama-server] LLM response received")
             print(f"[agentic][llama-server] finish_reason={choice.finish_reason!r}")
             print(f"[agentic][llama-server] tool_calls={len(tool_calls)}")
 
             if not tool_calls or tool_iterations >= max_tool_iterations:
-                final_output = ""
-
-                # 1. Prefer the final assistant content if it contains a diagram.
-                if message.content:
-                    diagram = PlantUMLExtractor.extract_last(message.content)
-                    if diagram:
-                        final_output = diagram
-
-                # 2. Otherwise prefer the latest complete diagram generated anywhere
-                #    by the model: content, thinking, or tool-call arguments.
-                if not final_output:
-                    for diagram in reversed(diagram_candidates):
-                        if PlantUMLExtractor.is_complete(diagram):
-                            final_output = diagram
-                            break
-
-                # 3. Otherwise use the last syntax-valid diagram.
-                if not final_output and last_valid_diagram:
-                    final_output = last_valid_diagram
-
-                # 4. Otherwise use the latest partial diagram.
-                if not final_output and diagram_candidates:
-                    final_output = diagram_candidates[-1]
-
-                # 5. Final fallback.
-                if not final_output:
-                    joined_output = self._join_generated_parts(generated_parts)
-                    final_output = PlantUMLExtractor.extract(joined_output)
-
-                return AgenticOutput(
-                    steps=steps,
-                    finalOutput=final_output,
-                    duration=int((time.perf_counter() - started_at) * 1000),
-                )
+                return state.finish(final_text=message.content or "")
 
             messages.append(
                 {
@@ -209,28 +151,15 @@ class LlamaServerClient(InferenceClient):
                     f"tool_call[{index}].arguments={raw_arguments!r}"
                 )
 
-                arguments = self._parse_tool_arguments(raw_arguments)
+                arguments = parse_tool_arguments(raw_arguments)
 
-                diagram_arg = arguments.get("diagram")
-                if isinstance(diagram_arg, str) and diagram_arg.strip():
-                    normalized_diagram = PlantUMLExtractor.extract(diagram_arg)
-                    tool_diagrams_by_call_id[call_id] = normalized_diagram
-                    diagram_candidates.append(normalized_diagram)
-
-                timestamp = self._utc_now()
-                steps.append(
-                    AgenticStep(
-                        type="tool_call",
-                        content=AgenticToolCall(
-                            id=call_id,
-                            name=tool_name,
-                            parameters=arguments,
-                        ),
-                        timestamp=timestamp,
-                    )
+                state.record_tool_call(
+                    call_id=call_id,
+                    name=tool_name,
+                    arguments=arguments,
                 )
 
-                tool_result = self._execute_tool_safely(
+                tool_result = execute_tool_safely(
                     tool_executor=tool_executor,
                     call=ToolCall(
                         call_id=call_id,
@@ -239,30 +168,7 @@ class LlamaServerClient(InferenceClient):
                     ),
                 )
 
-                generated_parts.append(self._tool_result_text(tool_result))
-
-                if (
-                    tool_result.name == "syntax_check"
-                    and tool_result.content.get("ok") is True
-                    and tool_result.content.get("is_valid") is True
-                ):
-                    checked_diagram = tool_diagrams_by_call_id.get(call_id)
-                    if checked_diagram:
-                        last_valid_diagram = checked_diagram
-
-                timestamp = self._utc_now()
-                steps.append(
-                    AgenticStep(
-                        type="tool_result",
-                        content=AgenticToolResult(
-                            callId=call_id,
-                            name=tool_result.name,
-                            success=self._success_from_tool_result(tool_result),
-                            response=tool_result.content,
-                        ),
-                        timestamp=timestamp,
-                    )
-                )
+                state.record_tool_result(tool_result)
 
                 messages.append(
                     {
@@ -277,22 +183,6 @@ class LlamaServerClient(InferenceClient):
                 )
 
             tool_iterations += 1
-
-    @staticmethod
-    def _utc_now() -> str:
-        return (
-            datetime.now(timezone.utc)
-            .isoformat(timespec="milliseconds")
-            .replace("+00:00", "Z")
-        )
-
-    @staticmethod
-    def _success_from_tool_result(result: ToolResult) -> bool:
-        if "ok" in result.content:
-            return bool(result.content["ok"])
-        if "success" in result.content:
-            return bool(result.content["success"])
-        return "error" not in result.content
 
     @staticmethod
     def _extract_thinking(message: Any) -> list[str]:
@@ -331,20 +221,6 @@ class LlamaServerClient(InferenceClient):
     @staticmethod
     def _strip_thinking(text: str) -> str:
         return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
-
-    @staticmethod
-    def _tool_result_text(tool_result: ToolResult) -> str:
-        content = json.dumps(
-            tool_result.content,
-            ensure_ascii=False,
-            indent=2,
-        )
-
-        return (
-            f"<tool_result name={tool_result.name} call_id={tool_result.call_id}>\n"
-            f"{content}\n"
-            f"</tool_result>"
-        )
 
     def _client_for_config(self, config: ModelConfig) -> OpenAI:
         if self._server_manager is None:
@@ -449,44 +325,6 @@ class LlamaServerClient(InferenceClient):
         return extra_body
 
     @staticmethod
-    def _execute_tool_safely(
-        *,
-        tool_executor: Callable[[ToolCall], ToolResult],
-        call: ToolCall,
-    ) -> ToolResult:
-        try:
-            return tool_executor(call)
-        except Exception as exc:
-            return ToolResult(
-                call_id=call.call_id,
-                name=call.name,
-                content={
-                    "ok": False,
-                    "error": type(exc).__name__,
-                    "message": str(exc),
-                },
-            )
-
-    @staticmethod
-    def _parse_tool_arguments(raw_arguments: str | dict[str, Any]) -> dict[str, Any]:
-        if isinstance(raw_arguments, dict):
-            return raw_arguments
-
-        try:
-            parsed = json.loads(raw_arguments or "{}")
-        except json.JSONDecodeError as exc:
-            return {
-                "diagram": "",
-                "_argument_parse_error": str(exc),
-                "_raw_arguments": raw_arguments,
-            }
-
-        if isinstance(parsed, dict):
-            return parsed
-
-        return {"_raw_arguments": parsed}
-
-    @staticmethod
     def _assistant_generated_text(message: Any) -> str:
         """
         Return everything generated by the assistant response:
@@ -509,10 +347,6 @@ class LlamaServerClient(InferenceClient):
             parts.append(f"<tool_call name={name}>\n{arguments}\n</tool_call>")
 
         return "\n\n".join(parts).strip()
-
-    @staticmethod
-    def _join_generated_parts(parts: Sequence[str]) -> str:
-        return "\n\n".join(part for part in parts if part).strip()
 
     @staticmethod
     def _tool_call_to_openai_message_dict(tool_call: Any) -> dict[str, Any]:

@@ -1,17 +1,21 @@
 from __future__ import annotations
 
 import threading
-from dataclasses import dataclass, replace
+from contextlib import nullcontext
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from uml_generator.domains.inference import AgenticOutput
 from uml_generator.domains.models import (
-    AgenticConfig,
-    AgenticMode,
     ModelConfig,
+    ModelHost,
     PromptFormat,
 )
+from uml_generator.inference.clients.chatgpt_client import OpenAIClient
+from uml_generator.inference.clients.gemini_client import GeminiClient
 from uml_generator.inference.clients.llama_server_client import LlamaServerClient
+from uml_generator.inference.clients.mistral_client import MistralClient
 from uml_generator.inference.generation_executor import AgenticGenerationExecutor
 from uml_generator.inference.llama_server_process import LlamaServerManager
 from uml_generator.inference.provider_registry import ProviderRegistry
@@ -28,11 +32,13 @@ class GenerationService:
     text_executor: AgenticGenerationExecutor
     chat_executor: AgenticGenerationExecutor
     server_manager: LlamaServerManager
+    provider_registry: ProviderRegistry
 
     def __post_init__(self) -> None:
-        # The server manager owns one llama-server process. Lock generation so
-        # two frontend requests cannot restart the server underneath each other.
-        self._lock = threading.RLock()
+        # The server manager owns one llama-server process. Only llama.cpp
+        # generation needs serialization so concurrent requests cannot restart
+        # the local server underneath each other.
+        self._llamacpp_lock = threading.RLock()
 
     @classmethod
     def create_default(cls) -> GenerationService:
@@ -62,6 +68,9 @@ class GenerationService:
                 reasoning_format="deepseek",
                 request_timeout=None,
             ),
+            openai_client=OpenAIClient(),
+            gemini_client=GeminiClient(),
+            mistral_client=MistralClient(),
         )
 
         text_executor = AgenticGenerationExecutor(
@@ -88,17 +97,27 @@ class GenerationService:
             text_executor=text_executor,
             chat_executor=chat_executor,
             server_manager=server_manager,
+            provider_registry=registry,
         )
 
     def generate(self, config: ModelConfig) -> tuple[str, str, AgenticOutput | None]:
-        with self._lock:    
+        with self._generation_context(config):
             if config.prompt_format == PromptFormat.TEXT:
                 return self.text_executor(config)
-    
+
             if config.prompt_format == PromptFormat.CHAT:
                 return self.chat_executor(config)
-    
+
             raise ValueError(f"Unsupported prompt format: {config.prompt_format}")
+
+    def registered_hosts(self) -> list[ModelHost]:
+        return self.provider_registry.registered_hosts()
+
+    def _generation_context(self, config: ModelConfig) -> Any:
+        if config.model_host == ModelHost.LLAMACPP:
+            return self._llamacpp_lock
+
+        return nullcontext()
 
     def close(self) -> None:
         self.server_manager.stop()
