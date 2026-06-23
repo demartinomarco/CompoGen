@@ -1,6 +1,6 @@
 <script lang="ts">
   import * as Card from "$lib/components/ui/card/index.js";
-  import type { AgenticOutput } from "$lib/data/agenticExample";
+  import type { AgenticOutput } from "../types";
 
   import AgenticStepCard from "./AgenticStepCard.svelte";
 
@@ -33,9 +33,11 @@
             </span>
           </div>
 
-          <span class="font-mono text-xs text-muted-foreground">
-            {output.duration}ms
-          </span>
+          {#if output.duration !== undefined}
+            <span class="font-mono text-xs text-muted-foreground">
+              {output.duration}ms
+            </span>
+          {/if}
         </div>
 
         <pre class="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3 font-mono text-xs leading-relaxed">{output.finalOutput}</pre>

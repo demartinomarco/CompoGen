@@ -2,7 +2,7 @@
   import * as Card from "$lib/components/ui/card/index.js";
   import { Label } from "$lib/components/ui/label";
   import { Textarea } from "$lib/components/ui/textarea";
-  import type { AgenticOutput } from "$lib/data/agenticExample";
+  import type { AgenticOutput } from "../types";
 
   import AgenticOutputView from "./AgenticOutputView.svelte";
 
@@ -10,10 +10,14 @@
     agentic,
     agenticOutput,
     generatedDiagram = $bindable(""),
+    isGenerating = false,
+    generationError = "",
   }: {
     agentic: boolean;
     agenticOutput: AgenticOutput | null;
     generatedDiagram: string;
+    isGenerating?: boolean;
+    generationError?: string;
   } = $props();
 </script>
 
@@ -24,18 +28,30 @@
   </Card.Header>
 
   <Card.Content class="grid gap-6">
-    <div class="grid gap-3">
-      <Label for="generated-diagram">Generated diagram</Label>
-      {#if agentic && agenticOutput}
-        <AgenticOutputView output={agenticOutput} />
-      {:else}
-        <Textarea
-          id="generated-diagram"
-          bind:value={generatedDiagram}
-          class="min-h-32"
-          placeholder="Describe the structure, entities, relationships, or flow of the reference diagram."
-        />
-      {/if}
-    </div>
+    {#if generationError}
+      <div class="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+        {generationError}
+      </div>
+    {/if}
+
+    {#if isGenerating}
+      <div class="rounded-md border border-dashed p-6 text-sm text-muted-foreground">
+        Generating diagram…
+      </div>
+    {:else}
+      <div class="grid gap-3">
+        <Label for="generated-diagram">Generated diagram</Label>
+        {#if agentic && agenticOutput}
+          <AgenticOutputView output={agenticOutput} />
+        {:else}
+          <Textarea
+            id="generated-diagram"
+            bind:value={generatedDiagram}
+            class="min-h-32"
+            placeholder="The generated diagram will appear here."
+          />
+        {/if}
+      </div>
+    {/if}
   </Card.Content>
 </Card.Root>

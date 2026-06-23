@@ -1,10 +1,11 @@
 <script lang="ts">
-  import type { AgenticStep } from "$lib/data/agenticExample";
+  import type { AgenticStep } from "../types";
 
   import {
     formatObject,
     formatParameterValue,
     isToolCallContent,
+    getToolResultCallId,
     isToolResultContent,
   } from "../utils/agentic-output";
 
@@ -61,7 +62,7 @@
         <div>
           <div class="text-sm font-semibold">{step.content.name}</div>
           <div class="font-mono text-xs text-muted-foreground">
-            Call ID: {step.content.callId}
+            Call ID: {getToolResultCallId(step.content)}
           </div>
         </div>
 

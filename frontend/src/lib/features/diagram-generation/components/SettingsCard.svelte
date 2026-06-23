@@ -11,12 +11,14 @@
   import ModelSelect from "./ModelSelect.svelte";
 
   let {
-    selectedModel = $bindable("gemma-3-4b"),
-    fewshot = $bindable(1),
+    selectedModel = $bindable("Qwen3.6-27B-Q4_K_M"),
+    fewshot = $bindable(2),
     grammarPrompting = $bindable(true),
-    grammarConstrainedDecoding = $bindable(true),
-    agentic = $bindable(false),
-    maxIterations = $bindable(5),
+    grammarConstrainedDecoding = $bindable(false),
+    agentic = $bindable(true),
+    maxIterations = $bindable(4),
+    isGenerating = false,
+    onGenerate,
   }: {
     selectedModel: string;
     fewshot: number;
@@ -24,6 +26,8 @@
     grammarConstrainedDecoding: boolean;
     agentic: boolean;
     maxIterations: number;
+    isGenerating?: boolean;
+    onGenerate: () => void | Promise<void>;
   } = $props();
 
   function setAgenticMode(checked: boolean) {
@@ -97,9 +101,9 @@
   </Card.Content>
 
   <Card.Footer>
-    <Button class="w-full p-6">
+    <Button class="w-full p-6" onclick={onGenerate} disabled={isGenerating}>
       <Send class="mr-2 size-4" />
-      Generate
+      {isGenerating ? "Generating…" : "Generate"}
     </Button>
   </Card.Footer>
 </Card.Root>

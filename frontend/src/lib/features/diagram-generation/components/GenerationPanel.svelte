@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { AgenticOutput } from "$lib/data/agenticExample";
+  import type { AgenticOutput } from "../types";
 
   import InputCard from "./InputCard.svelte";
   import OutputCard from "./OutputCard.svelte";
@@ -9,17 +9,22 @@
     datasetItem = $bindable(""),
     informalSpecification = $bindable(""),
     referenceDiagram = $bindable(""),
-    selectedModel = $bindable("gemma-3-4b"),
-    fewshot = $bindable(1),
+    generatedDiagram = $bindable(""),
+    selectedModel = $bindable("Qwen3.6-27B-Q4_K_M"),
+    fewshot = $bindable(2),
     grammarPrompting = $bindable(true),
-    grammarConstrainedDecoding = $bindable(true),
-    agentic = $bindable(false),
-    maxIterations = $bindable(5),
+    grammarConstrainedDecoding = $bindable(false),
+    agentic = $bindable(true),
+    maxIterations = $bindable(4),
     agenticOutput,
+    isGenerating = false,
+    generationError = "",
+    onGenerate,
   }: {
     datasetItem: string;
     informalSpecification: string;
     referenceDiagram: string;
+    generatedDiagram: string;
     selectedModel: string;
     fewshot: number;
     grammarPrompting: boolean;
@@ -27,6 +32,9 @@
     agentic: boolean;
     maxIterations: number;
     agenticOutput: AgenticOutput | null;
+    isGenerating?: boolean;
+    generationError?: string;
+    onGenerate: () => void | Promise<void>;
   } = $props();
 </script>
 
@@ -41,7 +49,9 @@
     <OutputCard
       {agentic}
       {agenticOutput}
-      bind:generatedDiagram={referenceDiagram}
+      {isGenerating}
+      {generationError}
+      bind:generatedDiagram
     />
   </div>
 
@@ -53,6 +63,8 @@
       bind:grammarConstrainedDecoding
       bind:agentic
       bind:maxIterations
+      {isGenerating}
+      {onGenerate}
     />
   </div>
 </div>
