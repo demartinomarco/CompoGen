@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from uml_generator.domains.inference import AgenticOutput
+from uml_generator.domains.inference import AgenticOutput, GenerationMetadata
 from uml_generator.domains.models import (
     ModelConfig,
     ModelHost,
@@ -27,6 +27,13 @@ from uml_generator.prompts.few_shot import StaticFewShotSelector
 from uml_generator.storage.dataset_store import get_dataset_store
 
 
+@dataclass(frozen=True)
+class GenerationServiceResult:
+    messages: list[dict[str, Any]]
+    generated: list[Any]
+    metadata: GenerationMetadata
+
+
 @dataclass
 class GenerationService:
     text_executor: AgenticGenerationExecutor
@@ -35,9 +42,6 @@ class GenerationService:
     provider_registry: ProviderRegistry
 
     def __post_init__(self) -> None:
-        # The server manager owns one llama-server process. Only llama.cpp
-        # generation needs serialization so concurrent requests cannot restart
-        # the local server underneath each other.
         self._llamacpp_lock = threading.RLock()
 
     @classmethod
@@ -100,15 +104,25 @@ class GenerationService:
             provider_registry=registry,
         )
 
-    def generate(self, config: ModelConfig) -> tuple[str, str, AgenticOutput | None]:
+    def generate(self, config: ModelConfig) -> GenerationServiceResult:
         with self._generation_context(config):
             if config.prompt_format == PromptFormat.TEXT:
-                return self.text_executor(config)
+                raw_result = self.text_executor(config)
+            elif config.prompt_format == PromptFormat.CHAT:
+                raw_result = self.chat_executor(config)
+            else:
+                raise ValueError(f"Unsupported prompt format: {config.prompt_format}")
 
-            if config.prompt_format == PromptFormat.CHAT:
-                return self.chat_executor(config)
+        generated_text, sent_prompt, metadata, agentic_output = raw_result
 
-            raise ValueError(f"Unsupported prompt format: {config.prompt_format}")
+        return GenerationServiceResult(
+            messages=self._messages_from_sent_prompt(sent_prompt),
+            generated=self._generated_items(
+                generated_text=generated_text,
+                agentic_output=agentic_output,
+            ),
+            metadata=metadata,
+        )
 
     def registered_hosts(self) -> list[ModelHost]:
         return self.provider_registry.registered_hosts()
@@ -121,3 +135,36 @@ class GenerationService:
 
     def close(self) -> None:
         self.server_manager.stop()
+
+    @staticmethod
+    def _messages_from_sent_prompt(sent_prompt: dict[str, Any]) -> list[dict[str, Any]]:
+        messages = sent_prompt.get("messages", [])
+
+        if not isinstance(messages, list):
+            raise ValueError("Serialized prompt must contain a 'messages' list.")
+
+        return messages
+
+    @staticmethod
+    def _generated_items(
+        *,
+        generated_text: str,
+        agentic_output: AgenticOutput | None,
+    ) -> list[Any]:
+        if agentic_output is None:
+            return [
+                {
+                    "type": "final",
+                    "content": generated_text,
+                    "duration": None,
+                }
+            ]
+
+        return [
+            *agentic_output.steps,
+            {
+                "type": "final",
+                "content": agentic_output.finalOutput,
+                "duration": agentic_output.duration,
+            },
+        ]

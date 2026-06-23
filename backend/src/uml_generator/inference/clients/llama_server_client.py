@@ -8,7 +8,10 @@ from typing import Any
 from openai import OpenAI
 from uml_generator.domains.inference import (
     AgenticOutput,
+    GenerationMetadata,
+    GenerationResult,
     PromptRequest,
+    StopReason,
     ToolCall,
     ToolResult,
     ToolSpec,
@@ -20,7 +23,9 @@ from uml_generator.domains.models import (
 from uml_generator.inference.clients.agentic_tools import (
     AgenticRunState,
     execute_tool_safely,
+    normalize_chat_finish_reason,
     parse_tool_arguments,
+    token_usage_from_chat_completion,
 )
 from uml_generator.inference.clients.base import InferenceClient
 from uml_generator.inference.llama_server_process import LlamaServerManager
@@ -67,7 +72,7 @@ class LlamaServerClient(InferenceClient):
         self._parse_tool_calls = parse_tool_calls
         self._reasoning_format = reasoning_format
 
-    def generate(self, config: ModelConfig, request: PromptRequest) -> str:
+    def generate(self, config: ModelConfig, request: PromptRequest) -> GenerationResult:
         client = self._client_for_config(config)
         messages = self._messages_from_request(request)
 
@@ -77,8 +82,17 @@ class LlamaServerClient(InferenceClient):
             **self._generation_kwargs(config),
         )
 
-        message = response.choices[0].message
-        return message.content or ""
+        choice = response.choices[0]
+        message = choice.message
+
+        return GenerationResult(
+            text=message.content or "",
+            metadata=GenerationMetadata(
+                stop_reason=normalize_chat_finish_reason(choice.finish_reason),
+                token_usage=token_usage_from_chat_completion(response),
+                raw_finish_reason=choice.finish_reason,
+            ),
+        )
 
     def generate_with_tools(
         self,
@@ -117,6 +131,7 @@ class LlamaServerClient(InferenceClient):
 
             generated_text = self._assistant_generated_text(message)
             state.record_model_text(generated_text)
+            state.add_usage(token_usage_from_chat_completion(response))
 
             for thought in self._extract_thinking(message):
                 state.record_thinking(thought)
@@ -125,7 +140,18 @@ class LlamaServerClient(InferenceClient):
             print(f"[agentic][llama-server] finish_reason={choice.finish_reason!r}")
             print(f"[agentic][llama-server] tool_calls={len(tool_calls)}")
 
-            if not tool_calls or tool_iterations >= max_tool_iterations:
+            if not tool_calls:
+                state.set_stop_reason(
+                    normalize_chat_finish_reason(choice.finish_reason),
+                    raw_finish_reason=choice.finish_reason,
+                )
+                return state.finish(final_text=message.content or "")
+
+            if tool_iterations >= max_tool_iterations:
+                state.set_stop_reason(
+                    StopReason.MAX_TOOL_CALLS,
+                    raw_finish_reason=choice.finish_reason,
+                )
                 return state.finish(final_text=message.content or "")
 
             messages.append(

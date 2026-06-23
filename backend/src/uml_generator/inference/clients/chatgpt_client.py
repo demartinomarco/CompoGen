@@ -7,10 +7,12 @@ from typing import Any
 
 import openai
 from openai import OpenAI
-
 from uml_generator.domains.inference import (
     AgenticOutput,
+    GenerationMetadata,
+    GenerationResult,
     PromptRequest,
+    StopReason,
     ToolCall,
     ToolResult,
     ToolSpec,
@@ -19,8 +21,11 @@ from uml_generator.domains.models import ModelConfig
 from uml_generator.inference.clients.agentic_tools import (
     AgenticRunState,
     execute_tool_safely,
+    normalize_openai_responses_stop_reason,
     parse_tool_arguments,
+    raw_openai_responses_finish_reason,
     responses_function_call_output_item,
+    token_usage_from_openai_response,
 )
 from uml_generator.inference.clients.base import InferenceClient
 from uml_generator.inference.clients.rate_limiter import (
@@ -183,10 +188,18 @@ class OpenAIClient(InferenceClient):
 
         raise RuntimeError("OpenAI request failed after exhausting retries.")
 
-    def generate(self, config: ModelConfig, request: PromptRequest) -> str:
+    def generate(self, config: ModelConfig, request: PromptRequest) -> GenerationResult:
         kwargs = self._build_create_kwargs(config, request)
         response = self._create_response_with_retries(kwargs)
-        return response.output_text or ""
+    
+        return GenerationResult(
+            text=response.output_text or "",
+            metadata=GenerationMetadata(
+                stop_reason=normalize_openai_responses_stop_reason(response),
+                token_usage=token_usage_from_openai_response(response),
+                raw_finish_reason=raw_openai_responses_finish_reason(response),
+            ),
+        )
 
     def generate_with_tools(
         self,
@@ -211,11 +224,27 @@ class OpenAIClient(InferenceClient):
 
         while True:
             state.record_model_text(self._responses_generated_text(response))
+            state.add_usage(token_usage_from_openai_response(response))
 
             tool_calls = self._response_function_calls(response)
 
-            if not tool_calls or tool_iterations >= max_tool_iterations:
-                return state.finish(final_text=getattr(response, "output_text", "") or "")
+            if not tool_calls:
+                state.set_stop_reason(
+                    normalize_openai_responses_stop_reason(response),
+                    raw_finish_reason=raw_openai_responses_finish_reason(response),
+                )
+                return state.finish(
+                    final_text=getattr(response, "output_text", "") or ""
+                )
+
+            if tool_iterations >= max_tool_iterations:
+                state.set_stop_reason(
+                    StopReason.MAX_TOOL_CALLS,
+                    raw_finish_reason=raw_openai_responses_finish_reason(response),
+                )
+                return state.finish(
+                    final_text=getattr(response, "output_text", "") or ""
+                )
 
             tool_output_items: list[dict[str, Any]] = []
 
@@ -248,7 +277,9 @@ class OpenAIClient(InferenceClient):
                 )
 
                 state.record_tool_result(tool_result)
-                tool_output_items.append(responses_function_call_output_item(tool_result))
+                tool_output_items.append(
+                    responses_function_call_output_item(tool_result)
+                )
 
             previous_response_id = getattr(response, "id", None)
             if not previous_response_id:

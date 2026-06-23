@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from enum import Enum
 from typing import Any, Literal
 
 Role = Literal["system", "user", "assistant"]
@@ -71,11 +72,43 @@ class AgenticStep:
     timestamp: str
 
 
+class StopReason(str, Enum):
+    STOP = "stop"
+    MAX_TOKENS = "max_tokens"
+    MAX_TOOL_CALLS = "max_tool_calls"
+    TOOL_CALLS = "tool_calls"
+    CONTENT_FILTER = "content_filter"
+    ERROR = "error"
+    UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True)
+class TokenUsage:
+    input_tokens: int = 0
+    output_tokens: int = 0
+    total_tokens: int = 0
+    reasoning_tokens: int = 0
+
+
+@dataclass(frozen=True)
+class GenerationMetadata:
+    stop_reason: StopReason = StopReason.UNKNOWN
+    token_usage: TokenUsage = field(default_factory=TokenUsage)
+    raw_finish_reason: str | None = None
+
+
 @dataclass(frozen=True)
 class AgenticOutput:
     steps: list[AgenticStep]
     finalOutput: str
-    duration: int  # milliseconds
+    duration: int
+    metadata: GenerationMetadata = field(default_factory=GenerationMetadata)
+
+
+@dataclass(frozen=True)
+class GenerationResult:
+    text: str
+    metadata: GenerationMetadata = field(default_factory=GenerationMetadata)
 
 
 @dataclass(frozen=True)

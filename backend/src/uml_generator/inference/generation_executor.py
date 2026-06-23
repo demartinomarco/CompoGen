@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Sequence
+from typing import Any, Sequence
 
 from uml_generator.domains.inference import (
     AgenticOutput,
     ChatMessage,
+    GenerationMetadata,
     PromptRequest,
     ToolCall,
     ToolSpec,
@@ -20,6 +21,7 @@ from uml_generator.inference.diagram_tools import (
     DiagramToolContext,
     DiagramToolProvider,
 )
+from uml_generator.inference.prompt_serialization import prompt_request_as_dict
 from uml_generator.inference.provider_registry import ProviderRegistry
 from uml_generator.prompts.builders import PromptBuilder, PromptContext
 from uml_generator.prompts.few_shot import ExampleReference, FewShotSelector
@@ -30,9 +32,6 @@ from uml_generator.storage.dataset_store import (
     get_dataset_store,
 )
 
-GenerationResult = tuple[str, str]
-DetailedGenerationResult = tuple[str, str, AgenticOutput | None]
-
 
 @dataclass
 class GenerationExecutor:
@@ -41,19 +40,26 @@ class GenerationExecutor:
     provider_registry: ProviderRegistry
     few_shot_selector: FewShotSelector
 
-    def __call__(self, config: ModelConfig) -> tuple[str, str, AgenticOutput | None]:
+    def __call__(
+        self,
+        config: ModelConfig,
+    ) -> tuple[str, dict[str, Any], GenerationMetadata, AgenticOutput | None]:
         request, _ = self._build_generation_request(config)
 
         print("Initializing LLM")
         client = self.provider_registry.get_client(config)
 
         print("Starting generation")
-        generated_diagram = client.generate(config, request)
+        result = client.generate(config, request)
 
         print("Generation done")
-        sent_prompt = self._serialize_request(request)
 
-        return generated_diagram, sent_prompt, None
+        return (
+            result.text,
+            prompt_request_as_dict(request),
+            result.metadata,
+            None,
+        )
 
     def _build_generation_request(
         self,
@@ -110,24 +116,15 @@ class GenerationExecutor:
 
         return request, dataset_item
 
-    @staticmethod
-    def _serialize_request(request: PromptRequest) -> str:
-        if request.prompt_text is not None:
-            return request.prompt_text
-
-        if request.messages is not None:
-            return "\n\n".join(
-                f"[{message.role}]\n{message.content}" for message in request.messages
-            )
-
-        raise ValueError("Invalid PromptRequest.")
-
 
 @dataclass
 class AgenticGenerationExecutor(GenerationExecutor):
     tool_provider: DiagramToolProvider = field(default_factory=DiagramToolProvider)
 
-    def __call__(self, config: ModelConfig) -> tuple[str, str, AgenticOutput | None]:
+    def __call__(
+        self,
+        config: ModelConfig,
+    ) -> tuple[str, dict[str, Any], GenerationMetadata, AgenticOutput | None]:
         request, dataset_item = self._build_generation_request(config)
 
         agentic_mode = config.agentic.mode if config.agentic else AgenticMode.OFF
@@ -137,10 +134,15 @@ class AgenticGenerationExecutor(GenerationExecutor):
             client = self.provider_registry.get_client(config)
 
             print("Starting generation")
-            generated_diagram = client.generate(config, request)
+            result = client.generate(config, request)
 
             print("Generation done")
-            return generated_diagram, self._serialize_request(request), None
+            return (
+                result.text,
+                prompt_request_as_dict(request),
+                result.metadata,
+                None,
+            )
 
         if agentic_mode != AgenticMode.MODEL_TOOLS:
             raise ValueError(f"Unsupported agentic mode: {agentic_mode}")
@@ -151,8 +153,6 @@ class AgenticGenerationExecutor(GenerationExecutor):
                 "Text-completion prompts are not supported because no fallback "
                 "JSON tool protocol is implemented."
             )
-
-        agentic_request = self._add_tool_use_instructions(request)
 
         context = DiagramToolContext(
             reference_diagram=self._select_reference_diagram(dataset_item),
@@ -188,7 +188,7 @@ class AgenticGenerationExecutor(GenerationExecutor):
 
         agentic_output = client.generate_with_tools(
             config,
-            agentic_request,
+            request,
             tools=self._tool_specs(),
             tool_executor=execute_tool,
             max_tool_iterations=max_tool_iterations,
@@ -197,7 +197,8 @@ class AgenticGenerationExecutor(GenerationExecutor):
         print("Agentic generation done")
         return (
             agentic_output.finalOutput,
-            self._serialize_request(agentic_request),
+            prompt_request_as_dict(request),
+            agentic_output.metadata,
             agentic_output,
         )
 

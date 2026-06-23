@@ -4,18 +4,19 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 
 from uml_generator.domains.inference import (
+    AgenticOutput,
+    GenerationResult,
     PromptRequest,
     ToolCall,
     ToolResult,
     ToolSpec,
-    AgenticOutput,
 )
-from uml_generator.domains.models import  ModelConfig
+from uml_generator.domains.models import ModelConfig
 
 
 class InferenceClient(ABC):
     @abstractmethod
-    def generate(self, config: ModelConfig, request: PromptRequest) -> str:
+    def generate(self, config: ModelConfig, request: PromptRequest) -> GenerationResult:
         raise NotImplementedError
 
     def generate_with_tools(

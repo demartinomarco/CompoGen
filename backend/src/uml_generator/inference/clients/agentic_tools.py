@@ -12,6 +12,9 @@ from uml_generator.domains.inference import (
     AgenticStep,
     AgenticToolCall,
     AgenticToolResult,
+    GenerationMetadata,
+    StopReason,
+    TokenUsage,
     ToolCall,
     ToolResult,
 )
@@ -101,6 +104,91 @@ def responses_function_call_output_item(tool_result: ToolResult) -> dict[str, An
     }
 
 
+def normalize_chat_finish_reason(raw: str | None) -> StopReason:
+    if raw == "stop":
+        return StopReason.STOP
+    if raw == "length":
+        return StopReason.MAX_TOKENS
+    if raw == "tool_calls":
+        return StopReason.TOOL_CALLS
+    if raw == "content_filter":
+        return StopReason.CONTENT_FILTER
+    if raw is None:
+        return StopReason.UNKNOWN
+    return StopReason.UNKNOWN
+
+
+def token_usage_from_chat_completion(response: Any) -> TokenUsage:
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return TokenUsage()
+
+    prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
+    completion_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
+    total_tokens = int(getattr(usage, "total_tokens", 0) or 0)
+
+    return TokenUsage(
+        input_tokens=prompt_tokens,
+        output_tokens=completion_tokens,
+        total_tokens=total_tokens,
+    )
+
+
+def normalize_openai_responses_stop_reason(response: Any) -> StopReason:
+    status = getattr(response, "status", None)
+
+    if status == "completed":
+        return StopReason.STOP
+
+    incomplete_details = getattr(response, "incomplete_details", None)
+    reason = getattr(incomplete_details, "reason", None)
+
+    if reason == "max_output_tokens":
+        return StopReason.MAX_TOKENS
+    if reason == "content_filter":
+        return StopReason.CONTENT_FILTER
+
+    if status == "failed":
+        return StopReason.ERROR
+
+    return StopReason.UNKNOWN
+
+
+def raw_openai_responses_finish_reason(response: Any) -> str | None:
+    status = getattr(response, "status", None)
+    incomplete_details = getattr(response, "incomplete_details", None)
+    reason = getattr(incomplete_details, "reason", None)
+
+    if reason:
+        return str(reason)
+    if status:
+        return str(status)
+
+    return None
+
+
+def token_usage_from_openai_response(response: Any) -> TokenUsage:
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return TokenUsage()
+
+    input_tokens = int(getattr(usage, "input_tokens", 0) or 0)
+    output_tokens = int(getattr(usage, "output_tokens", 0) or 0)
+    total_tokens = int(getattr(usage, "total_tokens", 0) or 0)
+
+    reasoning_tokens = 0
+    output_details = getattr(usage, "output_tokens_details", None)
+    if output_details is not None:
+        reasoning_tokens = int(getattr(output_details, "reasoning_tokens", 0) or 0)
+
+    return TokenUsage(
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        total_tokens=total_tokens,
+        reasoning_tokens=reasoning_tokens,
+    )
+
+
 @dataclass
 class AgenticRunState:
     started_at: float = field(default_factory=time.perf_counter)
@@ -109,6 +197,9 @@ class AgenticRunState:
     diagram_candidates: list[str] = field(default_factory=list)
     tool_diagrams_by_call_id: dict[str, str] = field(default_factory=dict)
     last_valid_diagram: str | None = None
+    token_usage: TokenUsage = field(default_factory=TokenUsage)
+    stop_reason: StopReason = StopReason.UNKNOWN
+    raw_finish_reason: str | None = None
 
     def record_model_text(self, text: str | None) -> None:
         if not text:
@@ -187,6 +278,23 @@ class AgenticRunState:
             )
         )
 
+    def add_usage(self, usage: TokenUsage) -> None:
+        self.token_usage = TokenUsage(
+            input_tokens=self.token_usage.input_tokens + usage.input_tokens,
+            output_tokens=self.token_usage.output_tokens + usage.output_tokens,
+            total_tokens=self.token_usage.total_tokens + usage.total_tokens,
+            reasoning_tokens=self.token_usage.reasoning_tokens + usage.reasoning_tokens,
+        )
+
+    def set_stop_reason(
+        self,
+        stop_reason: StopReason,
+        *,
+        raw_finish_reason: str | None = None,
+    ) -> None:
+        self.stop_reason = stop_reason
+        self.raw_finish_reason = raw_finish_reason
+
     def finish(self, *, final_text: str | None = None) -> AgenticOutput:
         final_output = ""
 
@@ -215,4 +323,9 @@ class AgenticRunState:
             steps=self.steps,
             finalOutput=final_output,
             duration=int((time.perf_counter() - self.started_at) * 1000),
+            metadata=GenerationMetadata(
+                stop_reason=self.stop_reason,
+                token_usage=self.token_usage,
+                raw_finish_reason=self.raw_finish_reason,
+            ),
         )
