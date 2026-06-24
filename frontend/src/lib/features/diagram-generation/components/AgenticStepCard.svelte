@@ -15,7 +15,9 @@
 <div class="rounded-lg border bg-card p-4 text-card-foreground shadow-sm">
   <div class="mb-3 flex items-center justify-between gap-3">
     <div class="flex items-center gap-2">
-      <span class="rounded-md bg-muted px-2 py-1 font-mono text-xs text-muted-foreground">
+      <span
+        class="rounded-md bg-muted px-2 py-1 font-mono text-xs text-muted-foreground"
+      >
         {index + 1}
       </span>
 
@@ -29,10 +31,13 @@
     </time>
   </div>
 
-  {#if step.type === "thinking" && typeof step.content === "string"}
+  {#if step.type === "thinking"}
     <p class="whitespace-pre-wrap break-words text-sm leading-relaxed">
       {step.content}
     </p>
+  {:else if step.type === "output"}
+    <pre
+      class="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3 font-mono text-xs leading-relaxed">{step.content}</pre>
   {:else if step.type === "tool_call" && isToolCallContent(step.content)}
     <div class="grid gap-3">
       <div>
@@ -51,7 +56,10 @@
           <div class="grid gap-1 rounded-md bg-muted p-3">
             <div class="font-mono text-xs font-semibold">{key}</div>
 
-            <pre class="max-h-96 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed">{formatParameterValue(value)}</pre>
+            <pre
+              class="max-h-96 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed">{formatParameterValue(
+                value,
+              )}</pre>
           </div>
         {/each}
       </div>
@@ -80,7 +88,10 @@
       <div class="grid gap-2">
         <div class="text-xs font-semibold text-muted-foreground">Result</div>
 
-        <pre class="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3 font-mono text-xs leading-relaxed">{formatObject(step.content.response)}</pre>
+        <pre
+          class="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3 font-mono text-xs leading-relaxed">{formatObject(
+            step.content.response,
+          )}</pre>
       </div>
     </div>
   {/if}

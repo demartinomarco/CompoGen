@@ -5,8 +5,15 @@
   import ThemeToggle from "$lib/features/diagram-generation/components/ThemeToggle.svelte";
   import { generateDiagram } from "$lib/features/diagram-generation/api/generate-diagram";
   import { datasetItems } from "$lib/features/diagram-generation/data/dataset-items";
-  import type { AgenticOutput, GenerateDiagramResponse, RawAgenticOutput } from "$lib/features/diagram-generation/types";
-  import { normalizeAgenticOutput } from "$lib/features/diagram-generation/utils/agentic-output";
+  import type {
+    AgenticTrace,
+    GenerateDiagramResponse,
+  } from "$lib/features/diagram-generation/types";
+
+  import {
+    extractDiagramText,
+    toAgenticTrace,
+  } from "$lib/features/diagram-generation/utils/agentic-output";
 
   let datasetItem = $state("bbb");
   let selectedModel = $state("Qwen3.6-27B-Q4_K_M");
@@ -21,7 +28,7 @@
   let isGenerating = $state(false);
   let generationError = $state("");
 
-  let agenticOutput = $state<AgenticOutput | null>(null);
+  let agenticOutput = $state<AgenticTrace | null>(null);
 
   $effect(() => {
     const item = datasetItems.find((item) => item.value === datasetItem);
@@ -32,13 +39,6 @@
     referenceDiagram = item.referenceDiagram;
   });
 
-  function getRawAgenticOutput(data: GenerateDiagramResponse): RawAgenticOutput | null {
-    if (data.agentic_output) return data.agentic_output;
-    if (data.generated) return data;
-
-    return null;
-  }
-
   async function handleGenerate() {
     isGenerating = true;
     generationError = "";
@@ -46,7 +46,7 @@
     agenticOutput = null;
 
     try {
-      const data = await generateDiagram({
+      const data: GenerateDiagramResponse = await generateDiagram({
         datasetItem,
         selectedModel,
         fewshot,
@@ -55,14 +55,10 @@
         maxIterations,
       });
 
-      const normalizedAgenticOutput = normalizeAgenticOutput(
-        getRawAgenticOutput(data),
-        data.generated_text ?? "",
-      );
+      const trace = toAgenticTrace(data);
 
-      agenticOutput = normalizedAgenticOutput;
-      generatedDiagram =
-        normalizedAgenticOutput?.finalOutput ?? data.generated_text ?? "";
+      agenticOutput = trace;
+      generatedDiagram = extractDiagramText(trace?.output ?? "");
     } catch (error) {
       generationError =
         error instanceof Error ? error.message : "Diagram generation failed.";

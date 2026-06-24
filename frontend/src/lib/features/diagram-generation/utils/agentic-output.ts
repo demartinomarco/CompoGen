@@ -1,8 +1,10 @@
 import type {
-  AgenticOutput,
   AgenticStep,
-  FinalStep,
-  RawAgenticOutput,
+  AgenticTrace,
+  GenerateDiagramResponse,
+  GeneratedStep,
+  LegacyFinalStep,
+  OutputStep,
   ToolCall,
   ToolResult,
 } from "../types";
@@ -47,25 +49,56 @@ export function formatObject(value: unknown): string {
   return JSON.stringify(value, null, 2).replace(/\\n/g, "\n");
 }
 
-export function normalizeAgenticOutput(
-  raw: RawAgenticOutput | null | undefined,
-  fallbackFinalOutput = "",
-): AgenticOutput | null {
-  if (!raw) return null;
+export function isAgenticStep(step: GeneratedStep): step is AgenticStep {
+  return step.type !== "final";
+}
 
-  const rawSteps = raw.steps ?? raw.generated ?? [];
-  const finalStep = rawSteps.find((step): step is FinalStep => step.type === "final");
-  const steps = rawSteps.filter(
-    (step): step is Exclude<AgenticStep, FinalStep> => step.type !== "final",
-  );
+export function isOutputStep(step: GeneratedStep): step is OutputStep {
+  return step.type === "output";
+}
 
-  const finalOutput =
-    raw.finalOutput ?? raw.final_output ?? finalStep?.content ?? fallbackFinalOutput;
+export function isLegacyFinalStep(
+  step: GeneratedStep,
+): step is LegacyFinalStep {
+  return step.type === "final";
+}
+
+export function extractDiagramText(value: string): string {
+  const fencedPlantUml = value.match(/```plantuml\s*([\s\S]*?)```/i);
+  if (fencedPlantUml?.[1]) return fencedPlantUml[1].trim();
+
+  const fencedCode = value.match(/```\s*([\s\S]*?)```/);
+  if (fencedCode?.[1]) return fencedCode[1].trim();
+
+  return value.trim();
+}
+
+export function getLatestOutputContent(
+  steps: GeneratedStep[] | undefined,
+): string {
+  if (!steps?.length) return "";
+
+  const outputStep = [...steps].reverse().find(isOutputStep);
+  if (outputStep) return outputStep.content;
+
+  // Temporary fallback while old payloads still include `final`.
+  const legacyFinalStep = [...steps].reverse().find(isLegacyFinalStep);
+  return legacyFinalStep?.content ?? "";
+}
+
+export function toAgenticTrace(
+  response: GenerateDiagramResponse | null | undefined,
+): AgenticTrace | null {
+  if (!response?.generated?.length) return null;
+
+  const legacyFinalStep = [...response.generated]
+    .reverse()
+    .find(isLegacyFinalStep);
 
   return {
-    steps,
-    finalOutput,
-    duration: raw.duration ?? finalStep?.duration,
-    metadata: raw.metadata,
+    steps: response.generated.filter(isAgenticStep),
+    output: getLatestOutputContent(response.generated),
+    duration: legacyFinalStep?.duration,
+    metadata: response.metadata,
   };
 }

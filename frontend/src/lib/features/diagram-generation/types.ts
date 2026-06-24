@@ -13,6 +13,11 @@ export type ModelOption = {
   modelPath?: string;
 };
 
+export type ChatMessage = {
+  role: "system" | "user" | "assistant";
+  content: string;
+};
+
 export type ToolCall = {
   id: string;
   name: string;
@@ -33,6 +38,12 @@ export type ThinkingStep = {
   timestamp: string;
 };
 
+export type OutputStep = {
+  type: "output";
+  content: string;
+  timestamp: string;
+};
+
 export type ToolCallStep = {
   type: "tool_call";
   content: ToolCall;
@@ -45,14 +56,24 @@ export type ToolResultStep = {
   timestamp: string;
 };
 
-export type FinalStep = {
+export type AgenticStep =
+  | ThinkingStep
+  | OutputStep
+  | ToolCallStep
+  | ToolResultStep;
+
+/**
+ * Temporary compatibility only.
+ * The new Python model should emit `type: "output"` instead of `type: "final"`.
+ */
+export type LegacyFinalStep = {
   type: "final";
   content: string;
   timestamp?: string;
   duration?: number;
 };
 
-export type AgenticStep = ThinkingStep | ToolCallStep | ToolResultStep | FinalStep;
+export type GeneratedStep = AgenticStep | LegacyFinalStep;
 
 export type TokenUsage = {
   input_tokens?: number;
@@ -67,27 +88,15 @@ export type AgenticMetadata = {
   raw_finish_reason?: string;
 };
 
-export type AgenticOutput = {
-  steps: Exclude<AgenticStep, FinalStep>[];
-  finalOutput: string;
-  duration?: number;
-  metadata?: AgenticMetadata;
-};
-
-export type RawAgenticOutput = {
-  steps?: AgenticStep[];
-  generated?: AgenticStep[];
-  finalOutput?: string;
-  final_output?: string;
+export type AgenticTrace = {
+  steps: AgenticStep[];
+  output: string;
   duration?: number;
   metadata?: AgenticMetadata;
 };
 
 export type GenerateDiagramResponse = {
-  sent_prompt?: string;
-  generated_text?: string;
-  agentic_output?: RawAgenticOutput | null;
-  messages?: Array<{ role: string; content: string }>;
-  generated?: AgenticStep[];
+  messages?: ChatMessage[];
+  generated?: GeneratedStep[];
   metadata?: AgenticMetadata;
 };

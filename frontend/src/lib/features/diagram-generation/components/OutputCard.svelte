@@ -2,7 +2,7 @@
   import * as Card from "$lib/components/ui/card/index.js";
   import { Label } from "$lib/components/ui/label";
   import { Textarea } from "$lib/components/ui/textarea";
-  import type { AgenticOutput } from "../types";
+  import type { AgenticTrace } from "../types";
 
   import AgenticOutputView from "./AgenticOutputView.svelte";
 
@@ -14,7 +14,7 @@
     generationError = "",
   }: {
     agentic: boolean;
-    agenticOutput: AgenticOutput | null;
+    agenticOutput: AgenticTrace | null;
     generatedDiagram: string;
     isGenerating?: boolean;
     generationError?: string;
@@ -29,20 +29,24 @@
 
   <Card.Content class="grid gap-6">
     {#if generationError}
-      <div class="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+      <div
+        class="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+      >
         {generationError}
       </div>
     {/if}
 
     {#if isGenerating}
-      <div class="rounded-md border border-dashed p-6 text-sm text-muted-foreground">
+      <div
+        class="rounded-md border border-dashed p-6 text-sm text-muted-foreground"
+      >
         Generating diagram…
       </div>
     {:else}
       <div class="grid gap-3">
         <Label for="generated-diagram">Generated diagram</Label>
         {#if agentic && agenticOutput}
-          <AgenticOutputView output={agenticOutput} />
+          <AgenticOutputView trace={agenticOutput} />
         {:else}
           <Textarea
             id="generated-diagram"
