@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { AgenticOutput } from "../types";
+  import type { AgenticTrace, GenerateDiagramResponse } from "../types";
+  import ResponseImportCard from "./ResponseImportCard.svelte";
 
   import InputCard from "./InputCard.svelte";
   import OutputCard from "./OutputCard.svelte";
@@ -20,6 +21,7 @@
     isGenerating = false,
     generationError = "",
     onGenerate,
+    onImportResponse,
   }: {
     datasetItem: string;
     informalSpecification: string;
@@ -31,7 +33,8 @@
     grammarConstrainedDecoding: boolean;
     agentic: boolean;
     maxIterations: number;
-    agenticOutput: AgenticOutput | null;
+    agenticOutput: AgenticTrace | null;
+    onImportResponse: (response: GenerateDiagramResponse) => void;
     isGenerating?: boolean;
     generationError?: string;
     onGenerate: () => void | Promise<void>;
@@ -66,5 +69,7 @@
       {isGenerating}
       {onGenerate}
     />
+
+    <ResponseImportCard {isGenerating} {onImportResponse} />
   </div>
 </div>

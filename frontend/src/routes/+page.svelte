@@ -55,15 +55,25 @@
         maxIterations,
       });
 
-      const trace = toAgenticTrace(data);
-
-      agenticOutput = trace;
-      generatedDiagram = extractDiagramText(trace?.output ?? "");
+      visualizeResponse(data);
     } catch (error) {
       generationError =
         error instanceof Error ? error.message : "Diagram generation failed.";
     } finally {
       isGenerating = false;
+    }
+  }
+
+  function visualizeResponse(data: GenerateDiagramResponse) {
+    generationError = "";
+
+    const trace = toAgenticTrace(data);
+
+    agenticOutput = trace;
+    generatedDiagram = extractDiagramText(trace?.output ?? "");
+
+    if (trace) {
+      agentic = true;
     }
   }
 </script>
@@ -95,6 +105,7 @@
         {isGenerating}
         {generationError}
         onGenerate={handleGenerate}
+        onImportResponse={visualizeResponse}
       />
     </Tabs.Content>
 

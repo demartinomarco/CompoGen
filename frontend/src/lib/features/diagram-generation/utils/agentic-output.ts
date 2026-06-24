@@ -102,3 +102,55 @@ export function toAgenticTrace(
     metadata: response.metadata,
   };
 }
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isGeneratedStepArray(value: unknown): value is GeneratedStep[] {
+  return Array.isArray(value);
+}
+
+export function coerceGenerateDiagramResponse(
+  value: unknown,
+): GenerateDiagramResponse {
+  if (isGeneratedStepArray(value)) {
+    return { generated: value };
+  }
+
+  if (!isRecord(value)) {
+    throw new Error("Expected a JSON object or an array of generated steps.");
+  }
+
+  if (isGeneratedStepArray(value.generated)) {
+    return value as GenerateDiagramResponse;
+  }
+
+  if (typeof value.generated_text === "string") {
+    return value as GenerateDiagramResponse;
+  }
+
+  throw new Error(
+    "Could not find `generated` or `generated_text` in the imported response.",
+  );
+}
+
+export function parseGenerateDiagramResponseText(
+  text: string,
+): GenerateDiagramResponse {
+  const trimmed = text.trim();
+
+  if (!trimmed) {
+    throw new Error("Paste a JSON response or choose a JSON/text file first.");
+  }
+
+  try {
+    return coerceGenerateDiagramResponse(JSON.parse(trimmed));
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      throw new Error("The imported response is not valid JSON.");
+    }
+
+    throw error;
+  }
+}
