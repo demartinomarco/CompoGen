@@ -5,7 +5,7 @@
   import { Textarea } from "$lib/components/ui/textarea";
   import type { GenerateDiagramResponse } from "../types";
   import { parseGenerateDiagramResponseText } from "../utils/agentic-output";
-
+  import defaultResponse from "$lib/data/default-response.json";
   let {
     isGenerating = false,
     onImportResponse,
@@ -14,7 +14,7 @@
     onImportResponse: (response: GenerateDiagramResponse) => void;
   } = $props();
 
-  let responseText = $state("");
+  let responseText = $state(JSON.stringify(defaultResponse, null, 2));
   let importError = $state("");
   let importedFileName = $state("");
 

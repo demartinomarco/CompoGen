@@ -1,7 +1,11 @@
 <script lang="ts">
-  import type { AgenticTrace, GenerateDiagramResponse } from "../types";
+  import * as Resizable from "$lib/components/ui/resizable/index.js";
+  import type {
+    AgenticTrace,
+    GenerateDiagramResponse,
+    ChatMessage,
+  } from "../types";
   import ResponseImportCard from "./ResponseImportCard.svelte";
-
   import InputCard from "./InputCard.svelte";
   import OutputCard from "./OutputCard.svelte";
   import SettingsCard from "./SettingsCard.svelte";
@@ -17,6 +21,7 @@
     grammarConstrainedDecoding = $bindable(false),
     agentic = $bindable(true),
     maxIterations = $bindable(4),
+    messages = [],
     agenticOutput,
     isGenerating = false,
     generationError = "",
@@ -33,6 +38,7 @@
     grammarConstrainedDecoding: boolean;
     agentic: boolean;
     maxIterations: number;
+    messages: ChatMessage[];
     agenticOutput: AgenticTrace | null;
     onImportResponse: (response: GenerateDiagramResponse) => void;
     isGenerating?: boolean;
@@ -41,35 +47,45 @@
   } = $props();
 </script>
 
-<div class="grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
-  <div class="grid gap-4">
-    <InputCard
-      bind:datasetItem
-      bind:informalSpecification
-      bind:referenceDiagram
-    />
+<Resizable.PaneGroup
+  direction="horizontal"
+  class="h-full w-full rounded-xl border bg-background overflow-hidden"
+>
+  <Resizable.Pane defaultSize={30} minSize={20}>
+    <div class="h-full w-full overflow-y-auto p-4">
+      <div class="flex flex-col gap-4 pb-4">
+        <InputCard
+          bind:datasetItem
+          bind:informalSpecification
+          bind:referenceDiagram
+        />
+        <SettingsCard
+          bind:selectedModel
+          bind:fewshot
+          bind:grammarPrompting
+          bind:grammarConstrainedDecoding
+          bind:agentic
+          bind:maxIterations
+          {isGenerating}
+          {onGenerate}
+        />
+        <ResponseImportCard {isGenerating} {onImportResponse} />
+      </div>
+    </div>
+  </Resizable.Pane>
 
-    <OutputCard
-      {agentic}
-      {agenticOutput}
-      {isGenerating}
-      {generationError}
-      bind:generatedDiagram
-    />
-  </div>
+  <Resizable.Handle withHandle />
 
-  <div class="grid gap-4">
-    <SettingsCard
-      bind:selectedModel
-      bind:fewshot
-      bind:grammarPrompting
-      bind:grammarConstrainedDecoding
-      bind:agentic
-      bind:maxIterations
-      {isGenerating}
-      {onGenerate}
-    />
-
-    <ResponseImportCard {isGenerating} {onImportResponse} />
-  </div>
-</div>
+  <Resizable.Pane defaultSize={70}>
+    <div class="h-full w-full overflow-y-auto bg-muted/20 p-4">
+      <OutputCard
+        {messages}
+        {agentic}
+        {agenticOutput}
+        {isGenerating}
+        {generationError}
+        bind:generatedDiagram
+      />
+    </div>
+  </Resizable.Pane>
+</Resizable.PaneGroup>
