@@ -201,15 +201,28 @@ class AgenticRunState:
     stop_reason: StopReason = StopReason.UNKNOWN
     raw_finish_reason: str | None = None
 
-    def record_model_text(self, text: str | None) -> None:
+    # def record_model_text(self, text: str | None) -> None:
+    #     if not text:
+    #         return
+
+    #     self.generated_parts.append(text)
+
+    #     diagram = PlantUMLExtractor.extract_last(text)
+    #     if diagram:
+    #         self.diagram_candidates.append(diagram)
+
+    def record_output(self, content: str) -> None:
+        text = content.strip()
         if not text:
             return
 
-        self.generated_parts.append(text)
-
-        diagram = PlantUMLExtractor.extract_last(text)
-        if diagram:
-            self.diagram_candidates.append(diagram)
+        self.steps.append(
+            AgenticStep(
+                type="output",
+                content=text,
+                timestamp=utc_now(),
+            )
+        )
 
     def record_thinking(self, thought: str | None) -> None:
         if not thought:

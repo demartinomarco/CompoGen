@@ -53,7 +53,7 @@ class GenerationService:
             executable="llama-server",
             host="127.0.0.1",
             port=8080,
-            default_ctx_size=8192,
+            default_ctx_size=32768,
             default_threads=8,
             default_n_gpu_layers=99,
             jinja=True,

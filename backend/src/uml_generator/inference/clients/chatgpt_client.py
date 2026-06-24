@@ -191,7 +191,7 @@ class OpenAIClient(InferenceClient):
     def generate(self, config: ModelConfig, request: PromptRequest) -> GenerationResult:
         kwargs = self._build_create_kwargs(config, request)
         response = self._create_response_with_retries(kwargs)
-    
+
         return GenerationResult(
             text=response.output_text or "",
             metadata=GenerationMetadata(
@@ -223,7 +223,10 @@ class OpenAIClient(InferenceClient):
         tool_iterations = 0
 
         while True:
-            state.record_model_text(self._responses_generated_text(response))
+            for thought in self._responses_thinking_texts(response):
+                state.record_thinking(thought)
+
+            state.record_output(self._responses_output_text(response))
             state.add_usage(token_usage_from_openai_response(response))
 
             tool_calls = self._response_function_calls(response)
@@ -360,20 +363,31 @@ class OpenAIClient(InferenceClient):
         return getattr(item, key, default)
 
     @classmethod
-    def _responses_generated_text(cls, response: Any) -> str:
-        """
-        Capture model-generated text plus model-generated tool-call arguments.
-        Tool results are added separately by AgenticRunState.
-        """
-        parts: list[str] = []
+    def _responses_output_text(cls, response: Any) -> str:
+        return (getattr(response, "output_text", "") or "").strip()
 
-        output_text = getattr(response, "output_text", "") or ""
-        if output_text:
-            parts.append(output_text)
+    @classmethod
+    def _responses_thinking_texts(cls, response: Any) -> list[str]:
+        thoughts: list[str] = []
+        seen: set[str] = set()
 
-        for tool_call in cls._response_function_calls(response):
-            name = cls._response_item_get(tool_call, "name", "")
-            arguments = cls._response_item_get(tool_call, "arguments", "{}") or "{}"
-            parts.append(f"<tool_call name={name}>\n{arguments}\n</tool_call>")
+        def add(value: Any) -> None:
+            if not value:
+                return
 
-        return "\n\n".join(parts).strip()
+            text = str(value).strip()
+            if not text or text in seen:
+                return
+
+            seen.add(text)
+            thoughts.append(text)
+
+        for item in list(getattr(response, "output", None) or []):
+            item_type = cls._response_item_get(item, "type")
+
+            if item_type in {"reasoning", "thinking"}:
+                add(cls._response_item_get(item, "summary"))
+                add(cls._response_item_get(item, "text"))
+                add(cls._response_item_get(item, "content"))
+
+        return thoughts

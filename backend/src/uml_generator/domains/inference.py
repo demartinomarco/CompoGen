@@ -67,7 +67,7 @@ class AgenticToolResult:
 
 @dataclass(frozen=True)
 class AgenticStep:
-    type: Literal["thinking", "tool_call", "tool_result"]
+    type: Literal["thinking", "output", "tool_call", "tool_result"]
     content: str | AgenticToolCall | AgenticToolResult
     timestamp: str
 
