@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
-from typing import Any, Literal
 
 
 class ModelHost(str, Enum):
@@ -31,6 +30,9 @@ class AgenticMode(str, Enum):
 class AgenticConfig:
     mode: AgenticMode = AgenticMode.OFF
     max_tool_iterations: int = 4
+    enabled_tools: tuple[str, ...] | None = None
+    embedding_model: str | None = None
+    llm_eval_few_shot_k: int = 0
 
 
 @dataclass(frozen=True)

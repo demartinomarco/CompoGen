@@ -154,14 +154,28 @@ class AgenticGenerationExecutor(GenerationExecutor):
                 "JSON tool protocol is implemented."
             )
 
+        enabled_tools = config.agentic.enabled_tools if config.agentic else None
+
         context = DiagramToolContext(
             reference_diagram=self._select_reference_diagram(dataset_item),
             dataset_item=dataset_item.make_item_id(),
             experiment_run_id=None,
+            specification=dataset_item.specification_text,
+            model_config=config,
+            provider_registry=self.provider_registry,
+            embedding_model=config.agentic.embedding_model if config.agentic else None,
+            llm_eval_few_shot_k=(
+                config.agentic.llm_eval_few_shot_k if config.agentic else 0
+            ),
         )
 
         max_tool_iterations = (
             config.agentic.max_tool_iterations if config.agentic else 4
+        )
+
+        request = self._add_tool_use_instructions(
+            request,
+            enabled_tools=enabled_tools,
         )
 
         print("Initializing LLM")
@@ -189,7 +203,7 @@ class AgenticGenerationExecutor(GenerationExecutor):
         agentic_output = client.generate_with_tools(
             config,
             request,
-            tools=self._tool_specs(),
+            tools=self._tool_specs(enabled_tools=enabled_tools),
             tool_executor=execute_tool,
             max_tool_iterations=max_tool_iterations,
         )
@@ -202,24 +216,35 @@ class AgenticGenerationExecutor(GenerationExecutor):
             agentic_output,
         )
 
-    def _tool_specs(self) -> Sequence[ToolSpec]:
+    def _tool_specs(
+        self,
+        enabled_tools: Sequence[str] | None = None,
+    ) -> Sequence[ToolSpec]:
         if hasattr(self.tool_provider, "tool_specs"):
-            return self.tool_provider.tool_specs()
+            return self.tool_provider.tool_specs(enabled_tools=enabled_tools)
 
         return self.tool_provider.specs()
 
-    @staticmethod
-    def _add_tool_use_instructions(request: PromptRequest) -> PromptRequest:
+    def _add_tool_use_instructions(
+        self,
+        request: PromptRequest,
+        *,
+        enabled_tools: Sequence[str] | None = None,
+    ) -> PromptRequest:
         if request.messages is None:
             raise ValueError("Tool-use instructions require chat messages.")
 
+        tool_names = ", ".join(
+            tool.name for tool in self._tool_specs(enabled_tools=enabled_tools)
+        )
+
         instructions = (
             "\n\nBefore returning the final answer, use the available tools to check "
-            "the candidate PlantUML diagram. First call syntax_check with the "
-            "diagram. If syntax is valid, call codebleu_check with the same "
-            "diagram. Use tool feedback to revise the diagram if needed. When "
-            "you are done, return only the final PlantUML diagram and no "
-            "explanation."
+            f"the candidate PlantUML diagram. Available tools: {tool_names}. "
+            "Start with syntax_check. If syntax is valid, use the similarity "
+            "and evaluation tools to compare against the hidden reference. Use "
+            "tool feedback to revise the diagram if needed. When you are done, "
+            "return only the final PlantUML diagram and no explanation."
         )
 
         messages = list(request.messages)
