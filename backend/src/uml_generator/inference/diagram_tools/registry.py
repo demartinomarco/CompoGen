@@ -4,6 +4,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from uml_generator.domains.inference import ToolResult, ToolSpec
+from uml_generator.inference.diagram_tools.all_checks_tool import AllChecksTool
 from uml_generator.inference.diagram_tools.base import DiagramTool
 from uml_generator.inference.diagram_tools.codebleu_tool import CodeBLEUCheckTool
 from uml_generator.inference.diagram_tools.context import DiagramToolContext
@@ -14,32 +15,35 @@ from uml_generator.inference.diagram_tools.syntax_tool import SyntaxCheckTool
 
 
 class DiagramToolProvider:
+    ALL_CHECKS = "all_checks"
     SYNTAX_CHECK = "syntax_check"
     CODEBLEU_CHECK = "codebleu_check"
     EMBEDDING_SIMILARITY_CHECK = "embedding_similarity_check"
     GRAPH_SIMILARITY_CHECK = "graph_similarity_check"
     LLM_SELF_EVAL_CHECK = "llm_self_eval_check"
 
-    DEFAULT_TOOLS = (
+    DEFAULT_ATOMIC_TOOLS = (
         SYNTAX_CHECK,
         CODEBLEU_CHECK,
         EMBEDDING_SIMILARITY_CHECK,
         GRAPH_SIMILARITY_CHECK,
         LLM_SELF_EVAL_CHECK,
     )
+    DEFAULT_TOOLS = (ALL_CHECKS, *DEFAULT_ATOMIC_TOOLS)
 
     def __init__(self, tools: Iterable[DiagramTool] | None = None) -> None:
-        registered_tools = tuple(
-            tools
-            if tools is not None
-            else (
+        if tools is None:
+            atomic_tools = (
                 SyntaxCheckTool(),
                 CodeBLEUCheckTool(),
                 EmbeddingSimilarityCheckTool(),
                 GraphSimilarityCheckTool(),
                 LLMSelfEvalCheckTool(),
             )
-        )
+            registered_tools = (*atomic_tools, AllChecksTool(atomic_tools))
+        else:
+            registered_tools = tuple(tools)
+
         self._tools_by_name = {tool.name: tool for tool in registered_tools}
 
     def tool_specs(
