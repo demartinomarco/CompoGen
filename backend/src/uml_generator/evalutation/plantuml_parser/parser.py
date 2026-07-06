@@ -1,6 +1,13 @@
 from typing import List, Optional
 
-from uml_generator.evalutation.plantuml_parser import Edge, Node, NodeType, ParserError, ParserErrorCode, RelationType
+from uml_generator.evalutation.plantuml_parser import (
+    Edge,
+    Node,
+    NodeType,
+    ParserError,
+    ParserErrorCode,
+    RelationType,
+)
 from uml_generator.evalutation.plantuml_parser.graph import ComponentDiagram
 
 
@@ -60,7 +67,9 @@ class Parser:
             lines = self.content.splitlines()
             if not lines:
                 return ""
-            last_line = lines[-1] if lines[-1] != "" else (lines[-2] if len(lines) > 1 else "")
+            last_line = (
+                lines[-1] if lines[-1] != "" else (lines[-2] if len(lines) > 1 else "")
+            )
             return f"  {last_line}"
 
         start = max(0, idx - window)
@@ -99,6 +108,16 @@ class Parser:
             expected=expected,
             found=found,
             context=context,
+        )
+
+    def raise_unexpected_token(self, *, expected: str):
+        found = self.peek_n()
+        found_display = found if found != "" else "<EOF>"
+        self.raise_error(
+            ParserErrorCode.UNEXPECTED_TOKEN,
+            f"Unexpected {found_display!r}.",
+            expected=expected,
+            found=found_display,
         )
 
     # ---------- parsing helpers ----------
@@ -255,8 +274,14 @@ class Parser:
             ch = self.peek_n()
             if ch == "[" or (ch and ch.isalnum()) or ch == "_":
                 self.parse_relation()
-            else:
+            elif self.peek_n(len("@enduml")) == "@enduml":
                 break
+            elif ch == "":
+                break
+            else:
+                self.raise_unexpected_token(
+                    expected="relation start ('[' or interface name) or '@enduml'"
+                )
 
         self.consume_whitespace()
         self.expect(

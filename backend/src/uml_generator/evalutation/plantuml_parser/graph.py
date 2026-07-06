@@ -3,8 +3,8 @@ from dataclasses import dataclass
 from typing import List
 
 import numpy as np
-
-from uml_generator.evalutation.plantuml_parser import Edge, Node, NodeType
+from uml_generator.evalutation.plantuml_parser import Edge, Node
+from uml_generator.evalutation.plantuml_parser.ast import RelationType
 
 
 @dataclass(frozen=True)

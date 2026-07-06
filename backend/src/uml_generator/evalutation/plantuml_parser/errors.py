@@ -10,6 +10,7 @@ class ParserErrorCode(Enum):
 
     # Generic expectations / tokens
     EXPECTED_TOKEN = auto()  # generic "expected X"
+    UNEXPECTED_TOKEN = auto()  # token cannot start/continue a valid construct
     UNEXPECTED_EOF = auto()  # ran out of input unexpectedly
 
     # Relation / arrow
