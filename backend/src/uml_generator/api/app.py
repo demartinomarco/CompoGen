@@ -6,9 +6,11 @@ from typing import Any, AsyncIterator
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import TypeAdapter
+from uml_generator.api.catalog import dataset_item_summaries, load_available_models
 from uml_generator.api.generation_service import GenerationService
 from uml_generator.api.streaming import encode_stream_with_errors
 from uml_generator.domains.models import ModelConfig, TaskType
+from uml_generator.storage.dataset_store import get_dataset_store
 
 
 model_config_adapter = TypeAdapter(ModelConfig)
@@ -40,6 +42,16 @@ def health(request: Request) -> dict[str, Any]:
         "status": "ok",
         "registered_model_hosts": [host.value for host in service.registered_hosts()],
     }
+
+
+@app.get("/v1/models")
+def available_models() -> list[dict[str, str]]:
+    return load_available_models()
+
+
+@app.get("/v1/dataset-items")
+def dataset_items() -> list[dict[str, Any]]:
+    return dataset_item_summaries(get_dataset_store())
 
 
 @app.post("/v1/diagrams/generate")

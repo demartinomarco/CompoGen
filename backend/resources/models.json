@@ -1,0 +1,16 @@
+[
+  {
+    "location": "local",
+    "model_host": "llamacpp",
+    "group": "qwen",
+    "name": "Qwen3.6 27B Q4_K_M",
+    "model": "Qwen3.6-27B-Q4_K_M"
+  },
+  {
+    "location": "remote",
+    "model_host": "openai",
+    "group": "openai",
+    "name": "ChatGPT",
+    "model": "chatgpt"
+  }
+]
