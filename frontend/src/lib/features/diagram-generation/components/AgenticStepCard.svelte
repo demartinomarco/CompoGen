@@ -1,14 +1,14 @@
 <script lang="ts">
-  import type { AgenticStep } from "../types";
+  import type { GenerationStep } from "../types";
   import {
     formatObject,
     formatParameterValue,
     isToolCallContent,
     getToolResultCallId,
     isToolResultContent,
-  } from "../utils/agentic-output";
+  } from "../utils/generation-stream";
 
-  let { step }: { step: AgenticStep } = $props();
+  let { step }: { step: GenerationStep } = $props();
 </script>
 
 <div class="text-card-foreground">
@@ -18,6 +18,9 @@
     >
       {step.content}
     </p>
+  {:else if step.type === "output"}
+    <pre
+      class="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed text-muted-foreground">{step.content}</pre>
   {:else if step.type === "tool_call" && isToolCallContent(step.content)}
     <div class="grid gap-3">
       <div>
@@ -70,8 +73,8 @@
         </div>
         <pre
           class="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed text-muted-foreground">{formatObject(
-            step.content.response,
-          )}</pre>
+          step.content.response,
+        )}</pre>
       </div>
     </div>
   {/if}

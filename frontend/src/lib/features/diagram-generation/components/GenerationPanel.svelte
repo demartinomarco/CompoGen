@@ -1,9 +1,9 @@
 <script lang="ts">
   import * as Resizable from "$lib/components/ui/resizable/index.js";
   import type {
-    AgenticTrace,
-    GenerateDiagramResponse,
     ChatMessage,
+    GenerationStreamEvent,
+    GenerationTrace,
   } from "../types";
   import ResponseImportCard from "./ResponseImportCard.svelte";
   import InputCard from "./InputCard.svelte";
@@ -22,11 +22,12 @@
     agentic = $bindable(true),
     maxIterations = $bindable(4),
     messages = [],
-    agenticOutput,
+    generationTrace,
     isGenerating = false,
     generationError = "",
+    streamStatus = "Ready",
     onGenerate,
-    onImportResponse,
+    onImportStreamLog,
   }: {
     datasetItem: string;
     informalSpecification: string;
@@ -39,10 +40,11 @@
     agentic: boolean;
     maxIterations: number;
     messages: ChatMessage[];
-    agenticOutput: AgenticTrace | null;
-    onImportResponse: (response: GenerateDiagramResponse) => void;
+    generationTrace: GenerationTrace | null;
+    onImportStreamLog: (events: GenerationStreamEvent[]) => void;
     isGenerating?: boolean;
     generationError?: string;
+    streamStatus?: string;
     onGenerate: () => void | Promise<void>;
   } = $props();
 </script>
@@ -69,7 +71,7 @@
           {isGenerating}
           {onGenerate}
         />
-        <ResponseImportCard {isGenerating} {onImportResponse} />
+        <ResponseImportCard {isGenerating} {onImportStreamLog} />
       </div>
     </div>
   </Resizable.Pane>
@@ -81,9 +83,11 @@
       <OutputCard
         {messages}
         {agentic}
-        {agenticOutput}
+        {generationTrace}
         {isGenerating}
         {generationError}
+        {streamStatus}
+        {maxIterations}
         bind:generatedDiagram
       />
     </div>

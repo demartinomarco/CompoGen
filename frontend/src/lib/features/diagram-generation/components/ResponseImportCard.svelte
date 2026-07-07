@@ -3,29 +3,29 @@
   import { Button } from "$lib/components/ui/button";
   import { Label } from "$lib/components/ui/label";
   import { Textarea } from "$lib/components/ui/textarea";
-  import type { GenerateDiagramResponse } from "../types";
-  import { parseGenerateDiagramResponseText } from "../utils/agentic-output";
-  import defaultResponse from "$lib/data/default-response.json";
+  import type { GenerationStreamEvent } from "../types";
+  import { parseGenerationStreamLogText } from "../utils/generation-stream";
+
   let {
     isGenerating = false,
-    onImportResponse,
+    onImportStreamLog,
   }: {
     isGenerating?: boolean;
-    onImportResponse: (response: GenerateDiagramResponse) => void;
+    onImportStreamLog: (events: GenerationStreamEvent[]) => void;
   } = $props();
 
-  let responseText = $state(JSON.stringify(defaultResponse, null, 2));
+  let streamLogText = $state("");
   let importError = $state("");
   let importedFileName = $state("");
 
-  function importResponseFromText() {
+  function importStreamLogFromText() {
     importError = "";
 
     try {
-      onImportResponse(parseGenerateDiagramResponseText(responseText));
+      onImportStreamLog(parseGenerationStreamLogText(streamLogText));
     } catch (error) {
       importError =
-        error instanceof Error ? error.message : "Could not import response.";
+        error instanceof Error ? error.message : "Could not import stream log.";
     }
   }
 
@@ -40,13 +40,13 @@
     importedFileName = file.name;
 
     try {
-      responseText = await file.text();
-      onImportResponse(parseGenerateDiagramResponseText(responseText));
+      streamLogText = await file.text();
+      onImportStreamLog(parseGenerationStreamLogText(streamLogText));
     } catch (error) {
       importError =
         error instanceof Error
           ? error.message
-          : "Could not import response file.";
+          : "Could not import stream log file.";
     } finally {
       input.value = "";
     }
@@ -55,33 +55,33 @@
 
 <Card.Root>
   <Card.Header>
-    <Card.Title>Import response</Card.Title>
+    <Card.Title>Import stream log</Card.Title>
     <Card.Description>
-      Paste a JSON response or upload a .json/.txt file to visualize its agentic
-      trace.
+      Paste an NDJSON stream log or upload a .ndjson/.json/.txt file to replay
+      backend test output in the UI.
     </Card.Description>
   </Card.Header>
 
   <Card.Content class="grid gap-4">
     <div class="grid gap-3">
-      <Label for="response-json">Response JSON</Label>
+      <Label for="stream-log">Stream log</Label>
 
       <Textarea
-        id="response-json"
-        bind:value={responseText}
+        id="stream-log"
+        bind:value={streamLogText}
         class="min-h-40 font-mono text-xs"
-        placeholder="Paste your JSON here."
+        placeholder={'{"type":"messages","data":{"messages":[]}}\n{"type":"output","data":{"kind":"result","content":"@startuml\\n@enduml"}}'}
         disabled={isGenerating}
       />
     </div>
 
     <div class="grid gap-2">
-      <Label for="response-file">Response file</Label>
+      <Label for="stream-log-file">Stream log file</Label>
 
       <input
-        id="response-file"
+        id="stream-log-file"
         type="file"
-        accept=".json,.txt,application/json,text/plain"
+        accept=".ndjson,.json,.txt,application/x-ndjson,application/json,text/plain"
         class="text-sm"
         disabled={isGenerating}
         onchange={handleFileChange}
@@ -102,9 +102,9 @@
       type="button"
       variant="secondary"
       disabled={isGenerating}
-      onclick={importResponseFromText}
+      onclick={importStreamLogFromText}
     >
-      Visualize response
+      Replay stream log
     </Button>
   </Card.Content>
 </Card.Root>

@@ -56,24 +56,11 @@ export type ToolResultStep = {
   timestamp: string;
 };
 
-export type AgenticStep =
+export type GenerationStep =
   | ThinkingStep
   | OutputStep
   | ToolCallStep
   | ToolResultStep;
-
-/**
- * Temporary compatibility only.
- * The new Python model should emit `type: "output"` instead of `type: "final"`.
- */
-export type LegacyFinalStep = {
-  type: "final";
-  content: string;
-  timestamp?: string;
-  duration?: number;
-};
-
-export type GeneratedStep = AgenticStep | LegacyFinalStep;
 
 export type TokenUsage = {
   input_tokens?: number;
@@ -82,21 +69,102 @@ export type TokenUsage = {
   reasoning_tokens?: number;
 };
 
-export type AgenticMetadata = {
+export type GenerationMetadata = {
   stop_reason?: string;
   token_usage?: TokenUsage;
   raw_finish_reason?: string;
 };
 
-export type AgenticTrace = {
-  steps: AgenticStep[];
+export type GenerationTrace = {
+  steps: GenerationStep[];
   output: string;
+  outputBestEffort: boolean;
+  outputSource?: string;
   duration?: number;
-  metadata?: AgenticMetadata;
+  metadata?: GenerationMetadata;
 };
 
-export type GenerateDiagramResponse = {
-  messages?: ChatMessage[];
-  generated?: GeneratedStep[];
-  metadata?: AgenticMetadata;
+export type MessagesStreamEvent = {
+  type: "messages";
+  data: {
+    messages: ChatMessage[];
+  };
+};
+
+export type ThinkingStreamEvent = {
+  type: "thinking";
+  data: {
+    content: string;
+    kind?: "intermediate";
+    timestamp?: string;
+  };
+};
+
+export type OutputStreamEvent = {
+  type: "output";
+  data: {
+    content: string;
+    kind?: "intermediate" | "result";
+    best_effort?: boolean;
+    source?: string;
+    duration?: number;
+    timestamp?: string;
+  };
+};
+
+export type ToolCallStreamEvent = {
+  type: "tool_call";
+  data: {
+    content: ToolCall;
+    kind?: "intermediate";
+    timestamp?: string;
+  };
+};
+
+export type ToolResultStreamEvent = {
+  type: "tool_result";
+  data: {
+    content: ToolResult;
+    kind?: "intermediate";
+    timestamp?: string;
+  };
+};
+
+export type MetadataStreamEvent = {
+  type: "metadata";
+  data: {
+    metadata: GenerationMetadata;
+  };
+};
+
+export type ErrorStreamEvent = {
+  type: "error";
+  data: {
+    error_type?: string;
+    message?: string;
+    detail?: string;
+  };
+};
+
+export type DoneStreamEvent = {
+  type: "done";
+  data?: Record<string, never>;
+};
+
+export type GenerationStreamEvent =
+  | MessagesStreamEvent
+  | ThinkingStreamEvent
+  | OutputStreamEvent
+  | ToolCallStreamEvent
+  | ToolResultStreamEvent
+  | MetadataStreamEvent
+  | ErrorStreamEvent
+  | DoneStreamEvent;
+
+export type GenerationState = {
+  messages: ChatMessage[];
+  trace: GenerationTrace;
+  error: string;
+  statusMessage: string;
+  done: boolean;
 };

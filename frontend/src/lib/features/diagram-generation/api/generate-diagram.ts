@@ -1,14 +1,19 @@
 import { datasetItems } from "../data/dataset-items";
 import { models } from "../data/models";
-import type { GenerateDiagramResponse } from "../types";
+import type { GenerationStreamEvent } from "../types";
+import { parseGenerationStreamLogText } from "../utils/generation-stream";
 
-type GenerateDiagramInput = {
+export type GenerateDiagramInput = {
   datasetItem: string;
   selectedModel: string;
   fewshot: number;
   grammarPrompting: boolean;
   agentic: boolean;
   maxIterations: number | string;
+};
+
+export type StreamGenerateDiagramCallbacks = {
+  onEvent: (event: GenerationStreamEvent) => void;
 };
 
 function toBackendDatasetItem(value: string): string {
@@ -68,29 +73,75 @@ export function buildGenerateDiagramPayload(input: GenerateDiagramInput) {
   };
 }
 
-export async function generateDiagram(
+export async function streamGenerateDiagram(
   input: GenerateDiagramInput,
-): Promise<GenerateDiagramResponse> {
+  callbacks: StreamGenerateDiagramCallbacks,
+  signal?: AbortSignal,
+): Promise<void> {
   const response = await fetch("/api/diagrams/generate", {
     method: "POST",
     headers: {
       "content-type": "application/json",
+      accept: "application/x-ndjson",
     },
     body: JSON.stringify(buildGenerateDiagramPayload(input)),
+    signal,
   });
 
   if (!response.ok) {
     const errorText = await response.text();
-    let message = errorText;
-
-    try {
-      message = JSON.parse(errorText).message ?? errorText;
-    } catch {
-      // Keep the backend's raw text response.
-    }
-
-    throw new Error(message || `Generation failed with status ${response.status}`);
+    throw new Error(errorMessageFromResponse(errorText, response.status));
   }
 
-  return response.json();
+  if (!response.body) {
+    throw new Error("The browser did not provide a readable response stream.");
+  }
+
+  await readNdjsonStream(response.body, callbacks.onEvent);
+}
+
+async function readNdjsonStream(
+  body: ReadableStream<Uint8Array>,
+  onEvent: (event: GenerationStreamEvent) => void,
+): Promise<void> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    buffer += decoder.decode(value, { stream: !done });
+
+    const lines = buffer.split(/\r?\n/);
+    buffer = lines.pop() ?? "";
+
+    for (const line of lines) {
+      emitNdjsonLine(line, onEvent);
+    }
+
+    if (done) break;
+  }
+
+  emitNdjsonLine(buffer, onEvent);
+}
+
+function emitNdjsonLine(
+  line: string,
+  onEvent: (event: GenerationStreamEvent) => void,
+): void {
+  if (!line.trim()) return;
+
+  const [event] = parseGenerationStreamLogText(line);
+  onEvent(event);
+}
+
+function errorMessageFromResponse(text: string, status: number): string {
+  if (!text.trim()) return `Generation failed with status ${status}`;
+
+  try {
+    const parsed = JSON.parse(text) as { message?: string; detail?: string };
+    return parsed.message ?? parsed.detail ?? text;
+  } catch {
+    return text;
+  }
 }

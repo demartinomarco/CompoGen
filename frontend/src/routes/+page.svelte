@@ -1,23 +1,22 @@
 <script lang="ts">
-  import { onMount } from "svelte"; // 1. Import onMount
   import * as Tabs from "$lib/components/ui/tabs/index.js";
   import EvaluationPanel from "$lib/features/diagram-generation/components/EvaluationPanel.svelte";
   import GenerationPanel from "$lib/features/diagram-generation/components/GenerationPanel.svelte";
   import ThemeToggle from "$lib/features/diagram-generation/components/ThemeToggle.svelte";
-  import { generateDiagram } from "$lib/features/diagram-generation/api/generate-diagram";
+  import { streamGenerateDiagram } from "$lib/features/diagram-generation/api/generate-diagram";
   import { datasetItems } from "$lib/features/diagram-generation/data/dataset-items";
   import type {
-    AgenticTrace,
-    GenerateDiagramResponse,
-    ChatMessage
+    ChatMessage,
+    GenerationState,
+    GenerationStreamEvent,
+    GenerationTrace,
   } from "$lib/features/diagram-generation/types";
   import {
+    applyGenerationEvent,
+    createGenerationState,
     extractDiagramText,
-    toAgenticTrace,
-  } from "$lib/features/diagram-generation/utils/agentic-output";
-
-  // 2. Import your default JSON file
-  import defaultResponse from "$lib/data/default-response.json";
+    reduceGenerationEvents,
+  } from "$lib/features/diagram-generation/utils/generation-stream";
 
   let datasetItem = $state("bbb");
   let selectedModel = $state("Qwen3.6-27B-Q4_K_M");
@@ -31,19 +30,12 @@
   let maxIterations = $state(4);
   let isGenerating = $state(false);
   let generationError = $state("");
+  let streamStatus = $state("Ready");
 
   let messages = $state<ChatMessage[]>([]);
-  let agenticOutput = $state<AgenticTrace | null>(null);
-
-  // 3. Load the default response when the component mounts
-  onMount(() => {
-    try {
-      // Cast the imported JSON to your type to keep TypeScript happy
-      visualizeResponse(defaultResponse as GenerateDiagramResponse);
-    } catch (error) {
-      console.error("Failed to load default response:", error);
-    }
-  });
+  let generationTrace = $state<GenerationTrace | null>(null);
+  let generationState = $state<GenerationState>(createGenerationState());
+  let abortController = $state<AbortController | null>(null);
 
   $effect(() => {
     const item = datasetItems.find((item) => item.value === datasetItem);
@@ -53,40 +45,69 @@
   });
 
   async function handleGenerate() {
+    abortController?.abort();
+    abortController = new AbortController();
+
+    resetGenerationState("Connecting to generation stream...");
     isGenerating = true;
-    generationError = "";
-    generatedDiagram = "";
-    agenticOutput = null;
-    messages = [];
+
     try {
-      const data: GenerateDiagramResponse = await generateDiagram({
-        datasetItem,
-        selectedModel,
-        fewshot,
-        grammarPrompting,
-        agentic,
-        maxIterations,
-      });
-      visualizeResponse(data);
+      await streamGenerateDiagram(
+        {
+          datasetItem,
+          selectedModel,
+          fewshot,
+          grammarPrompting,
+          agentic,
+          maxIterations,
+        },
+        {
+          onEvent: applyStreamEvent,
+        },
+        abortController.signal,
+      );
     } catch (error) {
-      generationError =
-        error instanceof Error ? error.message : "Diagram generation failed.";
+      if (error instanceof DOMException && error.name === "AbortError") {
+        generationError = "Generation was cancelled.";
+      } else {
+        generationError =
+          error instanceof Error ? error.message : "Diagram generation failed.";
+      }
+      streamStatus = "Generation failed";
     } finally {
       isGenerating = false;
+      abortController = null;
     }
   }
 
-  function visualizeResponse(data: GenerateDiagramResponse) {
-    generationError = "";
-    messages = data.messages ?? [];
+  function handleImportStreamLog(events: GenerationStreamEvent[]) {
+    const importedState = reduceGenerationEvents(events);
+    syncFromState(importedState);
+    isGenerating = false;
+    agentic = importedState.trace.steps.length > 0;
+  }
 
-    const trace = toAgenticTrace(data);
-    agenticOutput = trace;
-    generatedDiagram = extractDiagramText(trace?.output ?? "");
+  function resetGenerationState(statusMessage = "Ready") {
+    const nextState = createGenerationState();
+    nextState.statusMessage = statusMessage;
+    syncFromState(nextState);
+    generatedDiagram = "";
+  }
 
-    if (trace) {
-      agentic = true;
-    }
+  function applyStreamEvent(event: GenerationStreamEvent) {
+    syncFromState(applyGenerationEvent(generationState, event));
+  }
+
+  function syncFromState(nextState: GenerationState) {
+    generationState = nextState;
+    messages = nextState.messages;
+    generationTrace = nextState.trace;
+    generationError = nextState.error;
+    streamStatus = nextState.statusMessage;
+
+    generatedDiagram = nextState.trace.output
+      ? extractDiagramText(nextState.trace.output)
+      : "";
   }
 </script>
 
@@ -113,11 +134,12 @@
         bind:agentic
         bind:maxIterations
         {messages}
-        {agenticOutput}
+        {generationTrace}
         {isGenerating}
         {generationError}
+        {streamStatus}
         onGenerate={handleGenerate}
-        onImportResponse={visualizeResponse}
+        onImportStreamLog={handleImportStreamLog}
       />
     </Tabs.Content>
 
