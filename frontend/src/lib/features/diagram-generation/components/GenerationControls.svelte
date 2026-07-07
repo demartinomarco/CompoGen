@@ -43,7 +43,7 @@
   } = $props();
 </script>
 
-<div class="flex min-h-0 w-full flex-col gap-4 pb-4">
+<div class="flex min-h-0 w-full flex-col gap-4">
   <InputCard
     bind:datasetItem
     bind:informalSpecification

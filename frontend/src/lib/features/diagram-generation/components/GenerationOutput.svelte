@@ -25,7 +25,7 @@
   } = $props();
 </script>
 
-<div class="h-full min-h-0 w-full overflow-y-auto bg-muted/20 p-3 md:p-4">
+<div class="h-full min-h-0 w-full overflow-y-auto md:bg-muted/20 md:p-4">
   <OutputCard
     {messages}
     {agentic}

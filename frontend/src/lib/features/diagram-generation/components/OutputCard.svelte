@@ -37,6 +37,10 @@
 
   let showReasoning = $state(false);
 
+  function displayMessageContent(content: string) {
+    return content.trimEnd();
+  }
+
   let systemMessages = $derived(messages.filter((m) => m.role === "system"));
   let lastUserIndex = $derived(
     messages.findLastIndex((m) => m.role === "user"),
@@ -77,32 +81,36 @@
 </script>
 
 {#snippet chatBubble(msg: ChatMessage)}
-  <div
-    class="flex w-full {msg.role === 'user' ? 'justify-end' : 'justify-start'}"
-  >
-    <div
-      class="max-w-[92%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm shadow-sm md:max-w-[85%] md:px-5 md:py-4
-        {msg.role === 'user'
-        ? 'bg-primary text-primary-foreground'
-        : 'bg-card border text-card-foreground'}"
-    >
+  {#if msg.role === "user"}
+    <div class="flex w-full justify-end">
       <div
-        class="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider opacity-70"
+        class="max-w-[92%] whitespace-pre-wrap rounded-2xl bg-primary px-4 py-3 text-sm text-primary-foreground shadow-sm md:max-w-[85%] md:px-5 md:py-4"
       >
-        {#if msg.role === "user"}
+        <div
+          class="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider opacity-70"
+        >
           <User class="h-3.5 w-3.5" /> User
-        {:else}
-          <Bot class="h-3.5 w-3.5" /> Assistant
-        {/if}
-      </div>
-      <div class="leading-relaxed">
-        {msg.content}
+        </div>
+        <div class="leading-relaxed">
+          {displayMessageContent(msg.content)}
+        </div>
       </div>
     </div>
-  </div>
+  {:else}
+    <div class="min-w-0 text-sm text-card-foreground">
+      <div
+        class="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground"
+      >
+        <Bot class="h-3.5 w-3.5" /> Assistant
+      </div>
+      <div class="whitespace-pre-wrap break-words leading-relaxed">
+        {displayMessageContent(msg.content)}
+      </div>
+    </div>
+  {/if}
 {/snippet}
 
-<div class="flex flex-col gap-6">
+<div class="relative flex flex-col gap-6">
   {#if generationError}
     <div
       class="rounded-md border border-destructive/40 bg-destructive/10 p-4 text-sm font-medium text-destructive"
@@ -191,94 +199,90 @@
   {/each}
 
   {#if generationTrace && (hasTrace || isGenerating)}
-    <div class="flex w-full justify-start mt-2">
-      <div
-        class="flex w-full max-w-[92%] flex-col gap-5 rounded-2xl border bg-card p-4 text-card-foreground shadow-sm md:max-w-[85%] md:p-6"
-      >
-        <div class="flex items-center justify-between gap-3 border-b pb-4">
-          <div
-            class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary"
-          >
-            {#if isGenerating}
-              <LoaderCircle class="h-4 w-4 animate-spin" />
-            {:else}
-              <Bot class="h-4 w-4" />
-            {/if}
-            {streamStatus}
-          </div>
-
-          <div class="flex items-center gap-2">
-            {#if generationTrace.outputBestEffort}
-              <span
-                class="rounded-md bg-amber-100 px-2 py-1 text-xs font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200"
-              >
-                Best effort
-              </span>
-            {/if}
-
-            {#if agentic && hasProcess}
-              <Button
-                variant="outline"
-                size="sm"
-                class="h-8 text-xs font-semibold"
-                onclick={() => (showReasoning = !showReasoning)}
-              >
-                {showReasoning ? "Hide Process" : "View Process"}
-              </Button>
-            {/if}
-          </div>
+    <div class="mt-2 flex w-full flex-col gap-5 text-card-foreground">
+      <div class="flex min-w-0 items-center justify-between gap-2 border-b pb-4">
+        <div
+          class="flex min-w-0 flex-1 items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary"
+        >
+          {#if isGenerating}
+            <LoaderCircle class="h-4 w-4 animate-spin" />
+          {:else}
+            <Bot class="h-4 w-4" />
+          {/if}
+          <span class="min-w-0 truncate">{streamStatus}</span>
         </div>
 
-        {#if generationTrace.outputBestEffort}
-          <div
-            class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
-          >
-            Best-effort diagram extraction was used{generationTrace.outputSource
-              ? ` (${generationTrace.outputSource})`
-              : ""}.
-          </div>
-        {/if}
-
-        {#if showReasoning || (agentic && isGenerating && !generationTrace.output)}
-          <div class="rounded-xl border bg-muted/20 p-4">
-            <AgenticOutputView
-              trace={generationTrace}
-              {isGenerating}
-              maxToolIterations={agentic ? maxIterations : 0}
-            />
-          </div>
-        {/if}
-
-        <div class="grid gap-3 pt-2">
-          <div class="flex items-center justify-between gap-3">
+        <div class="flex shrink-0 items-center justify-end gap-2">
+          {#if generationTrace.outputBestEffort}
             <span
-              class="text-xs font-semibold text-muted-foreground uppercase tracking-widest"
-              >Generated diagram</span
+              class="rounded-md bg-amber-100 px-2 py-1 text-xs font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200"
             >
-            {#if generationTrace.duration !== undefined}
-              <span class="font-mono text-xs text-muted-foreground">
-                {generationTrace.duration} ms
-              </span>
-            {/if}
-          </div>
+              Best effort
+            </span>
+          {/if}
 
-          {#if isGenerating && !generatedDiagram}
-            <div class="grid gap-2 rounded-lg border bg-background p-3">
-              <Skeleton class="h-4 w-3/4" />
-              <Skeleton class="h-4 w-5/6" />
-              <Skeleton class="h-4 w-2/3" />
-              <Skeleton class="h-4 w-1/2" />
-            </div>
-          {:else}
-            <Textarea
-              id="generated-diagram"
-              bind:value={generatedDiagram}
-              class="h-80 min-h-40 max-h-[50dvh] resize-y overflow-auto whitespace-pre bg-background font-mono text-sm leading-relaxed"
-              placeholder="The generated diagram will appear here."
-              wrap="off"
-            />
+          {#if agentic && hasProcess}
+            <Button
+              variant="outline"
+              size="sm"
+              class="h-8 shrink-0 text-xs font-semibold"
+              onclick={() => (showReasoning = !showReasoning)}
+            >
+              {showReasoning ? "Hide Process" : "View Process"}
+            </Button>
           {/if}
         </div>
+      </div>
+
+      {#if generationTrace.outputBestEffort}
+        <div
+          class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+        >
+          Best-effort diagram extraction was used{generationTrace.outputSource
+            ? ` (${generationTrace.outputSource})`
+            : ""}.
+        </div>
+      {/if}
+
+      {#if showReasoning || (agentic && isGenerating && !generationTrace.output)}
+        <div class="min-w-0 overflow-hidden rounded-xl border bg-muted/20 p-3 md:p-4">
+          <AgenticOutputView
+            trace={generationTrace}
+            {isGenerating}
+            maxToolIterations={agentic ? maxIterations : 0}
+          />
+        </div>
+      {/if}
+
+      <div class="grid gap-3 pt-2">
+        <div class="flex items-center justify-between gap-3">
+          <span
+            class="text-xs font-semibold text-muted-foreground uppercase tracking-widest"
+            >Generated diagram</span
+          >
+          {#if generationTrace.duration !== undefined}
+            <span class="font-mono text-xs text-muted-foreground">
+              {generationTrace.duration} ms
+            </span>
+          {/if}
+        </div>
+
+        {#if isGenerating && !generatedDiagram}
+          <div class="grid gap-2 rounded-lg border bg-background p-3">
+            <Skeleton class="h-4 w-3/4" />
+            <Skeleton class="h-4 w-5/6" />
+            <Skeleton class="h-4 w-2/3" />
+            <Skeleton class="h-4 w-1/2" />
+          </div>
+        {:else}
+          <Textarea
+            id="generated-diagram"
+            bind:value={generatedDiagram}
+            class="h-96 min-h-64 max-h-[50dvh] resize-y overflow-auto whitespace-pre bg-background font-mono text-xs leading-relaxed md:h-80 md:min-h-40 md:text-sm"
+            placeholder="The generated diagram will appear here."
+            wrap="off"
+          />
+        {/if}
       </div>
     </div>
   {:else if !isGenerating && !generationError}
@@ -288,5 +292,9 @@
     </div>
   {/if}
 
-  <div bind:this={lastElement} class="h-px" aria-hidden="true"></div>
+  <div
+    bind:this={lastElement}
+    class="pointer-events-none absolute bottom-0 h-px w-px"
+    aria-hidden="true"
+  ></div>
 </div>

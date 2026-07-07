@@ -236,7 +236,7 @@
 
       <Tabs.Content
         value="input"
-        class="min-h-0 flex-1 overflow-y-auto rounded-xl border bg-background p-3"
+        class="min-h-0 flex-1 overflow-y-auto"
       >
         <GenerationControls
           bind:datasetItem
@@ -259,7 +259,7 @@
 
       <Tabs.Content
         value="output"
-        class="min-h-0 flex-1 overflow-hidden rounded-xl border bg-background"
+        class="min-h-0 flex-1 overflow-hidden"
       >
         <GenerationOutput
           {messages}
@@ -276,7 +276,7 @@
 
       <Tabs.Content
         value="evaluation"
-        class="min-h-0 flex-1 overflow-y-auto rounded-xl border bg-background p-3"
+        class="min-h-0 flex-1 overflow-y-auto"
       >
         <EvaluationPanel />
       </Tabs.Content>
