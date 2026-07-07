@@ -1,10 +1,10 @@
-import { DIAGRAM_API_URL } from "$env/static/private";
 import type { RequestHandler } from "@sveltejs/kit";
+import { diagramApiEndpoint } from "../backend-url";
 
 export const POST: RequestHandler = async ({ request, fetch }) => {
   const body = await request.text();
 
-  const response = await fetch(DIAGRAM_API_URL, {
+  const response = await fetch(diagramApiEndpoint("/v1/diagrams/generate"), {
     method: "POST",
     headers: {
       "content-type": request.headers.get("content-type") ?? "application/json",

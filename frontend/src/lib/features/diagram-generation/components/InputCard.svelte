@@ -3,16 +3,21 @@
   import { Label } from "$lib/components/ui/label";
   import { Textarea } from "$lib/components/ui/textarea";
 
+  import type { DatasetItem } from "../types";
   import DatasetSelect from "./DatasetSelect.svelte";
 
   let {
     datasetItem = $bindable(""),
     informalSpecification = $bindable(""),
     referenceDiagram = $bindable(""),
+    datasetItems = [],
+    isDatasetLoading = false,
   }: {
     datasetItem: string;
     informalSpecification: string;
     referenceDiagram: string;
+    datasetItems?: DatasetItem[];
+    isDatasetLoading?: boolean;
   } = $props();
 </script>
 
@@ -26,7 +31,11 @@
   </Card.Header>
 
   <Card.Content class="grid gap-6">
-    <DatasetSelect bind:value={datasetItem} />
+    <DatasetSelect
+      bind:value={datasetItem}
+      items={datasetItems}
+      isLoading={isDatasetLoading}
+    />
 
     <div class="grid gap-3">
       <Label for="informal-specification">Informal specification</Label>

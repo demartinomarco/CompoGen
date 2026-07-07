@@ -8,6 +8,7 @@
   import { Switch } from "$lib/components/ui/switch";
   import { Input } from "$lib/components/ui/input";
 
+  import type { ModelOption } from "../types";
   import ModelSelect from "./ModelSelect.svelte";
 
   let {
@@ -18,6 +19,8 @@
     agentic = $bindable(true),
     maxIterations = $bindable(4),
     isGenerating = false,
+    models = [],
+    isModelsLoading = false,
     onGenerate,
   }: {
     selectedModel: string;
@@ -27,6 +30,8 @@
     agentic: boolean;
     maxIterations: number;
     isGenerating?: boolean;
+    models?: ModelOption[];
+    isModelsLoading?: boolean;
     onGenerate: () => void | Promise<void>;
   } = $props();
 
@@ -54,7 +59,11 @@
   </Card.Header>
 
   <Card.Content class="grid gap-6">
-    <ModelSelect bind:value={selectedModel} />
+    <ModelSelect
+      bind:value={selectedModel}
+      {models}
+      isLoading={isModelsLoading}
+    />
 
     <div class="grid gap-3">
       <div class="flex items-center justify-between">
@@ -101,7 +110,11 @@
   </Card.Content>
 
   <Card.Footer>
-    <Button class="w-full p-6" onclick={onGenerate} disabled={isGenerating}>
+    <Button
+      class="w-full p-6"
+      onclick={onGenerate}
+      disabled={isGenerating || isModelsLoading || models.length === 0}
+    >
       <Send class="mr-2 size-4" />
       {isGenerating ? "Generating…" : "Generate"}
     </Button>

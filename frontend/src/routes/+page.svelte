@@ -1,15 +1,19 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+
   import * as Tabs from "$lib/components/ui/tabs/index.js";
   import EvaluationPanel from "$lib/features/diagram-generation/components/EvaluationPanel.svelte";
   import GenerationPanel from "$lib/features/diagram-generation/components/GenerationPanel.svelte";
   import ThemeToggle from "$lib/features/diagram-generation/components/ThemeToggle.svelte";
+  import { loadAvailableModels, loadDatasetItems } from "$lib/features/diagram-generation/api/catalog";
   import { streamGenerateDiagram } from "$lib/features/diagram-generation/api/generate-diagram";
-  import { datasetItems } from "$lib/features/diagram-generation/data/dataset-items";
   import type {
     ChatMessage,
+    DatasetItem,
     GenerationState,
     GenerationStreamEvent,
     GenerationTrace,
+    ModelOption,
   } from "$lib/features/diagram-generation/types";
   import {
     applyGenerationEvent,
@@ -18,8 +22,8 @@
     reduceGenerationEvents,
   } from "$lib/features/diagram-generation/utils/generation-stream";
 
-  let datasetItem = $state("bbb");
-  let selectedModel = $state("Qwen3.6-27B-Q4_K_M");
+  let datasetItem = $state("");
+  let selectedModel = $state("");
   let informalSpecification = $state("");
   let referenceDiagram = $state("");
   let generatedDiagram = $state("");
@@ -30,12 +34,19 @@
   let maxIterations = $state(4);
   let isGenerating = $state(false);
   let generationError = $state("");
-  let streamStatus = $state("Ready");
+  let streamStatus = $state("Loading models and dataset items...");
+  let isCatalogLoading = $state(true);
 
+  let datasetItems = $state<DatasetItem[]>([]);
+  let models = $state<ModelOption[]>([]);
   let messages = $state<ChatMessage[]>([]);
   let generationTrace = $state<GenerationTrace | null>(null);
   let generationState = $state<GenerationState>(createGenerationState());
   let abortController = $state<AbortController | null>(null);
+
+  onMount(() => {
+    void loadCatalog();
+  });
 
   $effect(() => {
     const item = datasetItems.find((item) => item.value === datasetItem);
@@ -43,6 +54,37 @@
     informalSpecification = item.specification;
     referenceDiagram = item.referenceDiagram;
   });
+
+  async function loadCatalog() {
+    isCatalogLoading = true;
+    generationError = "";
+
+    try {
+      const [loadedModels, loadedDatasetItems] = await Promise.all([
+        loadAvailableModels(),
+        loadDatasetItems(),
+      ]);
+
+      models = loadedModels;
+      datasetItems = loadedDatasetItems;
+
+      if (!selectedModel || !loadedModels.some((model) => model.value === selectedModel)) {
+        selectedModel = loadedModels[0]?.value ?? "";
+      }
+
+      if (!datasetItem || !loadedDatasetItems.some((item) => item.value === datasetItem)) {
+        datasetItem = loadedDatasetItems[0]?.value ?? "";
+      }
+
+      streamStatus = "Ready";
+    } catch (error) {
+      generationError =
+        error instanceof Error ? error.message : "Failed to load catalog data.";
+      streamStatus = "Catalog loading failed";
+    } finally {
+      isCatalogLoading = false;
+    }
+  }
 
   async function handleGenerate() {
     abortController?.abort();
@@ -56,6 +98,7 @@
         {
           datasetItem,
           selectedModel,
+          models,
           fewshot,
           grammarPrompting,
           agentic,
@@ -133,6 +176,9 @@
         bind:grammarConstrainedDecoding
         bind:agentic
         bind:maxIterations
+        {datasetItems}
+        {models}
+        {isCatalogLoading}
         {messages}
         {generationTrace}
         {isGenerating}

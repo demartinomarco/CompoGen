@@ -2,8 +2,10 @@
   import * as Resizable from "$lib/components/ui/resizable/index.js";
   import type {
     ChatMessage,
+    DatasetItem,
     GenerationStreamEvent,
     GenerationTrace,
+    ModelOption,
   } from "../types";
   import ResponseImportCard from "./ResponseImportCard.svelte";
   import InputCard from "./InputCard.svelte";
@@ -26,6 +28,9 @@
     isGenerating = false,
     generationError = "",
     streamStatus = "Ready",
+    datasetItems = [],
+    models = [],
+    isCatalogLoading = false,
     onGenerate,
     onImportStreamLog,
   }: {
@@ -45,6 +50,9 @@
     isGenerating?: boolean;
     generationError?: string;
     streamStatus?: string;
+    datasetItems?: DatasetItem[];
+    models?: ModelOption[];
+    isCatalogLoading?: boolean;
     onGenerate: () => void | Promise<void>;
   } = $props();
 </script>
@@ -60,6 +68,8 @@
           bind:datasetItem
           bind:informalSpecification
           bind:referenceDiagram
+          {datasetItems}
+          isDatasetLoading={isCatalogLoading}
         />
         <SettingsCard
           bind:selectedModel
@@ -69,6 +79,8 @@
           bind:agentic
           bind:maxIterations
           {isGenerating}
+          {models}
+          isModelsLoading={isCatalogLoading}
           {onGenerate}
         />
         <ResponseImportCard {isGenerating} {onImportStreamLog} />

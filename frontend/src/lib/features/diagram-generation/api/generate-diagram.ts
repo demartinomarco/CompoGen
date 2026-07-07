@@ -1,11 +1,10 @@
-import { datasetItems } from "../data/dataset-items";
-import { models } from "../data/models";
-import type { GenerationStreamEvent } from "../types";
+import type { GenerationStreamEvent, ModelOption } from "../types";
 import { parseGenerationStreamLogText } from "../utils/generation-stream";
 
 export type GenerateDiagramInput = {
   datasetItem: string;
   selectedModel: string;
+  models: ModelOption[];
   fewshot: number;
   grammarPrompting: boolean;
   agentic: boolean;
@@ -16,34 +15,18 @@ export type StreamGenerateDiagramCallbacks = {
   onEvent: (event: GenerationStreamEvent) => void;
 };
 
-function toBackendDatasetItem(value: string): string {
-  if (value.includes("/")) return value;
-
-  const item = datasetItems.find((datasetItem) => datasetItem.value === value);
-
-  if (!item) return value || "lissa/bbb";
-
-  return `${item.group.toLowerCase()}/${item.value}`;
-}
-
-function getModelPath(model: string): string {
-  return (
-    models.find((modelOption) => modelOption.value === model)?.modelPath ??
-    `./models/${model}.gguf`
-  );
-}
-
 export function buildGenerateDiagramPayload(input: GenerateDiagramInput) {
   const maxToolIterations = Number(input.maxIterations) || 4;
+  const selectedModel = selectedModelOrThrow(input);
 
   return {
     task_type: "generation",
     prompt_format: "chat",
-    model_host: "llamacpp",
-    model: input.selectedModel,
+    model_host: selectedModel.modelHost,
+    model: selectedModel.model,
     few_shot_k: input.fewshot,
     grammar_prompting: input.grammarPrompting,
-    dataset_item: toBackendDatasetItem(input.datasetItem),
+    dataset_item: input.datasetItem,
     seed: 0,
     supports_system_prompt: true,
     ...(input.agentic
@@ -54,22 +37,26 @@ export function buildGenerateDiagramPayload(input: GenerateDiagramInput) {
           },
         }
       : {}),
-    llamacpp: {
-      model_path: getModelPath(input.selectedModel),
-      n_ctx: 8192,
-      n_threads: 8,
-      n_gpu_layers: 99,
-      server_jinja: true,
-      server_reasoning_format: "deepseek",
-      temperature: 0.3,
-      top_k: 1,
-      max_new_tokens: 40960,
-      repeat_penalty: 1.15,
-      repeat_last_n: 256,
-      parse_tool_calls: true,
-      enable_thinking: input.agentic,
-      preserve_thinking: input.agentic,
-    },
+    ...(selectedModel.modelHost === "llamacpp"
+      ? {
+          llamacpp: {
+            model_path: `./models/${selectedModel.model}.gguf`,
+            n_ctx: 8192,
+            n_threads: 8,
+            n_gpu_layers: 99,
+            server_jinja: true,
+            server_reasoning_format: "deepseek",
+            temperature: 0.3,
+            top_k: 1,
+            max_new_tokens: 40960,
+            repeat_penalty: 1.15,
+            repeat_last_n: 256,
+            parse_tool_calls: true,
+            enable_thinking: input.agentic,
+            preserve_thinking: input.agentic,
+          },
+        }
+      : {}),
   };
 }
 
@@ -98,6 +85,18 @@ export async function streamGenerateDiagram(
   }
 
   await readNdjsonStream(response.body, callbacks.onEvent);
+}
+
+function selectedModelOrThrow(input: GenerateDiagramInput): ModelOption {
+  const selectedModel = input.models.find(
+    (model) => model.value === input.selectedModel,
+  );
+
+  if (!selectedModel) {
+    throw new Error("Select a valid model before generating a diagram.");
+  }
+
+  return selectedModel;
 }
 
 async function readNdjsonStream(

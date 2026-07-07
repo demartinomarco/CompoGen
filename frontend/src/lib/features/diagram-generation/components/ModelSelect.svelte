@@ -1,11 +1,21 @@
 <script lang="ts">
   import * as Select from "$lib/components/ui/select/index.js";
   import { Label } from "$lib/components/ui/label";
+  import { Skeleton } from "$lib/components/ui/skeleton";
 
-  import { modelGroups, models } from "../data/models";
+  import type { ModelOption } from "../types";
 
-  let { value = $bindable("gemma-3-4b") }: { value: string } = $props();
+  let {
+    value = $bindable(""),
+    models = [],
+    isLoading = false,
+  }: {
+    value: string;
+    models?: ModelOption[];
+    isLoading?: boolean;
+  } = $props();
 
+  const groups = $derived([...new Set(models.map((model) => model.group))]);
   const selectedLabel = $derived(
     models.find((model) => model.value === value)?.label ?? "Select model",
   );
@@ -14,22 +24,26 @@
 <div class="grid gap-3">
   <Label class="font-bold" for="model">Model</Label>
 
-  <Select.Root type="single" name="model" bind:value>
-    <Select.Trigger id="model" class="w-[180px]">
-      {selectedLabel}
-    </Select.Trigger>
+  {#if isLoading}
+    <Skeleton class="h-8 w-48" />
+  {:else}
+    <Select.Root type="single" name="model" bind:value disabled={models.length === 0}>
+      <Select.Trigger id="model" class="w-[180px]">
+        {selectedLabel}
+      </Select.Trigger>
 
-    <Select.Content>
-      {#each modelGroups as group}
-        <Select.Group>
-          <Select.Label>{group}</Select.Label>
-          {#each models.filter((model) => model.group === group) as model}
-            <Select.Item value={model.value} label={model.label}>
-              {model.label.replace(`${group} `, "")}
-            </Select.Item>
-          {/each}
-        </Select.Group>
-      {/each}
-    </Select.Content>
-  </Select.Root>
+      <Select.Content>
+        {#each groups as group}
+          <Select.Group>
+            <Select.Label>{group}</Select.Label>
+            {#each models.filter((model) => model.group === group) as model}
+              <Select.Item value={model.value} label={model.label}>
+                {model.label}
+              </Select.Item>
+            {/each}
+          </Select.Group>
+        {/each}
+      </Select.Content>
+    </Select.Root>
+  {/if}
 </div>

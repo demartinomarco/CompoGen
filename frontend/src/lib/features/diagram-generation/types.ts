@@ -6,11 +6,33 @@ export type DatasetItem = {
   referenceDiagram: string;
 };
 
+export type ModelLocation = "remote" | "local";
+export type ModelHost = "llamacpp" | "openai" | "gemini" | "mistral" | "identity";
+
 export type ModelOption = {
   value: string;
   label: string;
   group: string;
-  modelPath?: string;
+  location: ModelLocation;
+  modelHost: ModelHost;
+  model: string;
+};
+
+export type BackendDatasetItem = {
+  id: string;
+  group: string;
+  name: string;
+  specification: string;
+  reference_diagram: string;
+  diagram_count?: number;
+};
+
+export type BackendModel = {
+  location: ModelLocation;
+  model_host: ModelHost;
+  group: string;
+  name: string;
+  model: string;
 };
 
 export type ChatMessage = {
