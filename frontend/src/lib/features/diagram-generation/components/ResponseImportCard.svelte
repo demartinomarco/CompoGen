@@ -1,10 +1,10 @@
 <script lang="ts">
-  import * as Card from "$lib/components/ui/card/index.js";
   import { Button } from "$lib/components/ui/button";
   import { Label } from "$lib/components/ui/label";
   import { Textarea } from "$lib/components/ui/textarea";
   import type { GenerationStreamEvent } from "../types";
   import { parseGenerationStreamLogText } from "../utils/generation-stream";
+  import CollapsibleCard from "./CollapsibleCard.svelte";
 
   let {
     isGenerating = false,
@@ -53,58 +53,53 @@
   }
 </script>
 
-<Card.Root>
-  <Card.Header>
-    <Card.Title>Import stream log</Card.Title>
-    <Card.Description>
-      Paste an NDJSON stream log or upload a .ndjson/.json/.txt file to replay
-      backend test output in the UI.
-    </Card.Description>
-  </Card.Header>
+<CollapsibleCard
+  value="stream-log"
+  title="Import stream log"
+  description="Paste an NDJSON stream log or upload a .ndjson/.json/.txt file to replay backend test output in the UI."
+>
+  <div class="grid gap-3">
+    <Label for="stream-log">Stream log</Label>
 
-  <Card.Content class="grid gap-4">
-    <div class="grid gap-3">
-      <Label for="stream-log">Stream log</Label>
-
-      <Textarea
-        id="stream-log"
-        bind:value={streamLogText}
-        class="min-h-40 font-mono text-xs"
-        placeholder={'{"type":"messages","data":{"messages":[]}}\n{"type":"output","data":{"kind":"result","content":"@startuml\\n@enduml"}}'}
-        disabled={isGenerating}
-      />
-    </div>
-
-    <div class="grid gap-2">
-      <Label for="stream-log-file">Stream log file</Label>
-
-      <input
-        id="stream-log-file"
-        type="file"
-        accept=".ndjson,.json,.txt,application/x-ndjson,application/json,text/plain"
-        class="text-sm"
-        disabled={isGenerating}
-        onchange={handleFileChange}
-      />
-
-      {#if importedFileName}
-        <p class="text-xs text-muted-foreground">
-          Loaded {importedFileName}
-        </p>
-      {/if}
-    </div>
-
-    {#if importError}
-      <p class="text-sm text-destructive">{importError}</p>
-    {/if}
-
-    <Button
-      type="button"
-      variant="secondary"
+    <Textarea
+      id="stream-log"
+      bind:value={streamLogText}
+      class="min-h-40 max-h-72 resize-y overflow-auto whitespace-pre font-mono text-xs"
+      placeholder={'{"type":"messages","data":{"messages":[]}}\n{"type":"output","data":{"kind":"result","content":"@startuml\\n@enduml"}}'}
       disabled={isGenerating}
-      onclick={importStreamLogFromText}
-    >
-      Replay stream log
-    </Button>
-  </Card.Content>
-</Card.Root>
+      wrap="off"
+    />
+  </div>
+
+  <div class="grid gap-2">
+    <Label for="stream-log-file">Stream log file</Label>
+
+    <input
+      id="stream-log-file"
+      type="file"
+      accept=".ndjson,.json,.txt,application/x-ndjson,application/json,text/plain"
+      class="text-sm"
+      disabled={isGenerating}
+      onchange={handleFileChange}
+    />
+
+    {#if importedFileName}
+      <p class="text-xs text-muted-foreground">
+        Loaded {importedFileName}
+      </p>
+    {/if}
+  </div>
+
+  {#if importError}
+    <p class="text-sm text-destructive">{importError}</p>
+  {/if}
+
+  <Button
+    type="button"
+    variant="secondary"
+    disabled={isGenerating}
+    onclick={importStreamLogFromText}
+  >
+    Replay stream log
+  </Button>
+</CollapsibleCard>

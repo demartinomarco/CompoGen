@@ -3,6 +3,8 @@
 
   import * as Tabs from "$lib/components/ui/tabs/index.js";
   import EvaluationPanel from "$lib/features/diagram-generation/components/EvaluationPanel.svelte";
+  import GenerationControls from "$lib/features/diagram-generation/components/GenerationControls.svelte";
+  import GenerationOutput from "$lib/features/diagram-generation/components/GenerationOutput.svelte";
   import GenerationPanel from "$lib/features/diagram-generation/components/GenerationPanel.svelte";
   import ThemeToggle from "$lib/features/diagram-generation/components/ThemeToggle.svelte";
   import { loadAvailableModels, loadDatasetItems } from "$lib/features/diagram-generation/api/catalog";
@@ -36,6 +38,9 @@
   let generationError = $state("");
   let streamStatus = $state("Loading models and dataset items...");
   let isCatalogLoading = $state(true);
+  let isDesktop = $state(false);
+  let mobileTab = $state("input");
+  let outputScrollKey = $state(0);
 
   let datasetItems = $state<DatasetItem[]>([]);
   let models = $state<ModelOption[]>([]);
@@ -46,6 +51,18 @@
 
   onMount(() => {
     void loadCatalog();
+
+    const mediaQuery = window.matchMedia("(min-width: 768px)");
+    const updateViewport = () => {
+      isDesktop = mediaQuery.matches;
+    };
+
+    updateViewport();
+    mediaQuery.addEventListener("change", updateViewport);
+
+    return () => {
+      mediaQuery.removeEventListener("change", updateViewport);
+    };
   });
 
   $effect(() => {
@@ -53,6 +70,12 @@
     if (!item) return;
     informalSpecification = item.specification;
     referenceDiagram = item.referenceDiagram;
+  });
+
+  $effect(() => {
+    if (mobileTab === "output") {
+      outputScrollKey = Date.now();
+    }
   });
 
   async function loadCatalog() {
@@ -123,6 +146,12 @@
     }
   }
 
+  function handleMobileGenerate() {
+    mobileTab = "output";
+    outputScrollKey = Date.now();
+    return handleGenerate();
+  }
+
   function handleImportStreamLog(events: GenerationStreamEvent[]) {
     const importedState = reduceGenerationEvents(events);
     syncFromState(importedState);
@@ -154,43 +183,103 @@
   }
 </script>
 
-<div class="flex h-screen w-full flex-col gap-4 p-4 overflow-hidden">
-  <Tabs.Root value="generation" class="flex flex-col h-full">
-    <div class="mb-2 flex w-full items-center justify-between shrink-0">
-      <Tabs.List>
-        <Tabs.Trigger value="generation">Generation</Tabs.Trigger>
-        <Tabs.Trigger value="evaluation">Evaluation</Tabs.Trigger>
-      </Tabs.List>
-      <ThemeToggle />
-    </div>
+<div class="flex h-dvh w-full flex-col gap-3 overflow-hidden p-3 md:gap-4 md:p-4">
+  {#if isDesktop}
+    <Tabs.Root value="generation" class="flex min-h-0 flex-1 flex-col">
+      <div class="mb-2 flex w-full shrink-0 items-center justify-between">
+        <Tabs.List>
+          <Tabs.Trigger value="generation">Generation</Tabs.Trigger>
+          <Tabs.Trigger value="evaluation">Evaluation</Tabs.Trigger>
+        </Tabs.List>
+        <ThemeToggle />
+      </div>
 
-    <Tabs.Content value="generation" class="flex-1 min-h-0 overflow-hidden">
-      <GenerationPanel
-        bind:datasetItem
-        bind:informalSpecification
-        bind:referenceDiagram
-        bind:generatedDiagram
-        bind:selectedModel
-        bind:fewshot
-        bind:grammarPrompting
-        bind:grammarConstrainedDecoding
-        bind:agentic
-        bind:maxIterations
-        {datasetItems}
-        {models}
-        {isCatalogLoading}
-        {messages}
-        {generationTrace}
-        {isGenerating}
-        {generationError}
-        {streamStatus}
-        onGenerate={handleGenerate}
-        onImportStreamLog={handleImportStreamLog}
-      />
-    </Tabs.Content>
+      <Tabs.Content value="generation" class="min-h-0 flex-1 overflow-hidden">
+        <GenerationPanel
+          bind:datasetItem
+          bind:informalSpecification
+          bind:referenceDiagram
+          bind:generatedDiagram
+          bind:selectedModel
+          bind:fewshot
+          bind:grammarPrompting
+          bind:grammarConstrainedDecoding
+          bind:agentic
+          bind:maxIterations
+          {datasetItems}
+          {models}
+          {isCatalogLoading}
+          {messages}
+          {generationTrace}
+          {isGenerating}
+          {generationError}
+          {streamStatus}
+          onGenerate={handleGenerate}
+          onImportStreamLog={handleImportStreamLog}
+        />
+      </Tabs.Content>
 
-    <Tabs.Content value="evaluation" class="flex-1 min-h-0 overflow-hidden">
-      <EvaluationPanel />
-    </Tabs.Content>
-  </Tabs.Root>
+      <Tabs.Content value="evaluation" class="min-h-0 flex-1 overflow-auto">
+        <EvaluationPanel />
+      </Tabs.Content>
+    </Tabs.Root>
+  {:else}
+    <Tabs.Root bind:value={mobileTab} class="flex min-h-0 flex-1 flex-col">
+      <div class="mb-2 flex w-full shrink-0 items-center gap-2">
+        <Tabs.List class="grid w-full grid-cols-3">
+          <Tabs.Trigger value="input">Input</Tabs.Trigger>
+          <Tabs.Trigger value="output">Output</Tabs.Trigger>
+          <Tabs.Trigger value="evaluation">Evaluation</Tabs.Trigger>
+        </Tabs.List>
+        <ThemeToggle />
+      </div>
+
+      <Tabs.Content
+        value="input"
+        class="min-h-0 flex-1 overflow-y-auto rounded-xl border bg-background p-3"
+      >
+        <GenerationControls
+          bind:datasetItem
+          bind:informalSpecification
+          bind:referenceDiagram
+          bind:selectedModel
+          bind:fewshot
+          bind:grammarPrompting
+          bind:grammarConstrainedDecoding
+          bind:agentic
+          bind:maxIterations
+          {isGenerating}
+          {datasetItems}
+          {models}
+          {isCatalogLoading}
+          onGenerate={handleMobileGenerate}
+          onImportStreamLog={handleImportStreamLog}
+        />
+      </Tabs.Content>
+
+      <Tabs.Content
+        value="output"
+        class="min-h-0 flex-1 overflow-hidden rounded-xl border bg-background"
+      >
+        <GenerationOutput
+          {messages}
+          {agentic}
+          {generationTrace}
+          {isGenerating}
+          {generationError}
+          {streamStatus}
+          {maxIterations}
+          scrollKey={outputScrollKey}
+          bind:generatedDiagram
+        />
+      </Tabs.Content>
+
+      <Tabs.Content
+        value="evaluation"
+        class="min-h-0 flex-1 overflow-y-auto rounded-xl border bg-background p-3"
+      >
+        <EvaluationPanel />
+      </Tabs.Content>
+    </Tabs.Root>
+  {/if}
 </div>

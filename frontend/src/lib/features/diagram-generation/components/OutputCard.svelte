@@ -3,6 +3,7 @@
   import { Button } from "$lib/components/ui/button/index.js";
   import { Skeleton } from "$lib/components/ui/skeleton";
   import { Textarea } from "$lib/components/ui/textarea";
+  import { tick } from "svelte";
   import type { ChatMessage, GenerationTrace } from "../types";
   import AgenticOutputView from "./AgenticOutputView.svelte";
 
@@ -21,6 +22,7 @@
     generationError = "",
     streamStatus = "Ready",
     maxIterations = 4,
+    scrollKey = 0,
   }: {
     agentic: boolean;
     messages: ChatMessage[];
@@ -30,6 +32,7 @@
     generationError?: string;
     streamStatus?: string;
     maxIterations?: number;
+    scrollKey?: number;
   } = $props();
 
   let showReasoning = $state(false);
@@ -62,9 +65,14 @@
 
   let lastElement = $state<HTMLDivElement>();
   $effect(() => {
-    if (messages.length > 0 || generationTrace || isGenerating) {
-      lastElement?.scrollIntoView({ behavior: "smooth" });
-    }
+    const shouldScroll =
+      scrollKey > 0 || messages.length > 0 || Boolean(generationTrace) || isGenerating;
+
+    if (!shouldScroll) return;
+
+    void tick().then(() => {
+      lastElement?.scrollIntoView({ behavior: "smooth", block: "end" });
+    });
   });
 </script>
 
@@ -73,7 +81,7 @@
     class="flex w-full {msg.role === 'user' ? 'justify-end' : 'justify-start'}"
   >
     <div
-      class="max-w-[85%] whitespace-pre-wrap rounded-2xl px-5 py-4 text-sm shadow-sm
+      class="max-w-[92%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm shadow-sm md:max-w-[85%] md:px-5 md:py-4
         {msg.role === 'user'
         ? 'bg-primary text-primary-foreground'
         : 'bg-card border text-card-foreground'}"
@@ -183,9 +191,9 @@
   {/each}
 
   {#if generationTrace && (hasTrace || isGenerating)}
-    <div bind:this={lastElement} class="flex w-full justify-start mt-2">
+    <div class="flex w-full justify-start mt-2">
       <div
-        class="flex w-full max-w-[85%] flex-col gap-5 rounded-2xl border bg-card p-6 text-card-foreground shadow-sm"
+        class="flex w-full max-w-[92%] flex-col gap-5 rounded-2xl border bg-card p-4 text-card-foreground shadow-sm md:max-w-[85%] md:p-6"
       >
         <div class="flex items-center justify-between gap-3 border-b pb-4">
           <div
@@ -265,8 +273,9 @@
             <Textarea
               id="generated-diagram"
               bind:value={generatedDiagram}
-              class="min-h-40 h-96 max-h-[500px] overflow-y-auto field-sizing-content bg-background font-mono text-sm leading-relaxed"
+              class="h-80 min-h-40 max-h-[50dvh] resize-y overflow-auto whitespace-pre bg-background font-mono text-sm leading-relaxed"
               placeholder="The generated diagram will appear here."
+              wrap="off"
             />
           {/if}
         </div>
@@ -278,4 +287,6 @@
       tool calls, and output here.
     </div>
   {/if}
+
+  <div bind:this={lastElement} class="h-px" aria-hidden="true"></div>
 </div>

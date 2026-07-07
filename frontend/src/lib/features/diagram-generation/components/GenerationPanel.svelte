@@ -7,10 +7,8 @@
     GenerationTrace,
     ModelOption,
   } from "../types";
-  import ResponseImportCard from "./ResponseImportCard.svelte";
-  import InputCard from "./InputCard.svelte";
-  import OutputCard from "./OutputCard.svelte";
-  import SettingsCard from "./SettingsCard.svelte";
+  import GenerationControls from "./GenerationControls.svelte";
+  import GenerationOutput from "./GenerationOutput.svelte";
 
   let {
     datasetItem = $bindable(""),
@@ -59,49 +57,42 @@
 
 <Resizable.PaneGroup
   direction="horizontal"
-  class="h-full w-full rounded-xl border bg-background overflow-hidden"
+  class="h-full min-h-0 w-full overflow-hidden rounded-xl border bg-background"
 >
-  <Resizable.Pane defaultSize={30} minSize={20}>
-    <div class="h-full w-full overflow-y-auto p-4">
-      <div class="flex flex-col gap-4 pb-4">
-        <InputCard
-          bind:datasetItem
-          bind:informalSpecification
-          bind:referenceDiagram
-          {datasetItems}
-          isDatasetLoading={isCatalogLoading}
-        />
-        <SettingsCard
-          bind:selectedModel
-          bind:fewshot
-          bind:grammarPrompting
-          bind:grammarConstrainedDecoding
-          bind:agentic
-          bind:maxIterations
-          {isGenerating}
-          {models}
-          isModelsLoading={isCatalogLoading}
-          {onGenerate}
-        />
-        <ResponseImportCard {isGenerating} {onImportStreamLog} />
-      </div>
+  <Resizable.Pane defaultSize={30} minSize={22}>
+    <div class="h-full min-h-0 w-full overflow-y-auto p-4">
+      <GenerationControls
+        bind:datasetItem
+        bind:informalSpecification
+        bind:referenceDiagram
+        bind:selectedModel
+        bind:fewshot
+        bind:grammarPrompting
+        bind:grammarConstrainedDecoding
+        bind:agentic
+        bind:maxIterations
+        {isGenerating}
+        {datasetItems}
+        {models}
+        {isCatalogLoading}
+        {onGenerate}
+        {onImportStreamLog}
+      />
     </div>
   </Resizable.Pane>
 
   <Resizable.Handle withHandle />
 
-  <Resizable.Pane defaultSize={70}>
-    <div class="h-full w-full overflow-y-auto bg-muted/20 p-4">
-      <OutputCard
-        {messages}
-        {agentic}
-        {generationTrace}
-        {isGenerating}
-        {generationError}
-        {streamStatus}
-        {maxIterations}
-        bind:generatedDiagram
-      />
-    </div>
+  <Resizable.Pane defaultSize={70} minSize={35}>
+    <GenerationOutput
+      {messages}
+      {agentic}
+      {generationTrace}
+      {isGenerating}
+      {generationError}
+      {streamStatus}
+      {maxIterations}
+      bind:generatedDiagram
+    />
   </Resizable.Pane>
 </Resizable.PaneGroup>
