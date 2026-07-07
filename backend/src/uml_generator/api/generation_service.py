@@ -4,9 +4,9 @@ import threading
 from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
-from uml_generator.domains.inference import AgenticOutput, GenerationMetadata
+from uml_generator.domains.inference import GenerationMetadata, GenerationStreamEvent
 from uml_generator.domains.models import (
     ModelConfig,
     ModelHost,
@@ -19,6 +19,7 @@ from uml_generator.inference.clients.mistral_client import MistralClient
 from uml_generator.inference.generation_executor import AgenticGenerationExecutor
 from uml_generator.inference.llama_server_process import LlamaServerManager
 from uml_generator.inference.provider_registry import ProviderRegistry
+from uml_generator.inference.streaming import collect_generation_stream
 from uml_generator.prompts.builders import (
     JinjaChatPromptBuilder,
     JinjaTextPromptBuilder,
@@ -104,28 +105,54 @@ class GenerationService:
             provider_registry=registry,
         )
 
-    def generate(self, config: ModelConfig) -> GenerationServiceResult:
+    def stream_generate(self, config: ModelConfig) -> Iterator[GenerationStreamEvent]:
         with self._generation_context(config):
-            if config.prompt_format == PromptFormat.TEXT:
-                raw_result = self.text_executor(config)
-            elif config.prompt_format == PromptFormat.CHAT:
-                raw_result = self.chat_executor(config)
-            else:
-                raise ValueError(f"Unsupported prompt format: {config.prompt_format}")
+            yield from self._executor(config).stream(config)
 
-        generated_text, sent_prompt, metadata, agentic_output = raw_result
+    def generate(self, config: ModelConfig) -> GenerationServiceResult:
+        generated_text, sent_prompt, metadata, agentic_output = collect_generation_stream(
+            self.stream_generate(config)
+        )
+
+        generated: list[Any]
+        if agentic_output is None:
+            generated = [
+                {
+                    "type": "output",
+                    "content": generated_text,
+                    "kind": "result",
+                    "best_effort": metadata.stop_reason.value != "stop",
+                }
+            ]
+        else:
+            generated = [
+                *agentic_output.steps,
+                {
+                    "type": "output",
+                    "content": agentic_output.finalOutput,
+                    "kind": "result",
+                    "duration": agentic_output.duration,
+                    "best_effort": agentic_output.finalOutputBestEffort,
+                    "source": agentic_output.finalOutputSource,
+                },
+            ]
 
         return GenerationServiceResult(
             messages=self._messages_from_sent_prompt(sent_prompt),
-            generated=self._generated_items(
-                generated_text=generated_text,
-                agentic_output=agentic_output,
-            ),
+            generated=generated,
             metadata=metadata,
         )
 
     def registered_hosts(self) -> list[ModelHost]:
         return self.provider_registry.registered_hosts()
+
+    def _executor(self, config: ModelConfig) -> AgenticGenerationExecutor:
+        if config.prompt_format == PromptFormat.TEXT:
+            return self.text_executor
+        if config.prompt_format == PromptFormat.CHAT:
+            return self.chat_executor
+
+        raise ValueError(f"Unsupported prompt format: {config.prompt_format}")
 
     def _generation_context(self, config: ModelConfig) -> Any:
         if config.model_host == ModelHost.LLAMACPP:
@@ -144,27 +171,3 @@ class GenerationService:
             raise ValueError("Serialized prompt must contain a 'messages' list.")
 
         return messages
-
-    @staticmethod
-    def _generated_items(
-        *,
-        generated_text: str,
-        agentic_output: AgenticOutput | None,
-    ) -> list[Any]:
-        if agentic_output is None:
-            return [
-                {
-                    "type": "final",
-                    "content": generated_text,
-                    "duration": None,
-                }
-            ]
-
-        return [
-            *agentic_output.steps,
-            {
-                "type": "final",
-                "content": agentic_output.finalOutput,
-                "duration": agentic_output.duration,
-            },
-        ]

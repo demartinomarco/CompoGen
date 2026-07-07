@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import Any
 
 from openai import OpenAI
@@ -10,6 +10,7 @@ from uml_generator.domains.inference import (
     AgenticOutput,
     GenerationMetadata,
     GenerationResult,
+    GenerationStreamEvent,
     PromptRequest,
     StopReason,
     ToolCall,
@@ -28,6 +29,13 @@ from uml_generator.inference.clients.agentic_tools import (
     token_usage_from_chat_completion,
 )
 from uml_generator.inference.clients.base import InferenceClient
+from uml_generator.inference.output_selection import SelectedOutput
+from uml_generator.inference.streaming import (
+    collect_generation_stream,
+    metadata_event,
+    output_event,
+    step_event,
+)
 from uml_generator.inference.llama_server_process import LlamaServerManager
 
 
@@ -103,9 +111,31 @@ class LlamaServerClient(InferenceClient):
         tool_executor: Callable[[ToolCall], ToolResult],
         max_tool_iterations: int = 4,
     ) -> AgenticOutput:
+        _, _, _, output = collect_generation_stream(
+            self.stream_generate_with_tools(
+                config,
+                request,
+                tools=tools,
+                tool_executor=tool_executor,
+                max_tool_iterations=max_tool_iterations,
+            )
+        )
+        if output is None:
+            raise RuntimeError("llama-server tool generation produced no agentic output.")
+        return output
+
+    def stream_generate_with_tools(
+        self,
+        config: ModelConfig,
+        request: PromptRequest,
+        *,
+        tools: Sequence[ToolSpec],
+        tool_executor: Callable[[ToolCall], ToolResult],
+        max_tool_iterations: int = 4,
+    ) -> Iterator[GenerationStreamEvent]:
         if request.messages is None:
             raise ValueError(
-                "LlamaServerClient.generate_with_tools requires a chat PromptRequest."
+                "LlamaServerClient.stream_generate_with_tools requires a chat PromptRequest."
             )
 
         state = AgenticRunState()
@@ -132,10 +162,11 @@ class LlamaServerClient(InferenceClient):
             state.add_usage(token_usage_from_chat_completion(response))
 
             for thought in self._extract_thinking(message):
-                state.record_thinking(thought)
+                step = state.record_thinking(thought)
+                if step is not None:
+                    yield step_event(step)
 
             output_text = self._assistant_output_text(message)
-            state.record_output(output_text)
 
             print("[agentic][llama-server] LLM response received")
             print(f"[agentic][llama-server] finish_reason={choice.finish_reason!r}")
@@ -146,14 +177,40 @@ class LlamaServerClient(InferenceClient):
                     normalize_chat_finish_reason(choice.finish_reason),
                     raw_finish_reason=choice.finish_reason,
                 )
-                return state.finish(final_text=output_text)
+                output = state.finish(final_text=output_text)
+                yield output_event(
+                    SelectedOutput(
+                        content=output.finalOutput,
+                        best_effort=output.finalOutputBestEffort,
+                        source=output.finalOutputSource or "model_stop",
+                    ),
+                    result=True,
+                    duration=output.duration,
+                )
+                yield metadata_event(output.metadata)
+                return
+
+            output_step = state.record_output(output_text)
+            if output_step is not None:
+                yield step_event(output_step)
 
             if tool_iterations >= max_tool_iterations:
                 state.set_stop_reason(
                     StopReason.MAX_TOOL_CALLS,
                     raw_finish_reason=choice.finish_reason,
                 )
-                return state.finish(final_text=message.content or "")
+                output = state.finish(final_text=output_text)
+                yield output_event(
+                    SelectedOutput(
+                        content=output.finalOutput,
+                        best_effort=output.finalOutputBestEffort,
+                        source=output.finalOutputSource or "best_effort_extracted_output",
+                    ),
+                    result=True,
+                    duration=output.duration,
+                )
+                yield metadata_event(output.metadata)
+                return
 
             messages.append(
                 {
@@ -180,10 +237,12 @@ class LlamaServerClient(InferenceClient):
 
                 arguments = parse_tool_arguments(raw_arguments)
 
-                state.record_tool_call(
-                    call_id=call_id,
-                    name=tool_name,
-                    arguments=arguments,
+                yield step_event(
+                    state.record_tool_call(
+                        call_id=call_id,
+                        name=tool_name,
+                        arguments=arguments,
+                    )
                 )
 
                 tool_result = execute_tool_safely(
@@ -195,7 +254,7 @@ class LlamaServerClient(InferenceClient):
                     ),
                 )
 
-                state.record_tool_result(tool_result)
+                yield step_event(state.record_tool_result(tool_result))
 
                 messages.append(
                     {

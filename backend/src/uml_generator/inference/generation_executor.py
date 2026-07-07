@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Sequence
+from typing import Any, Iterator, Sequence
 
 from uml_generator.domains.inference import (
     AgenticOutput,
     ChatMessage,
     GenerationMetadata,
+    GenerationStreamEvent,
     PromptRequest,
     ToolCall,
     ToolSpec,
@@ -23,6 +24,7 @@ from uml_generator.inference.diagram_tools import (
 )
 from uml_generator.inference.prompt_serialization import prompt_request_as_dict
 from uml_generator.inference.provider_registry import ProviderRegistry
+from uml_generator.inference.streaming import collect_generation_stream, messages_event
 from uml_generator.prompts.builders import PromptBuilder, PromptContext
 from uml_generator.prompts.few_shot import ExampleReference, FewShotSelector
 from uml_generator.storage.dataset_store import (
@@ -44,22 +46,19 @@ class GenerationExecutor:
         self,
         config: ModelConfig,
     ) -> tuple[str, dict[str, Any], GenerationMetadata, AgenticOutput | None]:
+        return collect_generation_stream(self.stream(config))
+
+    def stream(self, config: ModelConfig) -> Iterator[GenerationStreamEvent]:
         request, _ = self._build_generation_request(config)
+        yield messages_event(prompt_request_as_dict(request)["messages"])
 
         print("Initializing LLM")
         client = self.provider_registry.get_client(config)
 
         print("Starting generation")
-        result = client.generate(config, request)
+        yield from client.stream_generate(config, request)
 
         print("Generation done")
-
-        return (
-            result.text,
-            prompt_request_as_dict(request),
-            result.metadata,
-            None,
-        )
 
     def _build_generation_request(
         self,
@@ -121,28 +120,22 @@ class GenerationExecutor:
 class AgenticGenerationExecutor(GenerationExecutor):
     tool_provider: DiagramToolProvider = field(default_factory=DiagramToolProvider)
 
-    def __call__(
-        self,
-        config: ModelConfig,
-    ) -> tuple[str, dict[str, Any], GenerationMetadata, AgenticOutput | None]:
+    def stream(self, config: ModelConfig) -> Iterator[GenerationStreamEvent]:
         request, dataset_item = self._build_generation_request(config)
 
         agentic_mode = config.agentic.mode if config.agentic else AgenticMode.OFF
 
         if agentic_mode == AgenticMode.OFF:
+            yield messages_event(prompt_request_as_dict(request)["messages"])
+
             print("Initializing LLM")
             client = self.provider_registry.get_client(config)
 
             print("Starting generation")
-            result = client.generate(config, request)
+            yield from client.stream_generate(config, request)
 
             print("Generation done")
-            return (
-                result.text,
-                prompt_request_as_dict(request),
-                result.metadata,
-                None,
-            )
+            return
 
         if agentic_mode != AgenticMode.MODEL_TOOLS:
             raise ValueError(f"Unsupported agentic mode: {agentic_mode}")
@@ -169,14 +162,13 @@ class AgenticGenerationExecutor(GenerationExecutor):
             ),
         )
 
-        max_tool_iterations = (
-            config.agentic.max_tool_iterations if config.agentic else 4
-        )
+        max_tool_iterations = config.agentic.max_tool_iterations if config.agentic else 4
 
         request = self._add_tool_use_instructions(
             request,
             enabled_tools=enabled_tools,
         )
+        yield messages_event(prompt_request_as_dict(request)["messages"])
 
         print("Initializing LLM")
         client = self.provider_registry.get_client(config)
@@ -200,7 +192,7 @@ class AgenticGenerationExecutor(GenerationExecutor):
 
             return result
 
-        agentic_output = client.generate_with_tools(
+        yield from client.stream_generate_with_tools(
             config,
             request,
             tools=self._tool_specs(enabled_tools=enabled_tools),
@@ -209,12 +201,6 @@ class AgenticGenerationExecutor(GenerationExecutor):
         )
 
         print("Agentic generation done")
-        return (
-            agentic_output.finalOutput,
-            prompt_request_as_dict(request),
-            agentic_output.metadata,
-            agentic_output,
-        )
 
     def _tool_specs(
         self,

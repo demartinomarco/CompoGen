@@ -90,6 +90,24 @@ class TokenUsage:
     reasoning_tokens: int = 0
 
 
+
+StreamEventType = Literal[
+    "messages",
+    "thinking",
+    "output",
+    "tool_call",
+    "tool_result",
+    "metadata",
+    "error",
+    "done",
+]
+
+
+@dataclass(frozen=True)
+class GenerationStreamEvent:
+    type: StreamEventType
+    data: dict[str, Any]
+
 @dataclass(frozen=True)
 class GenerationMetadata:
     stop_reason: StopReason = StopReason.UNKNOWN
@@ -103,6 +121,8 @@ class AgenticOutput:
     finalOutput: str
     duration: int
     metadata: GenerationMetadata = field(default_factory=GenerationMetadata)
+    finalOutputBestEffort: bool = False
+    finalOutputSource: str | None = None
 
 
 @dataclass(frozen=True)

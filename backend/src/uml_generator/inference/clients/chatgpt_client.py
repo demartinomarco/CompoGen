@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import random
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import Any
 
 import openai
@@ -11,6 +11,7 @@ from uml_generator.domains.inference import (
     AgenticOutput,
     GenerationMetadata,
     GenerationResult,
+    GenerationStreamEvent,
     PromptRequest,
     StopReason,
     ToolCall,
@@ -28,6 +29,13 @@ from uml_generator.inference.clients.agentic_tools import (
     token_usage_from_openai_response,
 )
 from uml_generator.inference.clients.base import InferenceClient
+from uml_generator.inference.output_selection import SelectedOutput
+from uml_generator.inference.streaming import (
+    collect_generation_stream,
+    metadata_event,
+    output_event,
+    step_event,
+)
 from uml_generator.inference.clients.rate_limiter import (
     _BackoffState,
     _parse_openai_reset_duration_seconds,
@@ -210,6 +218,28 @@ class OpenAIClient(InferenceClient):
         tool_executor: Callable[[ToolCall], ToolResult],
         max_tool_iterations: int,
     ) -> AgenticOutput:
+        _, _, _, output = collect_generation_stream(
+            self.stream_generate_with_tools(
+                config,
+                request,
+                tools=tools,
+                tool_executor=tool_executor,
+                max_tool_iterations=max_tool_iterations,
+            )
+        )
+        if output is None:
+            raise RuntimeError("OpenAI tool generation produced no agentic output.")
+        return output
+
+    def stream_generate_with_tools(
+        self,
+        config: ModelConfig,
+        request: PromptRequest,
+        *,
+        tools: Sequence[ToolSpec],
+        tool_executor: Callable[[ToolCall], ToolResult],
+        max_tool_iterations: int,
+    ) -> Iterator[GenerationStreamEvent]:
         state = AgenticRunState()
 
         first_kwargs = self._build_tool_create_kwargs(
@@ -224,11 +254,12 @@ class OpenAIClient(InferenceClient):
 
         while True:
             for thought in self._responses_thinking_texts(response):
-                state.record_thinking(thought)
+                step = state.record_thinking(thought)
+                if step is not None:
+                    yield step_event(step)
 
-            state.record_output(self._responses_output_text(response))
             state.add_usage(token_usage_from_openai_response(response))
-
+            output_text = self._responses_output_text(response)
             tool_calls = self._response_function_calls(response)
 
             if not tool_calls:
@@ -236,18 +267,40 @@ class OpenAIClient(InferenceClient):
                     normalize_openai_responses_stop_reason(response),
                     raw_finish_reason=raw_openai_responses_finish_reason(response),
                 )
-                return state.finish(
-                    final_text=getattr(response, "output_text", "") or ""
+                output = state.finish(final_text=output_text)
+                yield output_event(
+                    SelectedOutput(
+                        content=output.finalOutput,
+                        best_effort=output.finalOutputBestEffort,
+                        source=output.finalOutputSource or "model_stop",
+                    ),
+                    result=True,
+                    duration=output.duration,
                 )
+                yield metadata_event(output.metadata)
+                return
+
+            output_step = state.record_output(output_text)
+            if output_step is not None:
+                yield step_event(output_step)
 
             if tool_iterations >= max_tool_iterations:
                 state.set_stop_reason(
                     StopReason.MAX_TOOL_CALLS,
                     raw_finish_reason=raw_openai_responses_finish_reason(response),
                 )
-                return state.finish(
-                    final_text=getattr(response, "output_text", "") or ""
+                output = state.finish(final_text=output_text)
+                yield output_event(
+                    SelectedOutput(
+                        content=output.finalOutput,
+                        best_effort=output.finalOutputBestEffort,
+                        source=output.finalOutputSource or "best_effort_extracted_output",
+                    ),
+                    result=True,
+                    duration=output.duration,
                 )
+                yield metadata_event(output.metadata)
+                return
 
             tool_output_items: list[dict[str, Any]] = []
 
@@ -264,10 +317,12 @@ class OpenAIClient(InferenceClient):
 
                 arguments = parse_tool_arguments(raw_arguments)
 
-                state.record_tool_call(
-                    call_id=call_id,
-                    name=tool_name,
-                    arguments=arguments,
+                yield step_event(
+                    state.record_tool_call(
+                        call_id=call_id,
+                        name=tool_name,
+                        arguments=arguments,
+                    )
                 )
 
                 tool_result = execute_tool_safely(
@@ -279,7 +334,7 @@ class OpenAIClient(InferenceClient):
                     ),
                 )
 
-                state.record_tool_result(tool_result)
+                yield step_event(state.record_tool_result(tool_result))
                 tool_output_items.append(
                     responses_function_call_output_item(tool_result)
                 )

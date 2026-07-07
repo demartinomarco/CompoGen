@@ -4,16 +4,11 @@ from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
 from fastapi import FastAPI, HTTPException, Request
-from pydantic import BaseModel, TypeAdapter
+from fastapi.responses import StreamingResponse
+from pydantic import TypeAdapter
 from uml_generator.api.generation_service import GenerationService
-from uml_generator.domains.inference import GenerationMetadata
+from uml_generator.api.streaming import encode_stream_with_errors
 from uml_generator.domains.models import ModelConfig, TaskType
-
-
-class GenerateDiagramResponse(BaseModel):
-    messages: list[dict[str, Any]]
-    generated: list[Any]
-    metadata: GenerationMetadata
 
 
 model_config_adapter = TypeAdapter(ModelConfig)
@@ -47,11 +42,11 @@ def health(request: Request) -> dict[str, Any]:
     }
 
 
-@app.post("/v1/diagrams/generate", response_model=GenerateDiagramResponse)
+@app.post("/v1/diagrams/generate")
 def generate_diagram(
     body: dict[str, Any],
     request: Request,
-) -> GenerateDiagramResponse:
+) -> StreamingResponse:
     try:
         config = model_config_adapter.validate_python(body)
     except Exception as exc:
@@ -68,32 +63,7 @@ def generate_diagram(
 
     service: GenerationService = request.app.state.generation_service
 
-    try:
-        result = service.generate(config)
-
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-    except NotImplementedError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-    except TimeoutError as exc:
-        raise HTTPException(status_code=504, detail=str(exc)) from exc
-
-    except RuntimeError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-    except Exception as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Generation failed: {type(exc).__name__}: {exc}",
-        ) from exc
-
-    return GenerateDiagramResponse(
-        messages=result.messages,
-        generated=result.generated,
-        metadata=result.metadata,
+    return StreamingResponse(
+        encode_stream_with_errors(service.stream_generate(config)),
+        media_type="application/x-ndjson",
     )

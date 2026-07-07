@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -19,6 +19,7 @@ from uml_generator.domains.inference import (
     ToolResult,
 )
 from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
+from uml_generator.inference.output_selection import select_generation_output
 
 
 def utc_now() -> str:
@@ -91,9 +92,6 @@ def tool_result_text(tool_result: ToolResult) -> str:
         f"</tool_result>"
     )
 
-
-def join_generated_parts(parts: Sequence[str]) -> str:
-    return "\n\n".join(part for part in parts if part).strip()
 
 
 def responses_function_call_output_item(tool_result: ToolResult) -> dict[str, Any]:
@@ -201,44 +199,40 @@ class AgenticRunState:
     stop_reason: StopReason = StopReason.UNKNOWN
     raw_finish_reason: str | None = None
 
-    # def record_model_text(self, text: str | None) -> None:
-    #     if not text:
-    #         return
-
-    #     self.generated_parts.append(text)
-
-    #     diagram = PlantUMLExtractor.extract_last(text)
-    #     if diagram:
-    #         self.diagram_candidates.append(diagram)
-
-    def record_output(self, content: str) -> None:
-        text = content.strip()
+    def record_output(self, content: str | None) -> AgenticStep | None:
+        text = (content or "").strip()
         if not text:
-            return
+            return None
 
-        self.steps.append(
-            AgenticStep(
-                type="output",
-                content=text,
-                timestamp=utc_now(),
-            )
+        self.generated_parts.append(text)
+
+        diagram = PlantUMLExtractor.extract_last(text)
+        if diagram:
+            self.diagram_candidates.append(diagram)
+
+        step = AgenticStep(
+            type="output",
+            content=text,
+            timestamp=utc_now(),
         )
+        self.steps.append(step)
+        return step
 
-    def record_thinking(self, thought: str | None) -> None:
+    def record_thinking(self, thought: str | None) -> AgenticStep | None:
         if not thought:
-            return
+            return None
 
         diagram = PlantUMLExtractor.extract_last(thought)
         if diagram:
             self.diagram_candidates.append(diagram)
 
-        self.steps.append(
-            AgenticStep(
-                type="thinking",
-                content=thought,
-                timestamp=utc_now(),
-            )
+        step = AgenticStep(
+            type="thinking",
+            content=thought,
+            timestamp=utc_now(),
         )
+        self.steps.append(step)
+        return step
 
     def record_tool_call(
         self,
@@ -246,26 +240,26 @@ class AgenticRunState:
         call_id: str,
         name: str,
         arguments: dict[str, Any],
-    ) -> None:
+    ) -> AgenticStep:
         diagram_arg = arguments.get("diagram")
         if isinstance(diagram_arg, str) and diagram_arg.strip():
             normalized_diagram = PlantUMLExtractor.extract(diagram_arg)
             self.tool_diagrams_by_call_id[call_id] = normalized_diagram
             self.diagram_candidates.append(normalized_diagram)
 
-        self.steps.append(
-            AgenticStep(
-                type="tool_call",
-                content=AgenticToolCall(
-                    id=call_id,
-                    name=name,
-                    parameters=arguments,
-                ),
-                timestamp=utc_now(),
-            )
+        step = AgenticStep(
+            type="tool_call",
+            content=AgenticToolCall(
+                id=call_id,
+                name=name,
+                parameters=arguments,
+            ),
+            timestamp=utc_now(),
         )
+        self.steps.append(step)
+        return step
 
-    def record_tool_result(self, result: ToolResult) -> None:
+    def record_tool_result(self, result: ToolResult) -> AgenticStep:
         self.generated_parts.append(tool_result_text(result))
 
         if (
@@ -278,18 +272,18 @@ class AgenticRunState:
             if checked_diagram:
                 self.last_valid_diagram = checked_diagram
 
-        self.steps.append(
-            AgenticStep(
-                type="tool_result",
-                content=AgenticToolResult(
-                    callId=result.call_id,
-                    name=result.name,
-                    success=success_from_tool_result(result),
-                    response=result.content,
-                ),
-                timestamp=utc_now(),
-            )
+        step = AgenticStep(
+            type="tool_result",
+            content=AgenticToolResult(
+                callId=result.call_id,
+                name=result.name,
+                success=success_from_tool_result(result),
+                response=result.content,
+            ),
+            timestamp=utc_now(),
         )
+        self.steps.append(step)
+        return step
 
     def add_usage(self, usage: TokenUsage) -> None:
         self.token_usage = TokenUsage(
@@ -309,36 +303,23 @@ class AgenticRunState:
         self.raw_finish_reason = raw_finish_reason
 
     def finish(self, *, final_text: str | None = None) -> AgenticOutput:
-        final_output = ""
-
-        if final_text:
-            diagram = PlantUMLExtractor.extract_last(final_text)
-            if diagram:
-                final_output = diagram
-
-        if not final_output:
-            for diagram in reversed(self.diagram_candidates):
-                if PlantUMLExtractor.is_complete(diagram):
-                    final_output = diagram
-                    break
-
-        if not final_output and self.last_valid_diagram:
-            final_output = self.last_valid_diagram
-
-        if not final_output and self.diagram_candidates:
-            final_output = self.diagram_candidates[-1]
-
-        if not final_output:
-            joined_output = join_generated_parts(self.generated_parts)
-            final_output = PlantUMLExtractor.extract(joined_output)
+        selected = select_generation_output(
+            final_text=final_text,
+            stop_reason=self.stop_reason,
+            diagram_candidates=self.diagram_candidates,
+            last_valid_diagram=self.last_valid_diagram,
+            generated_parts=self.generated_parts,
+        )
 
         return AgenticOutput(
             steps=self.steps,
-            finalOutput=final_output,
+            finalOutput=selected.content,
             duration=int((time.perf_counter() - self.started_at) * 1000),
             metadata=GenerationMetadata(
                 stop_reason=self.stop_reason,
                 token_usage=self.token_usage,
                 raw_finish_reason=self.raw_finish_reason,
             ),
+            finalOutputBestEffort=selected.best_effort,
+            finalOutputSource=selected.source,
         )
