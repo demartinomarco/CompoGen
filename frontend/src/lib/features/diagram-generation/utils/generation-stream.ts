@@ -97,7 +97,9 @@ export function reduceGenerationEvents(
   return events.reduce(applyGenerationEvent, createGenerationState());
 }
 
-export function parseGenerationStreamLogText(text: string): GenerationStreamEvent[] {
+export function parseGenerationStreamLogText(
+  text: string,
+): GenerationStreamEvent[] {
   const trimmed = text.trim();
 
   if (!trimmed) {
@@ -113,7 +115,9 @@ export function parseGenerationStreamLogText(text: string): GenerationStreamEven
 
     return [coerceStreamEvent(parsed, 1)];
   } catch {
-    const lines = trimmed.split(/\r?\n/).filter((line) => line.trim().length > 0);
+    const lines = trimmed
+      .split(/\r?\n/)
+      .filter((line) => line.trim().length > 0);
     return lines.map((line, index) => parseStreamEventJson(line, index + 1));
   }
 }
@@ -253,12 +257,10 @@ function statusForStep(step: GenerationStep): string {
 function coerceMessages(value: unknown): ChatMessage[] {
   if (!Array.isArray(value)) return [];
 
-  return value
-    .filter(isRecord)
-    .map((message) => ({
-      role: coerceRole(message.role),
-      content: stringifyContent(message.content),
-    }));
+  return value.filter(isRecord).map((message) => ({
+    role: coerceRole(message.role),
+    content: stringifyContent(message.content),
+  }));
 }
 
 function coerceRole(value: unknown): ChatMessage["role"] {
@@ -294,16 +296,24 @@ function coerceToolResult(value: unknown): ToolResult {
   };
 }
 
-function parseStreamEventJson(line: string, lineNumber: number): GenerationStreamEvent {
+function parseStreamEventJson(
+  line: string,
+  lineNumber: number,
+): GenerationStreamEvent {
   return coerceStreamEvent(
     parseJson(line, `Line ${lineNumber} is not valid JSON.`),
     lineNumber,
   );
 }
 
-function coerceStreamEvent(value: unknown, index: number): GenerationStreamEvent {
+function coerceStreamEvent(
+  value: unknown,
+  index: number,
+): GenerationStreamEvent {
   if (!isRecord(value) || typeof value.type !== "string") {
-    throw new Error(`Stream event ${index} must be an object with a string \`type\`.`);
+    throw new Error(
+      `Stream event ${index} must be an object with a string \`type\`.`,
+    );
   }
 
   const data = isRecord(value.data) ? value.data : {};
@@ -335,7 +345,8 @@ function coerceStreamEvent(value: unknown, index: number): GenerationStreamEvent
           kind: data.kind === "result" ? "result" : "intermediate",
           best_effort: Boolean(data.best_effort),
           source: maybeString(data.source),
-          duration: typeof data.duration === "number" ? data.duration : undefined,
+          duration:
+            typeof data.duration === "number" ? data.duration : undefined,
           timestamp: maybeString(data.timestamp),
         },
       };

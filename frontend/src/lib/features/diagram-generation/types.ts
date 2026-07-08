@@ -7,7 +7,12 @@ export type DatasetItem = {
 };
 
 export type ModelLocation = "remote" | "local";
-export type ModelHost = "llamacpp" | "openai" | "gemini" | "mistral" | "identity";
+export type ModelHost =
+  | "llamacpp"
+  | "openai"
+  | "gemini"
+  | "mistral"
+  | "identity";
 
 export type ModelOption = {
   value: string;

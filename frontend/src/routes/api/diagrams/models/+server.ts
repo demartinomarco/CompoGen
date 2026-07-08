@@ -13,7 +13,8 @@ export const GET: RequestHandler = async ({ fetch }) => {
     status: response.status,
     statusText: response.statusText,
     headers: {
-      "content-type": response.headers.get("content-type") ?? "application/json",
+      "content-type":
+        response.headers.get("content-type") ?? "application/json",
       "cache-control": "no-cache",
     },
   });

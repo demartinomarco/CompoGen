@@ -32,7 +32,10 @@
 <div class="grid min-w-0 gap-3 text-card-foreground">
   {#if step.type === "tool_result" && isToolResultContent(step.content)}
     <div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
-      {@render metadataField("Time", new Date(step.timestamp).toLocaleTimeString())}
+      {@render metadataField(
+        "Time",
+        new Date(step.timestamp).toLocaleTimeString(),
+      )}
       <span
         class={`rounded-md px-2 py-1 text-xs font-medium ${getResultStatusClass(step.content)}`}
       >
@@ -40,7 +43,10 @@
       </span>
     </div>
   {:else}
-    {@render metadataField("Time", new Date(step.timestamp).toLocaleTimeString())}
+    {@render metadataField(
+      "Time",
+      new Date(step.timestamp).toLocaleTimeString(),
+    )}
   {/if}
 
   {#if step.type === "thinking"}
@@ -64,7 +70,9 @@
         </div>
         {#each Object.entries(step.content.parameters) as [key, value]}
           <div class="grid min-w-0 gap-1 rounded-md border bg-muted/50 p-3">
-            <div class="break-words font-mono text-xs font-semibold text-foreground">
+            <div
+              class="break-words font-mono text-xs font-semibold text-foreground"
+            >
               {key}
             </div>
             <pre
@@ -87,8 +95,8 @@
         </div>
         <pre
           class="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed text-muted-foreground">{formatObject(
-          step.content.response,
-        )}</pre>
+            step.content.response,
+          )}</pre>
       </div>
     </div>
   {/if}

@@ -27,7 +27,12 @@
   {#if isLoading}
     <Skeleton class="h-8 w-48" />
   {:else}
-    <Select.Root type="single" name="model" bind:value disabled={models.length === 0}>
+    <Select.Root
+      type="single"
+      name="model"
+      bind:value
+      disabled={models.length === 0}
+    >
       <Select.Trigger id="model" class="w-[180px]">
         {selectedLabel}
       </Select.Trigger>

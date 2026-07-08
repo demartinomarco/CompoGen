@@ -57,9 +57,9 @@
   let hasTrace = $derived(
     Boolean(
       generationTrace &&
-        (generationTrace.output ||
-          generationTrace.steps.length > 0 ||
-          generationTrace.metadata),
+      (generationTrace.output ||
+        generationTrace.steps.length > 0 ||
+        generationTrace.metadata),
     ),
   );
 
@@ -70,7 +70,10 @@
   let lastElement = $state<HTMLDivElement>();
   $effect(() => {
     const shouldScroll =
-      scrollKey > 0 || messages.length > 0 || Boolean(generationTrace) || isGenerating;
+      scrollKey > 0 ||
+      messages.length > 0 ||
+      Boolean(generationTrace) ||
+      isGenerating;
 
     if (!shouldScroll) return;
 
@@ -121,7 +124,9 @@
 
   {#if isGenerating && messages.length === 0}
     <div class="grid gap-3 rounded-xl border bg-card p-4">
-      <div class="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+      <div
+        class="flex items-center gap-2 text-sm font-medium text-muted-foreground"
+      >
         <LoaderCircle class="h-4 w-4 animate-spin text-primary" />
         Waiting for sent prompt...
       </div>
@@ -200,7 +205,9 @@
 
   {#if generationTrace && (hasTrace || isGenerating)}
     <div class="mt-2 flex w-full flex-col gap-5 text-card-foreground">
-      <div class="flex min-w-0 items-center justify-between gap-2 border-b pb-4">
+      <div
+        class="flex min-w-0 items-center justify-between gap-2 border-b pb-4"
+      >
         <div
           class="flex min-w-0 flex-1 items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary"
         >
@@ -245,7 +252,9 @@
       {/if}
 
       {#if showReasoning || (agentic && isGenerating && !generationTrace.output)}
-        <div class="min-w-0 overflow-hidden rounded-xl border bg-muted/20 p-3 md:p-4">
+        <div
+          class="min-w-0 overflow-hidden rounded-xl border bg-muted/20 p-3 md:p-4"
+        >
           <AgenticOutputView
             trace={generationTrace}
             {isGenerating}
@@ -286,9 +295,11 @@
       </div>
     </div>
   {:else if !isGenerating && !generationError}
-    <div class="rounded-xl border border-dashed bg-card/50 p-8 text-center text-sm text-muted-foreground">
-      Generate a diagram or import a stream log to visualize the prompt,
-      tool calls, and output here.
+    <div
+      class="rounded-xl border border-dashed bg-card/50 p-8 text-center text-sm text-muted-foreground"
+    >
+      Generate a diagram or import a stream log to visualize the prompt, tool
+      calls, and output here.
     </div>
   {/if}
 

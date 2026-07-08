@@ -70,7 +70,14 @@
       <span class="text-sm text-muted-foreground">{fewshot}</span>
     </div>
 
-    <Slider id="fewshot" type="single" bind:value={fewshot} min={0} max={3} step={1} />
+    <Slider
+      id="fewshot"
+      type="single"
+      bind:value={fewshot}
+      min={0}
+      max={3}
+      step={1}
+    />
   </div>
 
   <div class="flex justify-between">

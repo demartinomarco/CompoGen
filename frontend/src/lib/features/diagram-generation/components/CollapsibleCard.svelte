@@ -24,7 +24,7 @@
 </script>
 
 <Accordion.Root type="multiple" bind:value={openItems} class="w-full">
-  <Accordion.Item value={value} class="border-0">
+  <Accordion.Item {value} class="border-0">
     <Card.Root class="gap-0 py-0">
       <Accordion.Trigger class="rounded-xl px-4 py-4 hover:no-underline">
         <div class="grid gap-1 pr-4 text-left">

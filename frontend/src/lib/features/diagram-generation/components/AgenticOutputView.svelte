@@ -26,7 +26,6 @@
     if (step.type !== "tool_call" && step.type !== "tool_result") return "";
     return step.content.name;
   }
-
 </script>
 
 {#if trace.steps.length > 0}
@@ -38,7 +37,9 @@
           class="min-w-0 overflow-hidden rounded-lg border bg-background px-3 md:px-4"
         >
           <Accordion.Trigger class="min-w-0 py-3 hover:no-underline">
-            <div class="flex min-w-0 flex-1 items-center gap-2 text-sm md:gap-3">
+            <div
+              class="flex min-w-0 flex-1 items-center gap-2 text-sm md:gap-3"
+            >
               <span
                 class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted font-mono text-xs"
               >
@@ -75,5 +76,7 @@
     <Skeleton class="h-12 w-full" />
   </div>
 {:else}
-  <p class="text-sm text-muted-foreground">No generation steps were recorded.</p>
+  <p class="text-sm text-muted-foreground">
+    No generation steps were recorded.
+  </p>
 {/if}

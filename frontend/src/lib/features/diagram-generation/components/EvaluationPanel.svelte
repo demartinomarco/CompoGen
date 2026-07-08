@@ -11,7 +11,9 @@
   </Card.Header>
 
   <Card.Content class="grid gap-6">
-    <div class="rounded-md border border-dashed p-6 text-sm text-muted-foreground">
+    <div
+      class="rounded-md border border-dashed p-6 text-sm text-muted-foreground"
+    >
       Evaluation controls and results will go here.
     </div>
   </Card.Content>

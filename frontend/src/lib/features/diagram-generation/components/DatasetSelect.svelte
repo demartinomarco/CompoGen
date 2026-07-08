@@ -27,7 +27,12 @@
   {#if isLoading}
     <Skeleton class="h-8 w-48" />
   {:else}
-    <Select.Root type="single" name="datasetItem" bind:value disabled={items.length === 0}>
+    <Select.Root
+      type="single"
+      name="datasetItem"
+      bind:value
+      disabled={items.length === 0}
+    >
       <Select.Trigger id="dataset-item" class="w-min min-w-48">
         {selectedLabel}
       </Select.Trigger>

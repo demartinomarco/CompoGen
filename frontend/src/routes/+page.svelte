@@ -7,7 +7,10 @@
   import GenerationOutput from "$lib/features/diagram-generation/components/GenerationOutput.svelte";
   import GenerationPanel from "$lib/features/diagram-generation/components/GenerationPanel.svelte";
   import ThemeToggle from "$lib/features/diagram-generation/components/ThemeToggle.svelte";
-  import { loadAvailableModels, loadDatasetItems } from "$lib/features/diagram-generation/api/catalog";
+  import {
+    loadAvailableModels,
+    loadDatasetItems,
+  } from "$lib/features/diagram-generation/api/catalog";
   import { streamGenerateDiagram } from "$lib/features/diagram-generation/api/generate-diagram";
   import type {
     ChatMessage,
@@ -91,11 +94,17 @@
       models = loadedModels;
       datasetItems = loadedDatasetItems;
 
-      if (!selectedModel || !loadedModels.some((model) => model.value === selectedModel)) {
+      if (
+        !selectedModel ||
+        !loadedModels.some((model) => model.value === selectedModel)
+      ) {
         selectedModel = loadedModels[0]?.value ?? "";
       }
 
-      if (!datasetItem || !loadedDatasetItems.some((item) => item.value === datasetItem)) {
+      if (
+        !datasetItem ||
+        !loadedDatasetItems.some((item) => item.value === datasetItem)
+      ) {
         datasetItem = loadedDatasetItems[0]?.value ?? "";
       }
 
@@ -183,7 +192,9 @@
   }
 </script>
 
-<div class="flex h-dvh w-full flex-col gap-3 overflow-hidden p-3 md:gap-4 md:p-4">
+<div
+  class="flex h-dvh w-full flex-col gap-3 overflow-hidden p-3 md:gap-4 md:p-4"
+>
   {#if isDesktop}
     <Tabs.Root value="generation" class="flex min-h-0 flex-1 flex-col">
       <div class="mb-2 flex w-full shrink-0 items-center justify-between">
@@ -234,36 +245,29 @@
         <ThemeToggle />
       </div>
 
-      <Tabs.Content
-        value="input"
-        class="min-h-0 flex-1"
-      >
+      <Tabs.Content value="input" class="min-h-0 flex-1">
         <div class="h-full w-full overflow-y-auto overflow-x-visible p-px">
-
-        <GenerationControls
-          bind:datasetItem
-          bind:informalSpecification
-          bind:referenceDiagram
-          bind:selectedModel
-          bind:fewshot
-          bind:grammarPrompting
-          bind:grammarConstrainedDecoding
-          bind:agentic
-          bind:maxIterations
-          {isGenerating}
-          {datasetItems}
-          {models}
-          {isCatalogLoading}
-          onGenerate={handleMobileGenerate}
-          onImportStreamLog={handleImportStreamLog}
-        />
+          <GenerationControls
+            bind:datasetItem
+            bind:informalSpecification
+            bind:referenceDiagram
+            bind:selectedModel
+            bind:fewshot
+            bind:grammarPrompting
+            bind:grammarConstrainedDecoding
+            bind:agentic
+            bind:maxIterations
+            {isGenerating}
+            {datasetItems}
+            {models}
+            {isCatalogLoading}
+            onGenerate={handleMobileGenerate}
+            onImportStreamLog={handleImportStreamLog}
+          />
         </div>
       </Tabs.Content>
 
-      <Tabs.Content
-        value="output"
-        class="min-h-0 flex-1 overflow-hidden"
-      >
+      <Tabs.Content value="output" class="min-h-0 flex-1 overflow-hidden">
         <GenerationOutput
           {messages}
           {agentic}
@@ -277,10 +281,7 @@
         />
       </Tabs.Content>
 
-      <Tabs.Content
-        value="evaluation"
-        class="min-h-0 flex-1 overflow-y-auto"
-      >
+      <Tabs.Content value="evaluation" class="min-h-0 flex-1 overflow-y-auto">
         <EvaluationPanel />
       </Tabs.Content>
     </Tabs.Root>
