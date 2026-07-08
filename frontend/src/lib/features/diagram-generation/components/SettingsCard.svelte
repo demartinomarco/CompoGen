@@ -37,22 +37,14 @@
     onGenerate: () => void | Promise<void>;
   } = $props();
 
-  let executionMode = $derived.by(() => {
-    if (agentic) return "agentic";
-    if (grammarConstrainedDecoding) return "grammar";
-    return "direct";
-  });
+  // The radio group only tracks the root macro-mode now
+  let executionMode = $derived(agentic ? "agentic" : "direct");
 
   function handleModeChange(value: string) {
     if (value === "agentic") {
       agentic = true;
-      grammarConstrainedDecoding = false;
-    } else if (value === "grammar") {
+    } else if (value === "direct") {
       agentic = false;
-      grammarConstrainedDecoding = true;
-    } else {
-      agentic = false;
-      grammarConstrainedDecoding = false;
     }
   }
 </script>
@@ -118,46 +110,64 @@
         onValueChange={handleModeChange}
         class="space-y-3"
       >
-        <!-- Direct Inference Option -->
-        <div class="flex items-center gap-3">
-          <RadioGroup.Item value="direct" id="mode-direct" />
-          <Tooltip.Provider>
-            <Tooltip.Root>
-              <Tooltip.Trigger>
-                <label
-                  for="mode-direct"
-                  class="text-sm font-normal cursor-pointer hover:underline decoration-dashed underline-offset-4"
+        <!-- Direct Inference Option Group -->
+        <div class="flex flex-col gap-3">
+          <div class="flex items-center gap-3">
+            <RadioGroup.Item value="direct" id="mode-direct" />
+            <Tooltip.Provider>
+              <Tooltip.Root>
+                <Tooltip.Trigger>
+                  <label
+                    for="mode-direct"
+                    class="text-sm font-normal cursor-pointer hover:underline decoration-dashed underline-offset-4"
+                  >
+                    Direct Inference
+                  </label>
+                </Tooltip.Trigger>
+                <Tooltip.Content
+                  >Standard quick stream prompt evaluation without logic routing
+                  or continuous execution loops.</Tooltip.Content
                 >
-                  Direct Inference
-                </label>
-              </Tooltip.Trigger>
-              <Tooltip.Content
-                >Standard quick stream prompt evaluation without rules or
-                reasoning loops.</Tooltip.Content
-              >
-            </Tooltip.Root>
-          </Tooltip.Provider>
-        </div>
+              </Tooltip.Root>
+            </Tooltip.Provider>
+          </div>
 
-        <!-- Grammar Constrained Option -->
-        <div class="flex items-center gap-3">
-          <RadioGroup.Item value="grammar" id="mode-grammar" />
-          <Tooltip.Provider>
-            <Tooltip.Root>
-              <Tooltip.Trigger>
-                <label
-                  for="mode-grammar"
-                  class="text-sm font-normal cursor-pointer hover:underline decoration-dashed underline-offset-4"
-                >
-                  Grammar Constrained Decoding
-                </label>
-              </Tooltip.Trigger>
-              <Tooltip.Content class="max-w-xs"
-                >Enforces output structure using grammar rules at the token
-                level.</Tooltip.Content
-              >
-            </Tooltip.Root>
-          </Tooltip.Provider>
+          <!-- Indented Grammar Sub-block -->
+          <!-- Becomes interactive only when 'direct' inference mode is active -->
+          <div
+            class="pl-7 space-y-3 transition-opacity duration-200 {executionMode ===
+            'direct'
+              ? 'opacity-100'
+              : 'opacity-30 pointer-events-none'}"
+          >
+            <div class="flex items-center justify-between gap-4">
+              <Tooltip.Provider>
+                <Tooltip.Root>
+                  <Tooltip.Trigger>
+                    <label
+                      for="gcd-switch"
+                      class="text-sm cursor-pointer hover:underline decoration-dashed underline-offset-4 transition-colors {executionMode ===
+                      'direct'
+                        ? 'text-foreground'
+                        : 'text-muted-foreground'}"
+                    >
+                      Grammar constrained decoding
+                    </label>
+                  </Tooltip.Trigger>
+                  <Tooltip.Content class="max-w-xs"
+                    >Enforces output structure using GBNF rules at the token
+                    layer.</Tooltip.Content
+                  >
+                </Tooltip.Root>
+              </Tooltip.Provider>
+
+              <Switch
+                id="gcd-switch"
+                disabled={executionMode !== "direct"}
+                bind:checked={grammarConstrainedDecoding}
+              />
+            </div>
+          </div>
         </div>
 
         <!-- Agentic Workflow Options Stack -->
