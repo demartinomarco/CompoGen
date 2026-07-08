@@ -41,12 +41,12 @@ export function buildGenerateDiagramPayload(input: GenerateDiagramInput) {
       ? {
           llamacpp: {
             model_path: `./models/${selectedModel.model}.gguf`,
-            n_ctx: 8192,
+            n_ctx: 32768,
             n_threads: 8,
             n_gpu_layers: 99,
             server_jinja: true,
             server_reasoning_format: "deepseek",
-            temperature: 0.3,
+            temperature: 0,
             top_k: 1,
             max_new_tokens: 40960,
             repeat_penalty: 1.15,
