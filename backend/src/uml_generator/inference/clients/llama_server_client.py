@@ -29,6 +29,7 @@ from uml_generator.inference.clients.agentic_tools import (
     token_usage_from_chat_completion,
 )
 from uml_generator.inference.clients.base import InferenceClient
+from uml_generator.inference.llama_server_process import LlamaServerManager
 from uml_generator.inference.output_selection import SelectedOutput
 from uml_generator.inference.streaming import (
     collect_generation_stream,
@@ -36,7 +37,6 @@ from uml_generator.inference.streaming import (
     output_event,
     step_event,
 )
-from uml_generator.inference.llama_server_process import LlamaServerManager
 
 
 class LlamaServerClient(InferenceClient):
@@ -121,7 +121,9 @@ class LlamaServerClient(InferenceClient):
             )
         )
         if output is None:
-            raise RuntimeError("llama-server tool generation produced no agentic output.")
+            raise RuntimeError(
+                "llama-server tool generation produced no agentic output."
+            )
         return output
 
     def stream_generate_with_tools(
@@ -145,13 +147,14 @@ class LlamaServerClient(InferenceClient):
         tool_defs = [tool.as_openai_tool() for tool in tools]
 
         tool_iterations = 0
+        last_chance_without_tools = False
 
         while True:
             response = client.chat.completions.create(
                 model=self._model_name(config),
                 messages=messages,
-                tools=tool_defs,
-                tool_choice="auto",
+                tools=[] if last_chance_without_tools else tool_defs,
+                tool_choice="none" if last_chance_without_tools else "auto",
                 **self._generation_kwargs(config),
             )
 
@@ -195,6 +198,19 @@ class LlamaServerClient(InferenceClient):
                 yield step_event(output_step)
 
             if tool_iterations >= max_tool_iterations:
+                if not last_chance_without_tools:
+                    last_chance_without_tools = True
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                "You have reached the tool call limit. "
+                                "Do not call any tools. Provide the final answer directly."
+                            ),
+                        }
+                    )
+                    continue
+
                 state.set_stop_reason(
                     StopReason.MAX_TOOL_CALLS,
                     raw_finish_reason=choice.finish_reason,
@@ -204,7 +220,8 @@ class LlamaServerClient(InferenceClient):
                     SelectedOutput(
                         content=output.finalOutput,
                         best_effort=output.finalOutputBestEffort,
-                        source=output.finalOutputSource or "best_effort_extracted_output",
+                        source=output.finalOutputSource
+                        or "best_effort_extracted_output",
                     ),
                     result=True,
                     duration=output.duration,
