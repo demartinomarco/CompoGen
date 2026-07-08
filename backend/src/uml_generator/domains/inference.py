@@ -128,6 +128,7 @@ class AgenticOutput:
 @dataclass(frozen=True)
 class GenerationResult:
     text: str
+    thoughts: list[str] = field(default_factory=list)
     metadata: GenerationMetadata = field(default_factory=GenerationMetadata)
 
 

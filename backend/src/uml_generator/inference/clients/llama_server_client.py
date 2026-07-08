@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable, Iterator, Sequence
+from pathlib import Path
 from typing import Any
 
 from openai import OpenAI
@@ -93,8 +94,10 @@ class LlamaServerClient(InferenceClient):
         choice = response.choices[0]
         message = choice.message
 
+
         return GenerationResult(
-            text=message.content or "",
+            text=self._assistant_output_text(message),
+            thoughts=self._extract_thinking(message),
             metadata=GenerationMetadata(
                 stop_reason=normalize_chat_finish_reason(choice.finish_reason),
                 token_usage=token_usage_from_chat_completion(response),
@@ -111,7 +114,7 @@ class LlamaServerClient(InferenceClient):
         tool_executor: Callable[[ToolCall], ToolResult],
         max_tool_iterations: int = 4,
     ) -> AgenticOutput:
-        _, _, _, output = collect_generation_stream(
+        _, _, output = collect_generation_stream(
             self.stream_generate_with_tools(
                 config,
                 request,
@@ -428,6 +431,15 @@ class LlamaServerClient(InferenceClient):
 
             if params.repeat_last_n is not None:
                 extra_body["repeat_last_n"] = params.repeat_last_n
+
+            if params.grammar_constrained_generation:
+                if not params.grammar_path:
+                    raise ValueError(
+                        "grammar_constrained_generation=True requires llamacpp.grammar_path"
+                    )
+                extra_body["grammar"] = Path(params.grammar_path).read_text(
+                    encoding="utf-8"
+                )
 
         return extra_body
 

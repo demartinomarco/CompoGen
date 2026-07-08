@@ -9,11 +9,11 @@ from uml_generator.domains.inference import (
     AgenticToolCall,
     AgenticToolResult,
     GenerationMetadata,
+    GenerationResult,
     GenerationStreamEvent,
 )
 from uml_generator.inference.clients.agentic_tools import utc_now
 from uml_generator.inference.output_selection import SelectedOutput
-
 
 AGENTIC_EVENT_TYPES = {"thinking", "output", "tool_call", "tool_result"}
 
@@ -63,11 +63,15 @@ def done_event() -> GenerationStreamEvent:
 
 def collect_generation_stream(
     events: Iterable[GenerationStreamEvent],
-) -> tuple[str, dict[str, Any], GenerationMetadata, AgenticOutput | None]:
+) -> tuple[GenerationResult, dict[str, Any], AgenticOutput | None]:
     sent_prompt: dict[str, Any] = {"messages": []}
+
+    thoughts: list[str] = []
     steps: list[AgenticStep] = []
+
     generated_text = ""
     metadata = GenerationMetadata()
+
     duration = 0
     final_best_effort = False
     final_source: str | None = None
@@ -83,6 +87,11 @@ def collect_generation_stream(
                 metadata = raw_metadata
             continue
 
+        if event.type == "thinking":
+            thought = event.data.get("content")
+            if thought:
+                thoughts.append(str(thought))
+
         if event.type == "output" and event.data.get("kind") == "result":
             generated_text = str(event.data.get("content", "") or "")
             duration = int(event.data.get("duration", 0) or 0)
@@ -95,6 +104,12 @@ def collect_generation_stream(
             if step is not None:
                 steps.append(step)
 
+    generation_result = GenerationResult(
+        text=generated_text,
+        thoughts=thoughts,
+        metadata=metadata,
+    )
+
     agentic_output = None
     if steps:
         agentic_output = AgenticOutput(
@@ -106,7 +121,7 @@ def collect_generation_stream(
             finalOutputSource=final_source,
         )
 
-    return generated_text, sent_prompt, metadata, agentic_output
+    return generation_result, sent_prompt, agentic_output
 
 
 def _step_content_as_data(content: Any) -> Any:

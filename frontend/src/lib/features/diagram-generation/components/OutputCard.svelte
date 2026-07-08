@@ -66,6 +66,12 @@
   let hasProcess = $derived(
     Boolean(generationTrace && generationTrace.steps.length > 0),
   );
+  let hasReasoning = $derived(
+    Boolean(
+      generationTrace &&
+      generationTrace.steps.some((step) => step.type === "thinking"),
+    ),
+  );
 
   let lastElement = $state<HTMLDivElement>();
   $effect(() => {
@@ -228,7 +234,7 @@
             </span>
           {/if}
 
-          {#if agentic && hasProcess}
+          {#if hasReasoning || (agentic && hasProcess)}
             <Button
               variant="outline"
               size="sm"
@@ -251,7 +257,7 @@
         </div>
       {/if}
 
-      {#if showReasoning || (agentic && isGenerating && !generationTrace.output)}
+      {#if showReasoning || (isGenerating && !generationTrace.output && (hasReasoning || agentic))}
         <div
           class="min-w-0 overflow-hidden rounded-xl border bg-muted/20 p-3 md:p-4"
         >

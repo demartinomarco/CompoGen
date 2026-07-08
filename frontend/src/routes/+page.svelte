@@ -120,6 +120,7 @@
           models,
           fewshot,
           grammarPrompting,
+          grammarConstrainedDecoding,
           agentic,
           maxIterations,
         },

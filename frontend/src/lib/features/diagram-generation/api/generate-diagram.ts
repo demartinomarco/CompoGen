@@ -7,6 +7,7 @@ export type GenerateDiagramInput = {
   models: ModelOption[];
   fewshot: number;
   grammarPrompting: boolean;
+  grammarConstrainedDecoding: boolean;
   agentic: boolean;
   maxIterations: number | string;
 };
@@ -41,6 +42,8 @@ export function buildGenerateDiagramPayload(input: GenerateDiagramInput) {
       ? {
           llamacpp: {
             model_path: `./models/${selectedModel.model}.gguf`,
+            grammar_constrained_generation: input.grammarConstrainedDecoding,
+            grammar_path: "./resources/prompt/generation/grammar.gbnf",
             n_ctx: 32768,
             n_threads: 8,
             n_gpu_layers: 99,
@@ -52,8 +55,8 @@ export function buildGenerateDiagramPayload(input: GenerateDiagramInput) {
             repeat_penalty: 1.15,
             repeat_last_n: 256,
             parse_tool_calls: true,
-            enable_thinking: input.agentic,
-            preserve_thinking: input.agentic,
+            enable_thinking: input.grammarConstrainedDecoding ? false : true,
+            preserve_thinking: input.grammarConstrainedDecoding ? false : true,
           },
         }
       : {}),

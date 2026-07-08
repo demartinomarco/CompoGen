@@ -6,7 +6,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator
 
-from uml_generator.domains.inference import GenerationMetadata, GenerationStreamEvent
+from uml_generator.domains.inference import (
+    GenerationMetadata,
+    GenerationStreamEvent,
+    StopReason,
+)
 from uml_generator.domains.models import (
     ModelConfig,
     ModelHost,
@@ -55,6 +59,7 @@ class GenerationService:
             host="127.0.0.1",
             port=8080,
             default_ctx_size=32768,
+            extra_args=("--reasoning-budget", "8196"),
             default_threads=8,
             default_n_gpu_layers=99,
             jinja=True,
@@ -110,20 +115,28 @@ class GenerationService:
             yield from self._executor(config).stream(config)
 
     def generate(self, config: ModelConfig) -> GenerationServiceResult:
-        generated_text, sent_prompt, metadata, agentic_output = collect_generation_stream(
+        generation_result, sent_prompt, agentic_output = collect_generation_stream(
             self.stream_generate(config)
         )
 
-        generated: list[Any]
         if agentic_output is None:
             generated = [
+                *(
+                    {
+                        "type": "thinking",
+                        "content": thought,
+                    }
+                    for thought in generation_result.thoughts
+                ),
                 {
                     "type": "output",
-                    "content": generated_text,
+                    "content": generation_result.text,
                     "kind": "result",
-                    "best_effort": metadata.stop_reason.value != "stop",
-                }
+                    "best_effort": generation_result.metadata.stop_reason
+                    != StopReason.STOP,
+                },
             ]
+            metadata = generation_result.metadata
         else:
             generated = [
                 *agentic_output.steps,
@@ -136,6 +149,7 @@ class GenerationService:
                     "source": agentic_output.finalOutputSource,
                 },
             ]
+            metadata = agentic_output.metadata
 
         return GenerationServiceResult(
             messages=self._messages_from_sent_prompt(sent_prompt),

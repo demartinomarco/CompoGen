@@ -31,6 +31,15 @@ class InferenceClient(ABC):
         request: PromptRequest,
     ) -> Iterator[GenerationStreamEvent]:
         result = self.generate(config, request)
+
+        for thought in result.thoughts:
+            yield GenerationStreamEvent(
+                type="thinking",
+                data={
+                    "content": thought,
+                },
+            )
+
         selected = select_generation_output(
             final_text=result.text,
             stop_reason=result.metadata.stop_reason,
