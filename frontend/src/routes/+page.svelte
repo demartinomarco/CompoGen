@@ -41,7 +41,6 @@
   let generationError = $state("");
   let streamStatus = $state("Loading models and dataset items...");
   let isCatalogLoading = $state(true);
-  let isDesktop = $state(false);
   let mobileTab = $state("input");
   let outputScrollKey = $state(0);
 
@@ -54,18 +53,6 @@
 
   onMount(() => {
     void loadCatalog();
-
-    const mediaQuery = window.matchMedia("(min-width: 768px)");
-    const updateViewport = () => {
-      isDesktop = mediaQuery.matches;
-    };
-
-    updateViewport();
-    mediaQuery.addEventListener("change", updateViewport);
-
-    return () => {
-      mediaQuery.removeEventListener("change", updateViewport);
-    };
   });
 
   $effect(() => {
@@ -195,7 +182,8 @@
 <div
   class="flex h-dvh w-full flex-col gap-3 overflow-hidden p-3 md:gap-4 md:p-4"
 >
-  {#if isDesktop}
+  <!-- DESKTOP VIEW (Hidden on mobile, block on md screens and up) -->
+  <div class="hidden md:flex flex-col min-h-0 flex-1">
     <Tabs.Root value="generation" class="flex min-h-0 flex-1 flex-col">
       <div class="mb-2 flex w-full shrink-0 items-center justify-between">
         <Tabs.List>
@@ -234,7 +222,10 @@
         <EvaluationPanel />
       </Tabs.Content>
     </Tabs.Root>
-  {:else}
+  </div>
+
+  <!-- MOBILE VIEW (Visible on mobile, hidden on md screens and up) -->
+  <div class="flex md:hidden flex-col min-h-0 flex-1">
     <Tabs.Root bind:value={mobileTab} class="flex min-h-0 flex-1 flex-col">
       <div class="mb-2 flex w-full shrink-0 items-center gap-2">
         <Tabs.List class="grid w-full grid-cols-3">
@@ -285,5 +276,5 @@
         <EvaluationPanel />
       </Tabs.Content>
     </Tabs.Root>
-  {/if}
+  </div>
 </div>
