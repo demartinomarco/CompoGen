@@ -236,8 +236,10 @@
 
       <Tabs.Content
         value="input"
-        class="min-h-0 flex-1 overflow-y-auto"
+        class="min-h-0 flex-1"
       >
+        <div class="h-full w-full overflow-y-auto overflow-x-visible p-px">
+
         <GenerationControls
           bind:datasetItem
           bind:informalSpecification
@@ -255,6 +257,7 @@
           onGenerate={handleMobileGenerate}
           onImportStreamLog={handleImportStreamLog}
         />
+        </div>
       </Tabs.Content>
 
       <Tabs.Content
