@@ -1,7 +1,7 @@
 # backend/src/uml_generator/inference/generation_executor.py
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Iterator, Sequence
 
 from uml_generator.domains.inference import (
@@ -147,6 +147,16 @@ class AgenticGenerationExecutor(GenerationExecutor):
                 "JSON tool protocol is implemented."
             )
 
+        if (
+            config.agentic
+            and config.llamacpp
+            and config.llamacpp.grammar_constrained_generation == True
+        ):
+            config = replace(
+                config,
+                llamacpp=replace(config.llamacpp, grammar_constrained_generation=False),
+            )
+
         enabled_tools = config.agentic.enabled_tools if config.agentic else None
 
         context = DiagramToolContext(
@@ -162,7 +172,9 @@ class AgenticGenerationExecutor(GenerationExecutor):
             ),
         )
 
-        max_tool_iterations = config.agentic.max_tool_iterations if config.agentic else 4
+        max_tool_iterations = (
+            config.agentic.max_tool_iterations if config.agentic else 4
+        )
 
         request = self._add_tool_use_instructions(
             request,
