@@ -65,5 +65,5 @@
     {onGenerate}
   />
 
-  <ResponseImportCard {isGenerating} {onImportStreamLog} />
+  <!-- <ResponseImportCard {isGenerating} {onImportStreamLog} /> -->
 </div>

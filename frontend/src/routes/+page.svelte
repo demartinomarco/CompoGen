@@ -185,54 +185,37 @@
 >
   <!-- DESKTOP VIEW (Hidden on mobile, block on md screens and up) -->
   <div class="hidden md:flex flex-col min-h-0 flex-1">
-    <Tabs.Root value="generation" class="flex min-h-0 flex-1 flex-col">
-      <div class="mb-2 flex w-full shrink-0 items-center justify-between">
-        <Tabs.List>
-          <Tabs.Trigger value="generation">Generation</Tabs.Trigger>
-          <Tabs.Trigger value="evaluation">Evaluation</Tabs.Trigger>
-        </Tabs.List>
-        <ThemeToggle />
-      </div>
-
-      <Tabs.Content value="generation" class="min-h-0 flex-1 overflow-hidden">
-        <GenerationPanel
-          bind:datasetItem
-          bind:informalSpecification
-          bind:referenceDiagram
-          bind:generatedDiagram
-          bind:selectedModel
-          bind:fewshot
-          bind:grammarPrompting
-          bind:grammarConstrainedDecoding
-          bind:agentic
-          bind:maxIterations
-          {datasetItems}
-          {models}
-          {isCatalogLoading}
-          {messages}
-          {generationTrace}
-          {isGenerating}
-          {generationError}
-          {streamStatus}
-          onGenerate={handleGenerate}
-          onImportStreamLog={handleImportStreamLog}
-        />
-      </Tabs.Content>
-
-      <Tabs.Content value="evaluation" class="min-h-0 flex-1 overflow-auto">
-        <EvaluationPanel />
-      </Tabs.Content>
-    </Tabs.Root>
+    <GenerationPanel
+      bind:datasetItem
+      bind:informalSpecification
+      bind:referenceDiagram
+      bind:generatedDiagram
+      bind:selectedModel
+      bind:fewshot
+      bind:grammarPrompting
+      bind:grammarConstrainedDecoding
+      bind:agentic
+      bind:maxIterations
+      {datasetItems}
+      {models}
+      {isCatalogLoading}
+      {messages}
+      {generationTrace}
+      {isGenerating}
+      {generationError}
+      {streamStatus}
+      onGenerate={handleGenerate}
+      onImportStreamLog={handleImportStreamLog}
+    />
   </div>
 
   <!-- MOBILE VIEW (Visible on mobile, hidden on md screens and up) -->
   <div class="flex md:hidden flex-col min-h-0 flex-1">
     <Tabs.Root bind:value={mobileTab} class="flex min-h-0 flex-1 flex-col">
       <div class="mb-2 flex w-full shrink-0 items-center gap-2">
-        <Tabs.List class="grid w-full grid-cols-3">
+        <Tabs.List class="grid w-full grid-cols-2">
           <Tabs.Trigger value="input">Input</Tabs.Trigger>
           <Tabs.Trigger value="output">Output</Tabs.Trigger>
-          <Tabs.Trigger value="evaluation">Evaluation</Tabs.Trigger>
         </Tabs.List>
         <ThemeToggle />
       </div>
@@ -271,10 +254,6 @@
           scrollKey={outputScrollKey}
           bind:generatedDiagram
         />
-      </Tabs.Content>
-
-      <Tabs.Content value="evaluation" class="min-h-0 flex-1 overflow-y-auto">
-        <EvaluationPanel />
       </Tabs.Content>
     </Tabs.Root>
   </div>

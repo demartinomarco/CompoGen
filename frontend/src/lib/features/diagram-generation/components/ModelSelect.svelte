@@ -33,7 +33,7 @@
       bind:value
       disabled={models.length === 0}
     >
-      <Select.Trigger id="model" class="w-[180px]">
+      <Select.Trigger id="model" class="w-min-[200px]">
         {selectedLabel}
       </Select.Trigger>
 
