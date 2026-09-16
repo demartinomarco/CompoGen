@@ -35,6 +35,7 @@ export function buildGenerateDiagramPayload(input: GenerateDiagramInput) {
           agentic: {
             mode: "model_tools",
             max_tool_iterations: maxToolIterations,
+            embedding_model: "Qwen/Qwen3-Embedding-4B",
           },
         }
       : {}),
