@@ -2,15 +2,29 @@
   {
     "location": "local",
     "model_host": "llamacpp",
+    "group": "gemma",
+    "name": "Gemma 4 31B IT Q4_K_M",
+    "model": "gemma-4-31B-it-Q4_K_M"
+  },
+  {
+    "location": "local",
+    "model_host": "llamacpp",
     "group": "qwen",
-    "name": "Qwen3.6 27B Q4_K_M",
+    "name": "Qwen 3.8 27B UD Q4_K_M",
+    "model": "Qwen3.8-27B-UD-Q4_K_M"
+  },
+  {
+    "location": "local",
+    "model_host": "llamacpp",
+    "group": "qwen",
+    "name": "Qwen 3.6 27B Q4_K_M",
     "model": "Qwen3.6-27B-Q4_K_M"
   },
   {
     "location": "remote",
     "model_host": "openai",
     "group": "openai",
-    "name": "ChatGPT",
-    "model": "chatgpt"
+    "name": "GPT-5.6 Luna",
+    "model": "gpt-5.6-luna"
   }
 ]
