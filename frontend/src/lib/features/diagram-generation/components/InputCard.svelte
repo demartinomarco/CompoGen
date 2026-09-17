@@ -24,7 +24,7 @@
 <CollapsibleCard
   value="input"
   title="Input"
-  description="Select an item from the dataset, modify it, or write your own input from scratch."
+  description="Select an item from the dataset."
 >
   <DatasetSelect
     bind:value={datasetItem}
