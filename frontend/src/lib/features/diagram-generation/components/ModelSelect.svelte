@@ -1,4 +1,12 @@
 <script lang="ts">
+  /**
+   * @component
+   * A dropdown selector for choosing an LLM model, supporting grouped options and loading states.
+   *
+   * @prop {string} [value] - The currently selected model value, bindable.
+   * @prop {ModelOption[]} [models] - A list of available model options to display.
+   * @prop {boolean} [isLoading] - Indicates if the model list is being fetched.
+   */
   import * as Select from "$lib/components/ui/select/index.js";
   import { Label } from "$lib/components/ui/label";
   import { Skeleton } from "$lib/components/ui/skeleton";

@@ -1,4 +1,14 @@
 <script lang="ts">
+  /**
+   * @component
+   * Renders the step-by-step trace of the agentic diagram generation process.
+   * Displays each step as a collapsible accordion item, showing the step type
+   * and tool name if applicable.
+   *
+   * @prop {GenerationTrace} trace - The trace object containing the sequence of generation steps.
+   * @prop {boolean} [isGenerating=false] - Whether the generation process is currently active.
+   * @prop {number} [maxToolIterations=4] - Maximum number of tool calls before stopping the pending skeleton.
+   */
   import * as Accordion from "$lib/components/ui/accordion/index.js";
   import { Skeleton } from "$lib/components/ui/skeleton";
   import type { GenerationStep, GenerationTrace } from "../types";
@@ -22,6 +32,12 @@
     isGenerating && toolCallCount < maxToolIterations,
   );
 
+  /**
+   * Extracts the tool name from a generation step if it is a tool call or result.
+   *
+   * @param {GenerationStep} step - The generation step to inspect.
+   * @returns {string} The name of the tool, or an empty string if the step is not tool-related.
+   */
   function getToolName(step: GenerationStep) {
     if (step.type !== "tool_call" && step.type !== "tool_result") return "";
     return step.content.name;
@@ -44,7 +60,7 @@
                 class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted font-mono text-xs"
               >
                 {index + 1}
-              </span>
+              </span
               <span class="shrink-0 font-semibold capitalize text-foreground">
                 {step.type.replace("_", " ")}
               </span>

@@ -1,4 +1,12 @@
 <script lang="ts">
+  /**
+   * @component
+   * Provides a user interface for importing diagram generation stream logs,
+   * either via direct text input or by uploading a log file.
+   *
+   * @prop {boolean} [isGenerating=false] - Indicates if a generation process is currently active, potentially disabling import.
+   * @prop {(events: GenerationStreamEvent[]) => void} onImportStreamLog - Callback function invoked when a stream log is successfully parsed and imported.
+   */
   import { Button } from "$lib/components/ui/button";
   import { Label } from "$lib/components/ui/label";
   import { Textarea } from "$lib/components/ui/textarea";
@@ -14,10 +22,16 @@
     onImportStreamLog: (events: GenerationStreamEvent[]) => void;
   } = $props();
 
+  /** Text content of the stream log for manual input. */
   let streamLogText = $state("");
+  /** Error message to display when import fails. */
   let importError = $state("");
+  /** Name of the file selected for import. */
   let importedFileName = $state("");
 
+  /**
+   * Parses the current stream log text and triggers the import callback.
+   */
   function importStreamLogFromText() {
     importError = "";
 
@@ -29,6 +43,10 @@
     }
   }
 
+  /**
+   * Handles the file input change event, reads the file content, and imports it.
+   * @param event - The change event from the file input element.
+   */
   async function handleFileChange(event: Event) {
     importError = "";
 
@@ -54,52 +72,61 @@
 </script>
 
 <CollapsibleCard
-  value="stream-log"
-  title="Import stream log"
-  description="Paste an NDJSON stream log or upload a .ndjson/.json/.txt file to replay backend test output in the UI."
+  title="Import Response Log"
+  description="Import a previously saved generation stream log to restore the diagram state."
 >
-  <div class="grid gap-3">
-    <Label for="stream-log">Stream log</Label>
+  <div class="grid gap-4">
+    <div class="grid gap-2">
+      <Label for="stream-log-text">Stream Log Text</Label>
+      <Textarea
+        id="stream-log-text"
+        bind:value={streamLogText}
+        placeholder="Paste the stream log text here..."
+        disabled={isGenerating}
+        rows={10}
+      />
+      <Button
+        variant="outline"
+        size="sm"
+        onclick={importStreamLogFromText}
+        disabled={isGenerating || !streamLogText}
+      >
+        Import from Text
+      </Button>
+    </div>
 
-    <Textarea
-      id="stream-log"
-      bind:value={streamLogText}
-      class="min-h-40 max-h-72 resize-y overflow-auto whitespace-pre font-mono text-xs"
-      placeholder={'{"type":"messages","data":{"messages":[]}}\n{"type":"output","data":{"kind":"result","content":"@startuml\\n@enduml"}}'}
-      disabled={isGenerating}
-      wrap="off"
-    />
-  </div>
+    <div class="grid gap-2">
+      <Label for="stream-log-file">Stream Log File</Label>
+      <div class="flex items-center gap-2">
+        <input
+          id="stream-log-file"
+          type="file"
+          accept=".txt,.log"
+          onchange={handleFileChange}
+          disabled={isGenerating}
+          class="sr-only"
+        />
+        <Button
+          variant="outline"
+          size="sm"
+          onclick={() => document.getElementById("stream-log-file")?.dispatchEvent(new Event("click"))}
+          disabled={isGenerating}
+        >
+          Select File
+        </Button>
+        {#if importedFileName}
+          <span class="text-sm text-muted-foreground">{importedFileName}</span>
+        {/if}
+      </div>
+    </div>
 
-  <div class="grid gap-2">
-    <Label for="stream-log-file">Stream log file</Label>
-
-    <input
-      id="stream-log-file"
-      type="file"
-      accept=".ndjson,.json,.txt,application/x-ndjson,application/json,text/plain"
-      class="text-sm"
-      disabled={isGenerating}
-      onchange={handleFileChange}
-    />
-
-    {#if importedFileName}
-      <p class="text-xs text-muted-foreground">
-        Loaded {importedFileName}
-      </p>
+    {#if importError}
+      <div
+        class="p-3 text-sm text-destructive bg-destructive/10 rounded-md border border-destructive/20"
+        role="alert"
+      >
+        {importError}
+      </div>
     {/if}
   </div>
-
-  {#if importError}
-    <p class="text-sm text-destructive">{importError}</p>
-  {/if}
-
-  <Button
-    type="button"
-    variant="secondary"
-    disabled={isGenerating}
-    onclick={importStreamLogFromText}
-  >
-    Replay stream log
-  </Button>
 </CollapsibleCard>

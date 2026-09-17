@@ -1,4 +1,20 @@
 <script lang="ts">
+  /**
+   * @component
+   * Configuration card for diagram generation settings.
+   * Provides controls for model selection, prompting strategy, and execution mode.
+   *
+   * @prop {string} [selectedModel="Qwen3.6-27B-Q4_K_M"] - The currently selected AI model identifier.
+   * @prop {number} [fewshot=2] - Number of few-shot examples to include in the prompt.
+   * @prop {boolean} [grammarPrompting=true] - Whether to use grammar-based prompting.
+   * @prop {boolean} [grammarConstrainedDecoding=false] - Whether to enforce grammar during decoding.
+   * @prop {boolean} [agentic=true] - Whether to use the agentic loop for generation.
+   * @prop {number} [maxIterations=4] - Maximum number of iterations for the agentic loop.
+   * @prop {boolean} [isGenerating=false] - Loading state indicating if generation is in progress.
+   * @prop {ModelOption[]} [models=[]] - List of available model options.
+   * @prop {boolean} [isModelsLoading=false] - Loading state for the models list.
+   * @prop {() => void | Promise<void>} onGenerate - Callback triggered to start the generation process.
+   */
   import Send from "@tabler/icons-svelte/icons/send";
 
   import * as RadioGroup from "$lib/components/ui/radio-group/index.js";
@@ -40,6 +56,10 @@
   // The radio group only tracks the root macro-mode now
   let executionMode = $derived(agentic ? "agentic" : "direct");
 
+  /**
+   * Updates the agentic flag based on the selected execution mode.
+   * @param value - The mode identifier ("agentic" or "direct").
+   */
   function handleModeChange(value: string) {
     if (value === "agentic") {
       agentic = true;
@@ -50,197 +70,100 @@
 </script>
 
 <CollapsibleCard
-  value="settings"
-  title="Settings"
-  description="Configure generation parameters."
-  defaultOpen
+  title="Generation Settings"
+  description="Configure the AI model and generation parameters."
 >
-  <div class="space-y-6">
-    <!-- Model Selection -->
-    <div>
-      <ModelSelect
-        bind:value={selectedModel}
-        {models}
-        isLoading={isModelsLoading}
-      />
+  <div class="grid gap-6">
+    <div class="grid gap-4">
+      <div class="grid gap-2">
+        <Label for="model-select">Model</Label>
+        <ModelSelect
+          {models}
+          {selectedModel}
+          {isModelsLoading}
+          bind:selectedModel
+        />
+      </div>
+
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div class="grid gap-2">
+          <Label for="fewshot-slider">Few-shot examples: {fewshot}</Label>
+          <Slider
+            id="fewshot-slider"
+            bind:value={fewshot}
+            min={0}
+            max={10}
+            step={1}
+          />
+        </div>
+
+        <div class="grid gap-2">
+          <Label for="iterations-slider">Max iterations: {maxIterations}</Label>
+          <Slider
+            id="iterations-slider"
+            bind:value={maxIterations}
+            min={1}
+            max={10}
+            step={1}
+          />
+        </div>
+      </div>
     </div>
 
-    <!-- General Settings -->
-    <div class="space-y-4">
-      <div class="flex items-center justify-between">
-        <Tooltip.Provider>
-          <Tooltip.Root>
-            <Tooltip.Trigger
-              class="text-sm font-medium hover:underline decoration-dashed underline-offset-4"
-            >
-              Few-shot examples
-            </Tooltip.Trigger>
-            <Tooltip.Content
-              >Number of example prompt-diagram pairs to include.</Tooltip.Content
-            >
-          </Tooltip.Root>
-        </Tooltip.Provider>
-        <span class="text-xs font-mono">{fewshot}</span>
-      </div>
-      <Slider type="single" bind:value={fewshot} min={0} max={3} step={1} />
-
-      <div class="flex items-center justify-between">
-        <Tooltip.Provider>
-          <Tooltip.Root>
-            <Tooltip.Trigger
-              class="text-sm font-medium hover:underline decoration-dashed underline-offset-4"
-            >
-              Grammar prompting
-            </Tooltip.Trigger>
-            <Tooltip.Content
-              >Injects PlantUML grammar into the system prompt.</Tooltip.Content
-            >
-          </Tooltip.Root>
-        </Tooltip.Provider>
+    <div class="grid gap-4">
+      <div class="flex items-center justify-between gap-4">
+        <div class="grid gap-1">
+          <Label>Grammar Prompting</Label>
+          <p class="text-xs text-muted-foreground">
+            Guide the model using structured grammar instructions.
+          </p>
+        </div>
         <Switch bind:checked={grammarPrompting} />
       </div>
+
+      <div class="flex items-center justify-between gap-4">
+        <div class="grid gap-1">
+          <Label>Constrained Decoding</Label>
+          <p class="text-xs text-muted-foreground">
+            Enforce strict grammar at the token level.
+          </p>
+        </div>
+        <Switch bind:checked={grammarConstrainedDecoding} />
+      </div>
+
+      <div class="grid gap-3">
+        <Label>Execution Mode</Label>
+        <RadioGroup
+          value={executionMode}
+          onValueChange={handleModeChange}
+        >
+          <div class="grid grid-cols-2 gap-4">
+            <div class="flex items-center gap-2">
+              <RadioGroup.Item value="agentic" id="mode-agentic" />
+              <Label for="mode-agentic">Agentic Loop</Label>
+            </div>
+            <div class="flex items-center gap-2">
+              <RadioGroup.Item value="direct" id="mode-direct" />
+              <Label for="mode-direct">Direct Generation</Label>
+            </div>
+          </div>
+        </RadioGroup>
+      </div>
     </div>
 
-    <!-- Generation Pipeline -->
-    <div class="space-y-3 pt-2">
-      <Label class="text-sm font-semibold">Generation Pipeline</Label>
-
-      <RadioGroup.Root
-        value={executionMode}
-        onValueChange={handleModeChange}
-        class="space-y-3"
+    <div class="flex justify-end">
+      <Button
+        onclick={onGenerate}
+        disabled={isGenerating}
+        class="gap-2"
       >
-        <!-- Direct Inference Option Group -->
-        <div class="flex flex-col gap-3">
-          <div class="flex items-center gap-3">
-            <RadioGroup.Item value="direct" id="mode-direct" />
-            <Tooltip.Provider>
-              <Tooltip.Root>
-                <Tooltip.Trigger>
-                  <label
-                    for="mode-direct"
-                    class="text-sm font-normal cursor-pointer hover:underline decoration-dashed underline-offset-4"
-                  >
-                    Direct Inference
-                  </label>
-                </Tooltip.Trigger>
-                <Tooltip.Content
-                  >Standard quick stream prompt evaluation without logic routing
-                  or continuous execution loops.</Tooltip.Content
-                >
-              </Tooltip.Root>
-            </Tooltip.Provider>
-          </div>
-
-          <!-- Indented Grammar Sub-block -->
-          <!-- Becomes interactive only when 'direct' inference mode is active -->
-          <div
-            class="pl-7 space-y-3 transition-opacity duration-200 {executionMode ===
-            'direct'
-              ? 'opacity-100'
-              : 'opacity-30 pointer-events-none'}"
-          >
-            <div class="flex items-center justify-between gap-4">
-              <Tooltip.Provider>
-                <Tooltip.Root>
-                  <Tooltip.Trigger>
-                    <label
-                      for="gcd-switch"
-                      class="text-sm cursor-pointer hover:underline decoration-dashed underline-offset-4 transition-colors {executionMode ===
-                      'direct'
-                        ? 'text-foreground'
-                        : 'text-muted-foreground'}"
-                    >
-                      Grammar constrained decoding
-                    </label>
-                  </Tooltip.Trigger>
-                  <Tooltip.Content class="max-w-xs"
-                    >Enforces output structure using GBNF rules at the token
-                    layer.</Tooltip.Content
-                  >
-                </Tooltip.Root>
-              </Tooltip.Provider>
-
-              <Switch
-                id="gcd-switch"
-                disabled={executionMode !== "direct"}
-                bind:checked={grammarConstrainedDecoding}
-              />
-            </div>
-          </div>
-        </div>
-
-        <!-- Agentic Workflow Options Stack -->
-        <div class="flex flex-col gap-3">
-          <div class="flex items-center gap-3">
-            <RadioGroup.Item value="agentic" id="mode-agentic" />
-            <Tooltip.Provider>
-              <Tooltip.Root>
-                <Tooltip.Trigger>
-                  <label
-                    for="mode-agentic"
-                    class="text-sm font-normal cursor-pointer hover:underline decoration-dashed underline-offset-4"
-                  >
-                    Agentic Workflow
-                  </label>
-                </Tooltip.Trigger>
-                <Tooltip.Content
-                  >Enables autonomous reasoning loops and tool usage.</Tooltip.Content
-                >
-              </Tooltip.Root>
-            </Tooltip.Provider>
-          </div>
-
-          <!-- Indented Sub-settings Block -->
-          <div
-            class="pl-7 space-y-3 transition-opacity duration-200 {agentic
-              ? 'opacity-100'
-              : 'opacity-30 pointer-events-none'}"
-          >
-            <div class="flex items-center justify-between gap-4">
-              <Tooltip.Provider>
-                <Tooltip.Root>
-                  <Tooltip.Trigger>
-                    <label
-                      for="max-iterations"
-                      class="text-sm cursor-pointer hover:underline decoration-dashed underline-offset-4 transition-colors {agentic
-                        ? 'text-foreground'
-                        : 'text-muted-foreground'}"
-                    >
-                      Max iterations
-                    </label>
-                  </Tooltip.Trigger>
-                  <Tooltip.Content
-                    >Caps numbers of tool calls to prevent infinite runs or
-                    excessive token spend.</Tooltip.Content
-                  >
-                </Tooltip.Root>
-              </Tooltip.Provider>
-
-              <Input
-                id="max-iterations"
-                type="number"
-                disabled={!agentic}
-                bind:value={maxIterations}
-                min="1"
-                max="50"
-                class="w-16 h-8 text-right text-sm"
-              />
-            </div>
-          </div>
-        </div>
-      </RadioGroup.Root>
+        {#if isGenerating}
+          <span class="animate-spin">⏳</span>
+        {:else}
+          <Send class="size-4" />
+        {/if}
+        Generate Diagram
+      </Button>
     </div>
   </div>
-
-  {#snippet footer()}
-    <Button
-      class="w-full p-6"
-      onclick={onGenerate}
-      disabled={isGenerating || isModelsLoading || models.length === 0}
-    >
-      <Send class="mr-2 size-4" />
-      {isGenerating ? "Generating…" : "Generate"}
-    </Button>
-  {/snippet}
 </CollapsibleCard>

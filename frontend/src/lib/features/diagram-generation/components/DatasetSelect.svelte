@@ -1,4 +1,12 @@
 <script lang="ts">
+  /**
+   * @component
+   * A select dropdown for choosing a specific dataset item, grouped by category.
+   *
+   * @prop {string} [value] - The currently selected dataset item value. Bindable.
+   * @prop {DatasetItem[]} [items] - The list of available dataset items to choose from.
+   * @prop {boolean} [isLoading] - Whether the dataset items are currently loading.
+   */
   import * as Select from "$lib/components/ui/select/index.js";
   import { Label } from "$lib/components/ui/label";
   import { Skeleton } from "$lib/components/ui/skeleton";
@@ -15,7 +23,10 @@
     isLoading?: boolean;
   } = $props();
 
+  /** Unique group names derived from the available dataset items. */
   const groups = $derived([...new Set(items.map((item) => item.group))]);
+  
+  /** The label of the currently selected dataset item, or a default placeholder. */
   const selectedLabel = $derived(
     items.find((item) => item.value === value)?.label ?? "Select dataset item",
   );

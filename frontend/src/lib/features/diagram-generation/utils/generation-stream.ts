@@ -9,6 +9,11 @@ import type {
   ToolResult,
 } from "../types";
 
+/**
+ * Creates an initial empty generation trace.
+ *
+ * @returns A new GenerationTrace instance.
+ */
 export function createGenerationTrace(): GenerationTrace {
   return {
     steps: [],
@@ -17,6 +22,11 @@ export function createGenerationTrace(): GenerationTrace {
   };
 }
 
+/**
+ * Creates an initial generation state.
+ *
+ * @returns A new GenerationState instance.
+ */
 export function createGenerationState(): GenerationState {
   return {
     messages: [],
@@ -27,6 +37,13 @@ export function createGenerationState(): GenerationState {
   };
 }
 
+/**
+ * Applies a single generation stream event to the current state, returning a new updated state.
+ *
+ * @param state - The current generation state.
+ * @param event - The event to apply.
+ * @returns The updated generation state.
+ */
 export function applyGenerationEvent(
   state: GenerationState,
   event: GenerationStreamEvent,
@@ -91,12 +108,26 @@ export function applyGenerationEvent(
   }
 }
 
+/**
+ * Reduces a sequence of generation stream events into a final generation state.
+ *
+ * @param events - An array of events to process.
+ * @returns The final resulting state.
+ */
 export function reduceGenerationEvents(
   events: GenerationStreamEvent[],
 ): GenerationState {
   return events.reduce(applyGenerationEvent, createGenerationState());
 }
 
+/**
+ * Parses a raw log string into an array of generation stream events.
+ * Supports both NDJSON and JSON arrays.
+ *
+ * @param text - The raw log text.
+ * @returns An array of parsed events.
+ * @throws Error if the input text is empty or invalid.
+ */
 export function parseGenerationStreamLogText(
   text: string,
 ): GenerationStreamEvent[] {
@@ -122,6 +153,13 @@ export function parseGenerationStreamLogText(
   }
 }
 
+/**
+ * Extracts the diagram content from a string, prioritizing PlantUML fenced blocks,
+ * then general code blocks.
+ *
+ * @param value - The input text.
+ * @returns The extracted diagram text.
+ */
 export function extractDiagramText(value: string): string {
   const fencedPlantUml = value.match(/```plantuml\s*([\s\S]*?)```/i);
   if (fencedPlantUml?.[1]) return fencedPlantUml[1].trim();
@@ -132,6 +170,12 @@ export function extractDiagramText(value: string): string {
   return value.trim();
 }
 
+/**
+ * Type guard to determine if a generation step's content is a tool call.
+ *
+ * @param content - The content to check.
+ * @returns True if the content is a ToolCall.
+ */
 export function isToolCallContent(
   content: GenerationStep["content"],
 ): content is ToolCall {
@@ -144,6 +188,12 @@ export function isToolCallContent(
   );
 }
 
+/**
+ * Type guard to determine if a generation step's content is a tool result.
+ *
+ * @param content - The content to check.
+ * @returns True if the content is a ToolResult.
+ */
 export function isToolResultContent(
   content: GenerationStep["content"],
 ): content is ToolResult {
@@ -156,10 +206,22 @@ export function isToolResultContent(
   );
 }
 
+/**
+ * Extracts the call identifier from a tool result, handling both camelCase and snake_case naming.
+ *
+ * @param content - The tool result object.
+ * @returns The call ID string.
+ */
 export function getToolResultCallId(content: ToolResult): string {
   return content.callId ?? content.call_id ?? "";
 }
 
+/**
+ * Formats a tool parameter value for display, ensuring newlines are preserved in strings.
+ *
+ * @param value - The value to format.
+ * @returns The formatted string.
+ */
 export function formatParameterValue(value: unknown): string {
   if (typeof value === "string") {
     return value.replace(/\\n/g, "\n");
@@ -168,6 +230,12 @@ export function formatParameterValue(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
+/**
+ * Formats an unknown value as a pretty-printed JSON string with preserved newlines.
+ *
+ * @param value - The value to format.
+ * @returns The formatted JSON string.
+ */
 export function formatObject(value: unknown): string {
   return JSON.stringify(value, null, 2).replace(/\\n/g, "\n");
 }

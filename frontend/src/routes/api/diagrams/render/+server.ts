@@ -3,6 +3,16 @@ import path from "path";
 import fs from "fs"; // Added to verify the file path explicitly
 import type { RequestHandler } from "./$types";
 
+/**
+ * API Endpoint to render PlantUML diagrams into SVG format.
+ * 
+ * This handler receives a PlantUML source string via a POST request,
+ * invokes the local PlantUML Java engine via a pipe, and returns
+ * the resulting SVG image.
+ *
+ * @param {RequestHandler} event - SvelteKit request handler event.
+ * @returns {Promise<Response>} The rendered SVG image or an error response.
+ */
 export const POST: RequestHandler = async ({ request }) => {
   const { source } = await request.json();
 

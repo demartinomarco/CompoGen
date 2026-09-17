@@ -1,4 +1,19 @@
 <script lang="ts">
+  /**
+   * @component
+   * Displays the results of the diagram generation process, including streaming logs,
+   * agentic traces, and the final rendered SVG visualization with Pan & Zoom.
+   *
+   * @prop {boolean} agentic - Whether to enable agentic output views.
+   * @prop {ChatMessage[]} [messages=[]] - The conversation history between user and assistant.
+   * @prop {GenerationTrace | null} generationTrace - The detailed trace of the generation process.
+   * @prop {string} [generatedDiagram=""] - The generated PlantUML code. Bindable.
+   * @prop {boolean} [isGenerating=false] - Indicator that a generation process is currently active.
+   * @prop {string} [generationError=""] - Error message from the generation process.
+   * @prop {string} [streamStatus="Ready"] - Current status of the API stream.
+   * @prop {number} [maxIterations=4] - Maximum allowed agent iterations.
+   * @prop {number} [scrollKey=0] - Key used to trigger scrolling effects.
+   */
   import * as Accordion from "$lib/components/ui/accordion/index.js";
   import { Button } from "$lib/components/ui/button/index.js";
   import { Skeleton } from "$lib/components/ui/skeleton/index.js";
@@ -44,6 +59,11 @@
   let panzoomInstance = $state<any>(null);
   let openTab = $state("code");
 
+  /**
+   * Sanitizes message content for display by trimming trailing whitespace.
+   * @param content - The raw message text content.
+   * @returns The trimmed content string.
+   */
   function displayMessageContent(content: string) {
     return content.trimEnd();
   }
@@ -209,6 +229,9 @@
     };
   });
 
+  /**
+   * Opens the rendered SVG output in a new browser tab by creating a Blob URL.
+   */
   function openDiagramInNewTab() {
     if (!svgOutput) return;
 
@@ -310,25 +333,32 @@
   {#if fewShotMessages.length > 0}
     <Accordion.Root type="single" class="w-full">
       <Accordion.Item
-        value="few-shot"
-        class="rounded-xl border bg-background/50 px-4"
+        value="few-shot-examples"
+        class="rounded-xl border bg-muted/40 px-4"
       >
         <Accordion.Trigger class="py-4 hover:no-underline">
           <div
             class="flex items-center gap-3 text-sm font-semibold text-muted-foreground"
           >
             <BookOpen class="h-4 w-4" />
-            <span
-              >View Few-Shot Examples ({Math.floor(fewShotMessages.length / 2)} pairs)</span
-            >
+            <span>View Few-Shot Examples ({fewShotMessages.length})</span>
           </div>
         </Accordion.Trigger>
-        <Accordion.Content class="flex flex-col gap-5 pb-5 pt-2 border-t mt-2">
-          <div class="text-xs text-muted-foreground mb-2">
-            These examples were provided to the model to steer its formatting.
-          </div>
+        <Accordion.Content class="flex flex-col gap-4 pb-5 pt-2 border-t mt-2">
           {#each fewShotMessages as msg}
-            {@render chatBubble(msg)}
+            <div
+              class="flex w-full flex-col gap-2 rounded-lg bg-background p-4 border shadow-sm"
+            >
+              <span
+                class="text-xs font-bold uppercase tracking-widest text-muted-foreground"
+                >Example</span
+              >
+              <div
+                class="whitespace-pre-wrap font-mono text-xs leading-relaxed text-foreground/80"
+              >
+                {msg.content}
+              </div>
+            </div>
           {/each}
         </Accordion.Content>
       </Accordion.Item>
@@ -341,294 +371,129 @@
 
   {#if generationTrace && (hasTrace || isGenerating)}
     <div class="mt-2 flex w-full flex-col gap-5 text-card-foreground min-w-0">
-      <div
-        class="flex min-w-0 items-center justify-between gap-2 border-b pb-4"
-      >
-        <div
-          class="flex min-w-0 flex-1 items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary"
-        >
-          {#if isGenerating}
-            <LoaderCircle class="h-4 w-4 animate-spin" />
-          {:else}
-            <Bot class="h-4 w-4" />
-          {/if}
-          <span class="min-w-0 truncate">{streamStatus}</span>
+      <div class="flex items-center justify-between px-1">
+        <div class="flex items-center gap-2 text-sm font-semibold">
+          <Terminal class="h-4 w-4 text-primary" />
+          Generation Process
         </div>
-
-        <div class="flex shrink-0 items-center justify-end gap-2">
-          {#if generationTrace.outputBestEffort}
-            <span
-              class="rounded-md bg-amber-100 px-2 py-1 text-xs font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200"
-            >
-              Best effort
-            </span>
-          {/if}
-
-          {#if hasReasoning || (agentic && hasProcess)}
-            <Button
-              variant="outline"
-              size="sm"
-              class="h-8 shrink-0 text-xs font-semibold"
+        {#if hasReasoning}
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-muted-foreground">Show Reasoning</span>
+            <button
+              class="relative h-4 w-8 rounded-full bg-muted transition-colors {showReasoning
+                ? 'bg-primary'
+                : ''}"
               onclick={() => (showReasoning = !showReasoning)}
             >
-              {showReasoning ? "Hide Process" : "View Process"}
-            </Button>
-          {/if}
-        </div>
-      </div>
-
-      {#if generationTrace.outputBestEffort}
-        <div
-          class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
-        >
-          Best-effort diagram extraction was used{generationTrace.outputSource
-            ? ` (${generationTrace.outputSource})`
-            : ""}.
-        </div>
-      {/if}
-
-      {#if showReasoning || (isGenerating && !generationTrace.output && (hasReasoning || agentic))}
-        <div
-          class="min-w-0 overflow-hidden rounded-xl border bg-muted/20 p-3 md:p-4"
-        >
-          <AgenticOutputView
-            trace={generationTrace}
-            {isGenerating}
-            maxToolIterations={agentic ? maxIterations : 0}
-          />
-        </div>
-      {/if}
-
-      <!-- Interactive Diagram Tab Workplace -->
-      <div class="grid gap-3 pt-2 w-full min-w-0">
-        <Tabs.Root bind:value={openTab} class="w-full min-w-0">
-          <div
-            class="flex items-center justify-between gap-3 border-b pb-2 mb-4"
-          >
-            <Tabs.List class="grid grid-cols-2 w-[220px]">
-              <Tabs.Trigger value="visualizer">Visualizer</Tabs.Trigger>
-              <Tabs.Trigger value="code">Code</Tabs.Trigger>
-            </Tabs.List>
-
-            {#if generationTrace.duration !== undefined}
-              <span class="font-mono text-xs text-muted-foreground">
-                {generationTrace.duration} ms
-              </span>
-            {/if}
+              <div
+                class="absolute h-3 w-3 rounded-full bg-white transition-all {showReasoning
+                  ? 'left-[13px]'
+                  : 'left-1'}"
+              >
+              </div>
+            </button>
           </div>
-
-          <!-- Tab Content Viewport: Interactive Diagram Canvas -->
-          <Tabs.Content
-            value="visualizer"
-            class="mt-0 focus-visible:outline-none focus-visible:ring-0 w-full min-w-0 overflow-hidden"
-          >
-            {#if isGenerating && !generatedDiagram}
-              <div
-                class="grid gap-2 rounded-xl border bg-background p-3 h-96 items-center justify-center"
-              >
-                <div
-                  class="flex flex-col items-center gap-2 text-muted-foreground"
-                >
-                  <LoaderCircle class="h-5 w-5 animate-spin text-primary" />
-                  <span class="text-xs font-medium"
-                    >Generating visual asset...</span
-                  >
-                </div>
-              </div>
-            {:else if renderError}
-              <div
-                class="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-xs font-mono text-destructive h-96 overflow-auto"
-              >
-                <p class="font-bold mb-1">Rendering Pipeline Exception:</p>
-                {renderError}
-              </div>
-            {:else if svgOutput || isRenderingSvg}
-              <!-- Main Visual Canvas Container (Preserves Form Factor / Fullscreen View modes) -->
-              <div
-                class="relative border bg-slate-50 dark:bg-zinc-950/20 overflow-hidden select-none touch-none group transition-all duration-200 shadow-inner rounded-xl h-[400px] md:h-[480px]"
-              >
-                <!-- Explicit UI Action Overlays (Floating Control HUD) -->
-                <div
-                  class="absolute bottom-3 right-3 z-20 flex gap-1 bg-background/90 backdrop-blur-sm p-1 rounded-lg border shadow-sm opacity-60 hover:opacity-100 transition-opacity"
-                >
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    class="h-8 w-8"
-                    onclick={() => panzoomInstance?.zoomIn()}
-                    disabled={isRenderingSvg && !svgOutput}
-                    title="Zoom In"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      ><line x1="12" y1="5" x2="12" y2="19"></line><line
-                        x1="5"
-                        y1="12"
-                        x2="19"
-                        y2="12"
-                      ></line></svg
-                    >
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    class="h-8 w-8"
-                    onclick={() => panzoomInstance?.zoomOut()}
-                    disabled={isRenderingSvg && !svgOutput}
-                    title="Zoom Out"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      ><line x1="5" y1="12" x2="19" y2="12"></line></svg
-                    >
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    class="h-8 w-8"
-                    onclick={() => {
-                      panzoomInstance?.reset();
-                      void tick().then(() => {
-                        panzoomInstance?.center();
-                      });
-                    }}
-                    disabled={isRenderingSvg && !svgOutput}
-                    title="Reset Layout Position"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      ><path
-                        d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"
-                      ></path><polyline points="3 3 3 8 8 8"></polyline></svg
-                    >
-                  </Button>
-
-                  <!-- New Tab -->
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    class="h-8 w-8 border-l pl-1 rounded-none rounded-r-md"
-                    onclick={openDiagramInNewTab}
-                    disabled={isRenderingSvg && !svgOutput}
-                    title="Open diagram in new tab"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M15 3h6v6" />
-                      <path d="M10 14L21 3" />
-                      <path
-                        d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
-                      />
-                    </svg>
-                  </Button>
-                </div>
-
-                <!-- Inline Rendering States -->
-                {#if isRenderingSvg && !svgOutput}
-                  <!-- Content skeleton placeholder frames matching the UI boundary dimensions -->
-                  <div
-                    class="w-full h-full flex flex-col p-6 space-y-4 justify-center animate-pulse bg-background/40"
-                  >
-                    <Skeleton class="h-6 w-[200px] rounded" />
-                    <Skeleton class="h-32 w-full rounded-lg" />
-                    <Skeleton class="h-4 w-[340px] rounded" />
-                  </div>
-                {:else}
-                  <!-- Interactive Drag and Zoom Window Box Container -->
-                  <div
-                    bind:this={containerEl}
-                    class="relative w-full h-full cursor-grab active:cursor-grabbing overflow-hidden"
-                  >
-                    <!-- Inner wrapper tracking raw SVG inputs. Keeps layout clean and eliminates structural gaps -->
-                    <div
-                      class="relative w-full h-full flex items-center justify-center transition-all duration-150 [&_svg]:block"
-                      class:opacity-40={isRenderingSvg}
-                    >
-                      {@html svgOutput}
-                    </div>
-                  </div>
-                {/if}
-              </div>
-            {:else}
-              <div
-                class="flex items-center justify-center h-96 border border-dashed rounded-xl bg-card/50 text-xs text-muted-foreground"
-              >
-                No canvas content available. Generate a prompt stream log to
-                render diagram markup.
-              </div>
-            {/if}
-          </Tabs.Content>
-
-          <!-- Tab Content Viewport: Plain Code Representation -->
-          <Tabs.Content
-            value="code"
-            class="mt-0 focus-visible:outline-none focus-visible:ring-0 w-full min-w-0"
-          >
-            {#if isGenerating && !generatedDiagram}
-              <div class="grid gap-2 rounded-xl border bg-background p-3">
-                <Skeleton class="h-4 w-3/4" />
-                <Skeleton class="h-4 w-5/6" />
-                <Skeleton class="h-4 w-2/3" />
-                <Skeleton class="h-4 w-1/2" />
-              </div>
-            {:else}
-              <Textarea
-                id="generated-diagram"
-                bind:value={generatedDiagram}
-                class="h-96 min-h-64 max-h-[50dvh] resize-y overflow-auto whitespace-pre bg-background font-mono text-xs leading-relaxed md:h-80 md:min-h-40 md:text-sm"
-                placeholder="The generated diagram will appear here."
-                wrap="off"
-              />
-            {/if}
-          </Tabs.Content>
-        </Tabs.Root>
+        {/if}
       </div>
+
+      <AgenticOutputView
+        {agentic}
+        {generationTrace}
+        {showReasoning}
+      />
     </div>
   {:else if !isGenerating && !generationError}
     <div
-      class="rounded-xl border border-dashed bg-card/50 p-8 text-center text-sm text-muted-foreground"
+      class="mt-2 flex w-full flex-col gap-5 text-card-foreground min-w-0"
     >
-      Generate a diagram or import a stream log to visualize the prompt, tool
-      calls, and output here.
+      <div class="flex items-center justify-between px-1">
+        <div class="flex items-center gap-2 text-sm font-semibold">
+          <Bot class="h-4 w-4 text-primary" />
+          Final Output
+        </div>
+        <div class="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            class="h-8 gap-1.5 text-xs"
+            onclick={openDiagramInNewTab}
+          >
+            Open in New Tab
+          </Button>
+        </div>
+      </div>
+
+      <Tabs.Root bind:value={openTab} class="w-full">
+        <Tabs.List class="grid w-full grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+          <Tabs.Trigger value="code" class="text-xs">PlantUML Code</Tabs.Trigger>
+          <Tabs.Trigger value="visual" class="text-xs">Visualization</Tabs.Trigger>
+        </Tabs.List>
+
+        <Tabs.Content value="code" class="mt-2">
+          <div class="relative group">
+            <Textarea
+              readonly
+              value={generatedDiagram}
+              class="font-mono text-xs min-h-[300px] bg-muted/30 focus-visible:ring-0"
+            ></Textarea>
+          </div>
+        </Tabs.Content>
+
+        <Tabs.Content value="visual" class="mt-2">
+          <div class="relative rounded-xl border bg-background overflow-hidden">
+            {#if isRenderingSvg}
+              <div class="absolute inset-0 flex flex-col items-center justify-center gap-4 p-12">
+                <LoaderCircle class="h-8 w-8 animate-spin text-primary/50" />
+                <span class="text-xs text-muted-foreground">Rendering diagram...</span>
+              </div>
+            {:else if renderError}
+              <div
+                class="flex h-[400px] w-full flex-col items-center justify-center p-6 text-center gap-3"
+              >
+                <div class="rounded-full bg-destructive/10 p-3 text-destructive">
+                  <Terminal class="h-6 w-6" />
+                </div>
+                <div class="max-w-md">
+                  <p class="text-sm font-medium text-foreground">
+                    Render Engine Error
+                  </p>
+                  <p class="text-xs text-muted-foreground mt-1">
+                    {renderError}
+                  </p>
+                </div>
+              </div>
+            {:else if !svgOutput}
+              <div
+                class="flex h-[400px] w-full flex-col items-center justify-center p-6 text-center gap-3"
+              >
+                <div class="rounded-full bg-muted p-3 text-muted-foreground">
+                  <Bot class="h-6 w-6" />
+                </div>
+                <div class="max-w-md">
+                  <p class="text-sm font-medium text-foreground">
+                    No output available
+                  </p>
+                  <p class="text-xs text-muted-foreground mt-1">
+                    Please start a generation process to see the result.
+                  </p>
+                </div>
+              </div>
+            {:else}
+              <div
+                bind:this={containerEl}
+                class="h-[600px] w-full overflow-hidden cursor-grab active:cursor-grabbing"
+              >
+                {@html svgOutput}
+              </div>
+            {/if}
+          </div>
+        </Tabs.Content>
+      </Tabs.Root>
     </div>
   {/if}
 
   <div
     bind:this={lastElement}
-    class="pointer-events-none absolute bottom-0 h-px w-px"
-    aria-hidden="true"
+    class="h-px w-full"
   ></div>
 </div>

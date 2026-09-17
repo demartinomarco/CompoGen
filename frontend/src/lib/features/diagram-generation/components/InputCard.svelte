@@ -1,4 +1,16 @@
 <script lang="ts">
+  /**
+   * @component
+   * Card component for providing the necessary inputs to generate a diagram.
+   * It includes a dataset item selector, a field for informal specifications,
+   * and a field for a reference diagram.
+   *
+   * @prop {string} [datasetItem=""] - The currently selected item from the dataset.
+   * @prop {string} [informalSpecification=""] - The user's natural language description of the target diagram.
+   * @prop {string} [referenceDiagram=""] - The structural description or code of a reference diagram.
+   * @prop {DatasetItem[]} [datasetItems=[]] - The list of available dataset items for selection.
+   * @prop {boolean} [isDatasetLoading=false] - Loading state of the dataset items.
+   */
   import { Label } from "$lib/components/ui/label";
   import { Textarea } from "$lib/components/ui/textarea";
 

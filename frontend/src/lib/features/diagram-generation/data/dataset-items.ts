@@ -1,5 +1,9 @@
 import type { DatasetItem } from "../types";
 
+/**
+ * A collection of dataset items used for diagram generation testing and benchmarking.
+ * Each item contains a specification (problem description) and a reference diagram.
+ */
 export const datasetItems = [
   {
     value: "20200105",
@@ -108,4 +112,7 @@ The system manages various types of data, including meeting metadata, user sessi
   },
 ] satisfies DatasetItem[];
 
+/**
+ * The set of valid dataset groups available for filtering and organization.
+ */
 export const datasetGroups = ["Polimi", "LiSSA"] as const;

@@ -1,4 +1,8 @@
 <script lang="ts">
+  /**
+   * @component
+   * A panel for comparing generated diagrams against references and inspecting quality metrics.
+   */
   import * as Card from "$lib/components/ui/card/index.js";
 </script>
 
