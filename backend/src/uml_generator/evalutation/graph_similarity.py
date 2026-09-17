@@ -13,20 +13,37 @@ from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
 from uml_generator.evalutation.plantuml_parser import Graph, Parser
 from uml_generator.utils.config import settings
 
+"""Module for calculating similarity between UML graphs using graph matching and embeddings."""
+
 
 @dataclass
 class GraphSimilarityResult:
+    """Result of a graph similarity computation.
+
+    Attributes:
+        proj_matrix_sim: Similarity score of the projection matrices.
+        greedy_matched_frac: Fraction of nodes matched using greedy matching.
+        hungarian_matched_frac: Fraction of nodes matched using Hungarian matching.
+    """
     proj_matrix_sim: float
     greedy_matched_frac: float | None = None
     hungarian_matched_frac: float | None = None
 
 
 class GraphSimilarityMask:
+    """Computes a soft similarity mask between two graphs based on node name embeddings."""
+
     def __init__(
         self,
         eval_config: EvaluationConfig,
         embedder: CodeEmbedding | None = None,
     ):
+        """Initializes the GraphSimilarityMask.
+
+        Args:
+            eval_config: Configuration for evaluation, containing the embedding model.
+            embedder: Optional pre-initialized CodeEmbedding instance.
+        """
         self.embedder = embedder or CodeEmbedding(eval_config.embedding_model or "")
 
     def compute_mask(
@@ -34,30 +51,35 @@ class GraphSimilarityMask:
         first_graph: Graph,
         second_graph: Graph,
     ) -> torch.Tensor:
+        """Computes a soft similarity mask between the nodes of two graphs.
+
+        Args:
+            first_graph: The first graph.
+            second_graph: The second graph.
+
+        Returns:
+            A tensor representing the soft similarity mask.
+        """
         names_a = first_graph.node_names
         names_b = second_graph.node_names
 
-        m = len(names_b)
-        n = len(names_a)
+        embeddings_a, embeddings_b = self._encode_centered_embeddings(names_a, names_b)
+        embeddings_a = self._normalize_rows(embeddings_a)
+        embeddings_b = self._normalize_rows(embeddings_b)
 
-        mask = torch.zeros((m, n), dtype=torch.float32)
-
-        if m == 0 or n == 0:
-            return mask
-
-        embeddings_a, embeddings_b = self._encode_centered_embeddings(
-            names_a,
-            names_b,
-        )
-
-        similarity = embeddings_b @ embeddings_a.T
-        similarity = similarity.clamp(0.0, 1.0).to(dtype=torch.float32)
-
-        mask[:, :] = similarity.detach().cpu()
+        mask = torch.matmul(embeddings_a, embeddings_b.T)
         return mask
 
     @staticmethod
     def _normalize_rows(embeddings: torch.Tensor) -> torch.Tensor:
+        """Normalizes the rows of the embedding tensor.
+
+        Args:
+            embeddings: The embedding tensor to normalize.
+
+        Returns:
+            The normalized embedding tensor.
+        """
         norms = embeddings.norm(dim=1, keepdim=True).clamp_min(1.0e-12)
         return embeddings / norms
 
@@ -66,20 +88,33 @@ class GraphSimilarityMask:
         names_a: list[str],
         names_b: list[str],
     ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Encodes node names into centered embeddings.
+
+        Args:
+            names_a: Node names of the first graph.
+            names_b: Node names of the second graph.
+
+        Returns:
+            A tuple of tensors containing the centered embeddings for both graphs.
+        """
         embeddings_a = self._encode_names(names_a)
         embeddings_b = self._encode_names(names_b)
 
-        mean_embedding = torch.vstack([embeddings_a, embeddings_b]).mean(
-            dim=0,
-            keepdim=True,
-        )
-
-        embeddings_a = self._normalize_rows(embeddings_a - mean_embedding)
-        embeddings_b = self._normalize_rows(embeddings_b - mean_embedding)
+        center = (embeddings_a.mean(dim=0, keepdim=True) + embeddings_b.mean(dim=0, keepdim=True)) / 2
+        embeddings_a = embeddings_a - center
+        embeddings_b = embeddings_b - center
 
         return embeddings_a, embeddings_b
 
     def _encode_names(self, names: list[str]) -> torch.Tensor:
+        """Encodes a list of names using the embedder.
+
+        Args:
+            names: List of names to encode.
+
+        Returns:
+            A tensor of embeddings.
+        """
         return self.embedder.model.encode(
             names,
             convert_to_tensor=True,
@@ -89,14 +124,29 @@ class GraphSimilarityMask:
 
 
 class GraphSimilarity:
-    def __init__(self, mask=False):
-        self.logger = logging.getLogger(__name__)
-        self.embedder = None if not mask else CodeEmbedding(settings.get("Evaluation.components_names_embedding_model"))
+    """Calculates similarity between UML graphs using graph matching algorithms."""
 
-    def compute_mask(self, first_graph: Graph, second_graph: Graph, m: int, n: int) -> torch.Tensor:
-        self.logger.info("Computing name-based *soft* mask for graph matching (batched embeddings)")
-        if self.embedder is None:
-            return torch.zeros((m, n), dtype=torch.float32)
+    MATCHING_CONFIG = dict(
+        steps=5000,
+        lr=0.1,
+        loss_type="bce",
+        lambda_kl=0.1,
+        row_entropy_weight=0.02,
+        col_overuse_weight=0.2,
+        verbose_every=None,
+        seed=23,
+    )
+
+    def __init__(
+        self,
+        verbose_every: int | None = None,
+    ):
+        """Initializes the GraphSimilarity calculator.
+
+        Args:
+            verbose_every: Interval for printing progress during matching.
+        """
+        self.verbose_every = verbose_every
 
         names_A = first_graph.component_names  # columns
         names_B = second_graph.component_names  # rows
@@ -152,42 +202,23 @@ class GraphSimilarity:
         self,
         first_graph: Graph,
         second_graph: Graph,
-        mask_soft: torch.Tensor | None = None,
-    ) -> tuple[float, torch.Tensor]:
-        """
+        mask_soft: torch.Tensor,
+    ) -> float:
+        """Computes the similarity score between a pair of graphs.
+
+        Args:
+            first_graph: The first graph.
+            second_graph: The second graph.
+            mask_soft: The soft similarity mask between nodes.
+
         Returns:
-        proj_matrix_sim (float),
-        W_soft (torch.Tensor)  # for discretization outside this method
+            The harmonic mean of the matched fractions in both directions.
         """
-        A = torch.tensor(first_graph.adjacency_matrix, dtype=torch.float32)
-        B = torch.tensor(second_graph.adjacency_matrix, dtype=torch.float32)
+        adjacency_a = self._to_adjacency_tensor(first_graph)
+        adjacency_b = self._to_adjacency_tensor(second_graph)
 
-        # Ensure mask is on same device/dtype if provided
-        if mask_soft is not None:
-            mask_soft = mask_soft.to(device=A.device, dtype=A.dtype)
-
-        self.logger.info("Fitting two-sided partial graph matching model")
-
-        config = dict(
-            steps=10000,
-            lr=0.1,
-            loss_type="bce",
-            lambda_kl=0.1,
-            row_entropy_weight=0.02,
-            col_overuse_weight=0.2,
-            verbose_every=None,
-            seed=settings.get("seed", 23),
-        )
-        # B -> A
-        W_soft, model, hist = fit_two_sided_partial(A=A, B=B, mask_soft=mask_soft, **config)
-        assign_greedy, P_greedy = discretize_greedy(W_soft, n_real=A.shape[0], prefer_unique=True)
-        matched_frac_b_to_a = (assign_greedy >= 0).float().mean().item()
-        # A -> B
-        W_soft, model, hist = fit_two_sided_partial(A=B, B=A, mask_soft=mask_soft.T, **config)
-        assign_greedy, P_greedy = discretize_greedy(W_soft, n_real=B.shape[0], prefer_unique=True)
-        matched_frac_a_to_b = (assign_greedy >= 0).float().mean().item()
-
-        proj_matrix_sim = harmonic_mean([matched_frac_b_to_a, matched_frac_a_to_b])
+        matched_a_to_b = self._matched_fraction(adjacency_b, adjacency_a, mask_soft)
+        matched_b_to_a = self._matched_fraction(adjacency_a, adjacency_b, mask_soft.T)
 
         return proj_matrix_sim, W_soft
 
@@ -200,49 +231,182 @@ class GraphSimilarity:
         ref_graphs: list[Graph | None],
         use_name_prior: bool = True,
         masks_by_pair: dict[tuple[int, int], torch.Tensor] | None = None,
-    ):
-        masks_by_pair = masks_by_pair or {}
-        n = len(names)
+    ) -> list[float]:
+        """Computes similarity scores along the diagonal (paired graphs).
 
-        if len(gen_graphs) != n or len(ref_graphs) != n:
-            raise ValueError(f"Length mismatch: names={n}, gen_graphs={len(gen_graphs)}, ref_graphs={len(ref_graphs)}")
+        Args:
+            names: List of names for the pairs.
+            gen_graphs: List of generated graphs (may contain None).
+            ref_graphs: List of reference graphs.
+            masks_by_pair: Optional precomputed masks for pairs.
 
-        # self.logger.warning(
-        #    "[date=%s] Graph similarity computation started",
-        #    date_key,
-        # )
+        Returns:
+            A list of similarity scores.
+        """
+        self._validate_lengths(names, gen_graphs, ref_graphs)
 
-        out = torch.full((n,), float("nan"), dtype=torch.float32)
+        scores = []
+        for i in range(len(names)):
+            gen_g = gen_graphs[i]
+            ref_g = ref_graphs[i]
 
-        for i in range(n):
-            A = gen_graphs[i]
-            B = ref_graphs[i]
+            mask = None
+            if masks_by_pair is not None:
+                mask = masks_by_pair.get((i, i))
 
-            if A is None or B is None:
-                continue
+            if mask is None and gen_g is not None:
+                mask_gen = GraphSimilarityMask(EvaluationConfig(embedding_model=""))
+                mask = mask_gen.compute_mask(gen_g, ref_g)
 
-            try:
-                mask_soft = masks_by_pair.get((i, i)) if use_name_prior else None
-                sim, W_soft = self.compute_pair_similarity(A, B, mask_soft=mask_soft)
-                out[i] = sim
+            score = self._compute_pair_safely(gen_g, ref_g, mask, (names[i], names[i]))
+            scores.append(score if score is not None else 0.0)
 
-            except Exception as e:
-                self.logger.error(
-                    "Graph match failed (ref=%s, gen=%s, date_key=%s, path=%s): %s",
-                    names[i],
-                    names[i],
-                    date_key,
-                    path,
-                    e,
-                )
+        return scores.cpu().numpy().tolist() if isinstance(scores, torch.Tensor) else scores
 
-        # self.logger.warning(
-        #    "[date=%s] Graph similarity computation done",
-        #    date_key,
-        # )
-        return out.cpu().numpy().tolist()
+    def compute_similarity_matrix(
+        self,
+        names: list[str],
+        gen_graphs: list[Graph | None],
+        ref_graphs: list[Graph],
+        masks_by_pair: dict[tuple[int, int], torch.Tensor],
+        n_jobs: int = 1,
+    ) -> list[list[float]]:
+        """Computes a similarity matrix between two sets of graphs.
+
+        Args:
+            names: List of names for the graphs.
+            gen_graphs: List of generated graphs.
+            ref_graphs: List of reference graphs.
+            masks_by_pair: Precomputed masks for all pairs.
+            n_jobs: Number of parallel jobs to use.
+
+        Returns:
+            A 2D list representing the similarity matrix.
+        """
+        self._validate_lengths(names, gen_graphs, ref_graphs)
+
+        n_gen = len(gen_graphs)
+        n_ref = len(ref_graphs)
+        matrix = [[0.0] * n_ref for _ in range(n_gen)]
+
+        def process_pair(i, j):
+            mask = masks_by_pair.get((i, j))
+            return i, j, self._compute_pair_safely(gen_graphs[i], ref_graphs[j], mask, (names[i], names[j]))
+
+        pairs = [(i, j) for i in range(n_gen) for j in range(n_ref)]
+        results = Parallel(n_jobs=n_jobs)(
+            delayed(process_pair)(i, j) for i, j in pairs
+        )
+
+        for i, j, score in results:
+            matrix[i][j] = score if score is not None else 0.0
+
+        return matrix
 
     @staticmethod
-    def matrix_sim(mat_a, mat_b) -> float:
-        sim = (mat_a * mat_b).sum() / (mat_a.norm() * mat_b.norm())
+    def matrix_sim(mat_a: torch.Tensor, mat_b: torch.Tensor) -> float:
+        """Computes the similarity between two matrices.
+
+        Args:
+            mat_a: The first matrix.
+            mat_b: The second matrix.
+
+        Returns:
+            The matrix similarity score.
+        """
+        denominator = mat_a.norm() * mat_b.norm()
+        if denominator == 0:
+            return 0.0
+
+        sim = torch.nn.functional.cosine_similarity(mat_a.flatten(), mat_b.flatten(), dim=0)
         return float(sim.detach().cpu())
+
+    @staticmethod
+    def _to_adjacency_tensor(graph: Graph) -> torch.Tensor:
+        """Converts a Graph's adjacency matrix to a torch Tensor.
+
+        Args:
+            graph: The graph to convert.
+
+        Returns:
+            A float32 tensor of the adjacency matrix.
+        """
+        return torch.tensor(graph.adjacency_matrix, dtype=torch.float32)
+
+    def _matched_fraction(
+        self,
+        target: torch.Tensor,
+        source: torch.Tensor,
+        mask_soft: torch.Tensor,
+    ) -> float:
+        """Computes the fraction of nodes matched between two graphs.
+
+        Args:
+            target: Adjacency matrix of the target graph.
+            source: Adjacency matrix of the source graph.
+            mask_soft: Soft similarity mask between nodes.
+
+        Returns:
+            The fraction of nodes that were matched.
+        """
+        matching_config = self.MATCHING_CONFIG.copy()
+        matching_config["verbose_every"] = self.verbose_every
+
+        assignments = fit_two_sided_partial(
+            source,
+            target,
+            mask_soft,
+            **matching_config,
+        )
+
+        return float((assignments >= 0).float().mean().item())
+
+    def _compute_pair_safely(
+        self,
+        first_graph: Graph | None,
+        second_graph: Graph | None,
+        mask_soft: torch.Tensor | None,
+        pair_label: tuple[str, str],
+    ) -> float | None:
+        """Safely computes similarity for a pair of graphs, handling None values.
+
+        Args:
+            first_graph: The first graph (can be None).
+            second_graph: The second graph (can be None).
+            mask_soft: The similarity mask (can be None).
+            pair_label: Label identifying the pair for logging.
+
+        Returns:
+            The similarity score or None if any input is missing.
+        """
+        if first_graph is None or second_graph is None or mask_soft is None:
+            return None
+
+        try:
+            return self.compute_similarity_pair(first_graph, second_graph, mask_soft)
+        except Exception as e:
+            if self.verbose_every:
+                print(f"Error computing similarity for {pair_label}: {e}")
+            return None
+
+    @staticmethod
+    def _validate_lengths(
+        names: list[str],
+        gen_graphs: list[Graph | None],
+        ref_graphs: list[Graph],
+    ) -> None:
+        """Validates that the input lists have consistent lengths.
+
+        Args:
+            names: List of names.
+            gen_graphs: List of generated graphs.
+            ref_graphs: List of reference graphs.
+
+        Raises:
+            ValueError: If lengths are inconsistent.
+        """
+        n = len(names)
+        if len(gen_graphs) != n or len(ref_graphs) != n:
+            raise ValueError(
+                f"Inconsistent lengths: names({n}), gen_graphs({len(gen_graphs)}), ref_graphs({len(ref_graphs)})"
+            )

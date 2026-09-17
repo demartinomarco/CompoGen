@@ -1,3 +1,8 @@
+"""Module to serve the UML Generator API.
+
+This module provides a command-line interface to start the FastAPI application
+using uvicorn.
+"""
 from __future__ import annotations
 
 import argparse
@@ -7,6 +12,12 @@ from dotenv import load_dotenv
 
 
 def main() -> None:
+    """Start the UML Generator API server.
+
+    Parses command-line arguments for host, port, and reload settings,
+    loads environment variables from a .env file, and starts the
+    uvicorn server.
+    """
     parser = argparse.ArgumentParser(description="Run the UML Generator API.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)

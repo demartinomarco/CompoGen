@@ -1,4 +1,6 @@
 # backend/src/uml_generator/inference/generation_executor.py
+"""Module for executing LLM-based generation of UML diagrams."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
@@ -37,6 +39,14 @@ from uml_generator.storage.dataset_store import (
 
 @dataclass
 class GenerationExecutor:
+    """Executor for generating UML diagrams using a language model.
+
+    Attributes:
+        dataset_store: Store containing the datasets for generation.
+        prompt_builder: Builder used to construct the prompt request.
+        provider_registry: Registry to retrieve the appropriate LLM client.
+        few_shot_selector: Selector for sampling few-shot examples.
+    """
     dataset_store: DatasetStore
     prompt_builder: PromptBuilder
     provider_registry: ProviderRegistry
@@ -46,9 +56,25 @@ class GenerationExecutor:
         self,
         config: ModelConfig,
     ) -> tuple[str, dict[str, Any], GenerationMetadata, AgenticOutput | None]:
+        """Executes a synchronous generation request.
+
+        Args:
+            config: Configuration for the model and generation task.
+
+        Returns:
+            A tuple containing the generated text, raw response, metadata, and optional agentic output.
+        """
         return collect_generation_stream(self.stream(config))
 
     def stream(self, config: ModelConfig) -> Iterator[GenerationStreamEvent]:
+        """Streams the generation process as a sequence of events.
+
+        Args:
+            config: Configuration for the model and generation task.
+
+        Yields:
+            Generation stream events, including prompt messages and model tokens.
+        """
         request, _ = self._build_generation_request(config)
         yield messages_event(prompt_request_as_dict(request)["messages"])
 
@@ -64,6 +90,18 @@ class GenerationExecutor:
         self,
         config: ModelConfig,
     ) -> tuple[PromptRequest, DatasetItem]:
+        """Constructs a prompt request based on the provided configuration.
+
+        Args:
+            config: Configuration for the model and generation task.
+
+        Returns:
+            A tuple containing the constructed PromptRequest and the selected DatasetItem.
+
+        Raises:
+            ValueError: If the task type is not GENERATION.
+            KeyError: If the specified dataset item is not found.
+        """
         if config.task_type != TaskType.GENERATION:
             raise ValueError(
                 f"GenerationExecutor received non-generation config: {config.task_type}"
@@ -118,9 +156,26 @@ class GenerationExecutor:
 
 @dataclass
 class AgenticGenerationExecutor(GenerationExecutor):
+    """Executor for agentic generation, allowing the model to use tools to refine the output.
+
+    Attributes:
+        tool_provider: Provider that handles the execution of diagram tools.
+    """
     tool_provider: DiagramToolProvider = field(default_factory=DiagramToolProvider)
 
     def stream(self, config: ModelConfig) -> Iterator[GenerationStreamEvent]:
+        """Streams an agentic generation process.
+
+        Args:
+            config: Configuration for the model and agentic task.
+
+        Yields:
+            Generation stream events, including tool calls and tool results.
+
+        Raises:
+            ValueError: If the agentic mode is unsupported or if a text-completion 
+                prompt is used with MODEL_TOOLS.
+        """
         request, dataset_item = self._build_generation_request(config)
 
         agentic_mode = config.agentic.mode if config.agentic else AgenticMode.OFF
@@ -188,6 +243,14 @@ class AgenticGenerationExecutor(GenerationExecutor):
         print("Starting agentic generation")
 
         def execute_tool(call: ToolCall):
+            """Inner helper to execute a tool call via the tool provider.
+
+            Args:
+                call: The tool call requested by the model.
+
+            Returns:
+                The result of the tool execution.
+            """
             print(f"[agentic][executor] executing tool={call.name!r}")
             print(f"[agentic][executor] call_id={call.call_id!r}")
             print(f"[agentic][executor] arguments={call.arguments!r}")
@@ -218,6 +281,14 @@ class AgenticGenerationExecutor(GenerationExecutor):
         self,
         enabled_tools: Sequence[str] | None = None,
     ) -> Sequence[ToolSpec]:
+        """Retrieves the specifications for the available tools.
+
+        Args:
+            enabled_tools: Optional list of tool names to enable.
+
+        Returns:
+            A sequence of tool specifications.
+        """
         if hasattr(self.tool_provider, "tool_specs"):
             return self.tool_provider.tool_specs(enabled_tools=enabled_tools)
 
@@ -229,6 +300,18 @@ class AgenticGenerationExecutor(GenerationExecutor):
         *,
         enabled_tools: Sequence[str] | None = None,
     ) -> PromptRequest:
+        """Appends tool-use instructions to the prompt request.
+
+        Args:
+            request: The prompt request to modify.
+            enabled_tools: Optional list of tool names to include in instructions.
+
+        Returns:
+            A new PromptRequest with added tool-use instructions.
+
+        Raises:
+            ValueError: If the request does not contain chat messages.
+        """
         if request.messages is None:
             raise ValueError("Tool-use instructions require chat messages.")
 
@@ -261,6 +344,15 @@ class AgenticGenerationExecutor(GenerationExecutor):
 
     @staticmethod
     def _select_reference_diagram(dataset_item: DatasetItem) -> str | None:
+        """Selects a reference diagram from a dataset item.
+
+        Args:
+            dataset_item: The dataset item containing possible diagrams.
+
+        Returns:
+            The content of the base diagram, the first available diagram, 
+            or None if no diagrams exist.
+        """
         for diagram in dataset_item.diagrams:
             if diagram.tag == "base":
                 return diagram.content

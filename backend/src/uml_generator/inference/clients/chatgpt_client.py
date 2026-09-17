@@ -1,5 +1,12 @@
 from __future__ import annotations
 
+"""Client for interacting with OpenAI's inference APIs.
+
+This module provides the OpenAIClient, which handles communication with OpenAI's
+API, including support for rate limiting, automatic retries, and the agentic
+tool-calling loop.
+"""
+
 import random
 import time
 from collections.abc import Callable, Iterator, Sequence
@@ -46,12 +53,35 @@ from uml_generator.inference.clients.rate_limiter import (
 
 
 class OpenAIClient(InferenceClient):
+    """Client for interacting with OpenAI's API.
+
+    Supports standard text generation and agentic tool-use loops with integrated
+    rate limiting and retry logic.
+    """
+
     def __init__(self, max_attempts: int = 8):
+        """Initializes the OpenAIClient.
+
+        Args:
+            max_attempts: Maximum number of attempts for a single request
+                before failing.
+        """
         self._client = OpenAI(max_retries=0)
         self._limiter = _SharedRateLimiter()
         self._max_attempts = max_attempts
 
     def _build_input(self, request: PromptRequest) -> str | list[dict[str, Any]]:
+        """Constructs the input format required by OpenAI.
+
+        Args:
+            request: The prompt request containing either text or messages.
+
+        Returns:
+            The formatted input as a string or a list of message dictionaries.
+
+        Raises:
+            ValueError: If the request contains neither prompt_text nor messages.
+        """
         if request.prompt_text is not None:
             return request.prompt_text
 
@@ -68,6 +98,12 @@ class OpenAIClient(InferenceClient):
         kwargs: dict[str, Any],
         config: ModelConfig,
     ) -> None:
+        """Applies model configuration parameters to API arguments.
+
+        Args:
+            kwargs: The arguments dictionary to be updated.
+            config: The model configuration containing OpenAI-specific parameters.
+        """
         if config.openai and config.openai.temperature is not None:
             kwargs["temperature"] = config.openai.temperature
 
@@ -76,6 +112,15 @@ class OpenAIClient(InferenceClient):
         config: ModelConfig,
         request: PromptRequest,
     ) -> dict[str, Any]:
+        """Builds arguments for a basic OpenAI response creation.
+
+        Args:
+            config: The model configuration.
+            request: The prompt request.
+
+        Returns:
+            A dictionary of arguments for the OpenAI API.
+        """
         kwargs: dict[str, Any] = {
             "model": config.model,
             "input": self._build_input(request),
@@ -90,6 +135,16 @@ class OpenAIClient(InferenceClient):
         *,
         tools: Sequence[ToolSpec],
     ) -> dict[str, Any]:
+        """Builds arguments for an OpenAI response creation with tools.
+
+        Args:
+            config: The model configuration.
+            request: The prompt request.
+            tools: A sequence of tool specifications.
+
+        Returns:
+            A dictionary of arguments for the OpenAI API.
+        """
         kwargs = self._build_create_kwargs(config, request)
         kwargs["tools"] = [self._as_responses_tool(tool) for tool in tools]
         kwargs["tool_choice"] = "auto"
@@ -103,6 +158,17 @@ class OpenAIClient(InferenceClient):
         input_items: list[dict[str, Any]],
         tool_defs: list[dict[str, Any]],
     ) -> dict[str, Any]:
+        """Builds arguments for a tool-use follow-up request.
+
+        Args:
+            config: The model configuration.
+            previous_response_id: The ID of the previous response.
+            input_items: The tool results to provide as input.
+            tool_defs: The tool definitions to maintain.
+
+        Returns:
+            A dictionary of arguments for the OpenAI API.
+        """
         kwargs: dict[str, Any] = {
             "model": config.model,
             "previous_response_id": previous_response_id,
@@ -114,6 +180,11 @@ class OpenAIClient(InferenceClient):
         return kwargs
 
     def _update_limit_from_success_headers(self, headers: dict[str, str]) -> None:
+        """Updates the internal rate limiter based on OpenAI response headers.
+
+        Args:
+            headers: The response headers from the API.
+        """
         remaining_requests = _safe_header_get(headers, "x-ratelimit-remaining-requests")
         remaining_tokens = _safe_header_get(headers, "x-ratelimit-remaining-tokens")
         reset_requests = _parse_openai_reset_duration_seconds(
@@ -148,6 +219,12 @@ class OpenAIClient(InferenceClient):
         exc: openai.APIStatusError,
         attempt: int,
     ) -> None:
+        """Calculates and executes a sleep period after a rate limit error.
+
+        Args:
+            exc: The API status error encountered.
+            attempt: The current retry attempt number.
+        """
         headers = getattr(exc, "response", None)
         response_headers = getattr(headers, "headers", None)
 
@@ -173,6 +250,17 @@ class OpenAIClient(InferenceClient):
         self._limiter.wait()
 
     def _create_response_with_retries(self, kwargs: dict[str, Any]) -> Any:
+        """Executes an OpenAI API request with integrated retries and rate limiting.
+
+        Args:
+            kwargs: The arguments for the API request.
+
+        Returns:
+            The parsed response from OpenAI.
+
+        Raises:
+            RuntimeError: If the request fails after exhausting all retry attempts.
+        """
         backoff = _BackoffState()
 
         for _ in range(self._max_attempts):
@@ -197,6 +285,15 @@ class OpenAIClient(InferenceClient):
         raise RuntimeError("OpenAI request failed after exhausting retries.")
 
     def generate(self, config: ModelConfig, request: PromptRequest) -> GenerationResult:
+        """Generates a response for a given prompt.
+
+        Args:
+            config: The model configuration.
+            request: The prompt request.
+
+        Returns:
+            A GenerationResult containing the output text and metadata.
+        """
         kwargs = self._build_create_kwargs(config, request)
         response = self._create_response_with_retries(kwargs)
 
@@ -218,6 +315,21 @@ class OpenAIClient(InferenceClient):
         tool_executor: Callable[[ToolCall], ToolResult],
         max_tool_iterations: int,
     ) -> AgenticOutput:
+        """Executes a tool-use loop and returns the final result.
+
+        Args:
+            config: The model configuration.
+            request: The prompt request.
+            tools: The tools available for the model to use.
+            tool_executor: A callback to execute a tool call.
+            max_tool_iterations: Maximum number of tool-calling cycles.
+
+        Returns:
+            The final agentic output.
+
+        Raises:
+            RuntimeError: If the tool generation produced no output.
+        """
         _, _, _, output = collect_generation_stream(
             self.stream_generate_with_tools(
                 config,
@@ -240,6 +352,18 @@ class OpenAIClient(InferenceClient):
         tool_executor: Callable[[ToolCall], ToolResult],
         max_tool_iterations: int,
     ) -> Iterator[GenerationStreamEvent]:
+        """Streams a tool-use generation loop.
+
+        Args:
+            config: The model configuration.
+            request: The prompt request.
+            tools: The tools available for the model to use.
+            tool_executor: A callback to execute a tool call.
+            max_tool_iterations: Maximum number of tool-calling cycles.
+
+        Yields:
+            GenerationStreamEvents representing thinking, tool calls, and final output.
+        """
         state = AgenticRunState()
 
         first_kwargs = self._build_tool_create_kwargs(
@@ -358,27 +482,13 @@ class OpenAIClient(InferenceClient):
 
     @staticmethod
     def _as_responses_tool(tool: ToolSpec) -> dict[str, Any]:
-        """
-        ToolSpec.as_openai_tool() is already used by llama-server for
-        Chat Completions-style tools:
+        """Converts a ToolSpec to the format required by the OpenAI Responses API.
 
-            {
-              "type": "function",
-              "function": {
-                "name": "...",
-                "description": "...",
-                "parameters": {...}
-              }
-            }
+        Args:
+            tool: The tool specification to convert.
 
-        The Responses API expects the function fields at the top level:
-
-            {
-              "type": "function",
-              "name": "...",
-              "description": "...",
-              "parameters": {...}
-            }
+        Returns:
+            The converted tool definition as a dictionary.
         """
         raw = tool.as_openai_tool()
 
@@ -405,6 +515,14 @@ class OpenAIClient(InferenceClient):
 
     @classmethod
     def _response_function_calls(cls, response: Any) -> list[Any]:
+        """Extracts function calls from an OpenAI response.
+
+        Args:
+            response: The response object from the API.
+
+        Returns:
+            A list of function call items.
+        """
         return [
             item
             for item in list(getattr(response, "output", None) or [])
@@ -413,16 +531,42 @@ class OpenAIClient(InferenceClient):
 
     @staticmethod
     def _response_item_get(item: Any, key: str, default: Any = None) -> Any:
+        """Safely retrieves a value from a response item (dict or object).
+
+        Args:
+            item: The response item.
+            key: The key or attribute to retrieve.
+            default: The value to return if the key is not found.
+
+        Returns:
+            The value associated with the key, or the default.
+        """
         if isinstance(item, dict):
             return item.get(key, default)
         return getattr(item, key, default)
 
     @classmethod
     def _responses_output_text(cls, response: Any) -> str:
+        """Extracts the final output text from an OpenAI response.
+
+        Args:
+            response: The response object from the API.
+
+        Returns:
+            The stripped output text.
+        """
         return (getattr(response, "output_text", "") or "").strip()
 
     @classmethod
     def _responses_thinking_texts(cls, response: Any) -> list[str]:
+        """Extracts thinking and reasoning texts from an OpenAI response.
+
+        Args:
+            response: The response object from the API.
+
+        Returns:
+            A list of unique thinking/reasoning text segments.
+        """
         thoughts: list[str] = []
         seen: set[str] = set()
 

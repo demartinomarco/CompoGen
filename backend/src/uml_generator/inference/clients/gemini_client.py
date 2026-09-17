@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+"""Client for interacting with Google Gemini LLM."""
+
 import time
 from typing import Any
 
@@ -16,12 +18,30 @@ from uml_generator.inference.clients.rate_limiter import (
 
 
 class GeminiClient(InferenceClient):
+    """Inference client for Google Gemini, handling prompt formatting and rate limiting."""
+
     def __init__(self, max_attempts: int = 8):
+        """Initializes the GeminiClient.
+
+        Args:
+            max_attempts: Maximum number of attempts to make a request before failing.
+        """
         self._client = genai.Client()
         self._limiter = _SharedRateLimiter()
         self._max_attempts = max_attempts
 
     def _build_contents(self, request: PromptRequest) -> str | list[dict[str, Any]]:
+        """Constructs the contents for the Gemini API call from a PromptRequest.
+
+        Args:
+            request: The prompt request containing the text or message history.
+
+        Returns:
+            The formatted contents for the Gemini API.
+
+        Raises:
+            ValueError: If the PromptRequest is invalid (neither prompt_text nor messages provided).
+        """
         if request.prompt_text is not None:
             return request.prompt_text
 
@@ -42,6 +62,15 @@ class GeminiClient(InferenceClient):
     def _build_config(
         self, config: ModelConfig, request: PromptRequest
     ) -> types.GenerateContentConfig:
+        """Constructs the generation configuration for the Gemini API call.
+
+        Args:
+            config: The model configuration containing hyperparameters.
+            request: The prompt request, used to extract system instructions.
+
+        Returns:
+            A Gemini GenerateContentConfig object.
+        """
         kwargs: dict[str, Any] = {}
 
         if config.gemini and config.gemini.temperature is not None:
@@ -64,6 +93,18 @@ class GeminiClient(InferenceClient):
         return types.GenerateContentConfig(**kwargs)
 
     def generate(self, config: ModelConfig, request: PromptRequest) -> GenerationResult:
+        """Generates a response from the Gemini model with retry and rate limiting logic.
+
+        Args:
+            config: The model configuration.
+            request: The prompt request.
+
+        Returns:
+            The result of the generation.
+
+        Raises:
+            RuntimeError: If the request fails after exhausting the maximum number of retries.
+        """
         contents = self._build_contents(request)
         generation_config = self._build_config(config, request)
         backoff = _BackoffState()

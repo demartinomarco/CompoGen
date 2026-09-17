@@ -1,5 +1,11 @@
 from __future__ import annotations
 
+"""Client for interacting with the Mistral AI API for UML generation inference.
+
+This module provides the MistralClient implementation which handles prompt
+construction, API communication, and rate limiting for Mistral models.
+"""
+
 import os
 import time
 from typing import Any
@@ -18,7 +24,27 @@ from uml_generator.inference.clients.rate_limiter import (
 
 
 class MistralClient(InferenceClient):
+    """Client implementation for Mistral AI's chat completion API.
+
+    Handles the mapping of internal PromptRequest and ModelConfig objects to 
+    Mistral-specific API parameters and manages API rate limits.
+
+    Attributes:
+        _client (Mistral): The underlying Mistral AI SDK client.
+        _limiter (_SharedRateLimiter): Shared rate limiter to coordinate requests.
+        _max_attempts (int): Maximum number of retries for a single request.
+    """
+
     def __init__(self, max_attempts: int = 8):
+        """Initializes the MistralClient.
+
+        Args:
+            max_attempts (int): Maximum number of retry attempts for failed requests. 
+                Defaults to 8.
+
+        Raises:
+            RuntimeError: If the MISTRAL_API_KEY environment variable is not set.
+        """
         api_key = os.environ.get("MISTRAL_API_KEY")
         if not api_key:
             raise RuntimeError("Missing MISTRAL_API_KEY")
@@ -28,6 +54,17 @@ class MistralClient(InferenceClient):
         self._max_attempts = max_attempts
 
     def _build_messages(self, request: PromptRequest) -> list[dict[str, str]]:
+        """Converts a PromptRequest into the message format required by Mistral.
+
+        Args:
+            request (PromptRequest): The request containing messages or prompt text.
+
+        Returns:
+            list[dict[str, str]]: A list of messages in the format [{'role': ..., 'content': ...}].
+
+        Raises:
+            ValueError: If neither messages nor prompt_text are provided in the request.
+        """
         if request.messages is not None:
             return [
                 {"role": message.role, "content": message.content}
@@ -44,20 +81,32 @@ class MistralClient(InferenceClient):
         config: ModelConfig,
         request: PromptRequest,
     ) -> dict[str, Any]:
+        """Constructs the keyword arguments for the Mistral chat completion call.
+
+        Args:
+            config (ModelConfig): Configuration for the model (e.g., model name, temperature).
+            request (PromptRequest): The prompt request containing the input content.
+
+        Returns:
+            dict[str, Any]: Dictionary of arguments to be passed to the SDK.
+        """
         kwargs: dict[str, Any] = {
             "model": config.model,
             "messages": self._build_messages(request),
+            "temperature": config.temperature,
+            "max_tokens": config.max_tokens,
         }
-
-        if config.mistral and config.mistral.temperature is not None:
-            kwargs["temperature"] = config.mistral.temperature
-
-        if config.mistral and config.mistral.stop is not None:
-            kwargs["stop"] = config.mistral.stop
-
         return kwargs
 
     def _extract_text(self, response: Any) -> str:
+        """Extracts the text content from a Mistral API response.
+
+        Args:
+            response (Any): The response object returned by the Mistral SDK.
+
+        Returns:
+            str: The extracted text content from the first choice.
+        """
         choice0 = response.choices[0]
         content = choice0.message.content
 
@@ -81,6 +130,12 @@ class MistralClient(InferenceClient):
         return str(content or "")
 
     def _sleep_for_rate_limit_error(self, exc: Exception, attempt: int) -> None:
+        """Handles rate limit errors by calculating and applying a wait period.
+
+        Args:
+            exc (Exception): The exception raised by the SDK.
+            attempt (int): The current attempt number (used for exponential backoff).
+        """
         response = getattr(exc, "response", None)
         response_headers = getattr(response, "headers", None)
 
@@ -96,6 +151,14 @@ class MistralClient(InferenceClient):
 
     @staticmethod
     def _is_rate_limit_error(exc: Exception) -> bool:
+        """Checks if the given exception is a rate limit error (HTTP 429).
+
+        Args:
+            exc (Exception): The exception to check.
+
+        Returns:
+            bool: True if the exception is a rate limit error, False otherwise.
+        """
         status_code = getattr(exc, "status_code", None)
         if status_code == 429:
             return True
@@ -107,6 +170,20 @@ class MistralClient(InferenceClient):
         return "rate limit" in str(exc).lower() or "429" in str(exc)
 
     def generate(self, config: ModelConfig, request: PromptRequest) -> GenerationResult:
+        """Generates a response from the Mistral model based on the provided config and request.
+
+        Implements a retry loop with exponential backoff and shared rate limiting.
+
+        Args:
+            config (ModelConfig): Model parameters.
+            request (PromptRequest): The input prompt.
+
+        Returns:
+            GenerationResult: The generated text and associated metadata.
+
+        Raises:
+            RuntimeError: If the request fails after exhausting all retry attempts.
+        """
         kwargs = self._build_kwargs(config, request)
         backoff = _BackoffState()
 

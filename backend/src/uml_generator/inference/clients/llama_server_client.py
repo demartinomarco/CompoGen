@@ -1,5 +1,11 @@
 from __future__ import annotations
 
+"""OpenAI-compatible client for llama-server.
+
+This module provides the LlamaServerClient which handles interaction with a llama-server
+instance, supporting both simple text generation and agentic tool-use loops.
+"""
+
 import json
 import re
 from collections.abc import Callable, Iterator, Sequence
@@ -41,8 +47,7 @@ from uml_generator.inference.streaming import (
 
 
 class LlamaServerClient(InferenceClient):
-    """
-    OpenAI-compatible client for llama-server.
+    """OpenAI-compatible client for llama-server.
 
     This client can either:
     - connect to an already-running llama-server via base_url, or
@@ -66,6 +71,20 @@ class LlamaServerClient(InferenceClient):
         reasoning_format: str | None = "deepseek",
         server_manager: LlamaServerManager | None = None,
     ) -> None:
+        """Initialize the LlamaServerClient.
+
+        Args:
+            base_url: The base URL of the llama-server API.
+            api_key: API key for authentication (usually not needed for local server).
+            model_override: Optional override for the model name used in requests.
+            max_retries: Number of retries for failed requests.
+            request_timeout: Timeout for API requests.
+            enable_thinking: Whether to enable thinking/reasoning capabilities.
+            preserve_thinking: Whether to preserve thinking blocks in the output.
+            parse_tool_calls: Whether to let the server parse tool calls.
+            reasoning_format: The format for reasoning (e.g., 'deepseek').
+            server_manager: Manager to handle the llama-server process lifecycle.
+        """
         self._base_url = base_url.rstrip("/")
         self._active_base_url = self._base_url
         self._api_key = api_key
@@ -82,6 +101,15 @@ class LlamaServerClient(InferenceClient):
         self._reasoning_format = reasoning_format
 
     def generate(self, config: ModelConfig, request: PromptRequest) -> GenerationResult:
+        """Generate a response from the model.
+
+        Args:
+            config: Configuration for the model.
+            request: The prompt request containing messages or prompt text.
+
+        Returns:
+            The result of the generation including text, thoughts, and metadata.
+        """
         client = self._client_for_config(config)
         messages = self._messages_from_request(request)
 
@@ -114,6 +142,21 @@ class LlamaServerClient(InferenceClient):
         tool_executor: Callable[[ToolCall], ToolResult],
         max_tool_iterations: int = 4,
     ) -> AgenticOutput:
+        """Generate a response using tools in a synchronous loop.
+
+        Args:
+            config: Configuration for the model.
+            request: The prompt request.
+            tools: List of tool specifications available to the model.
+            tool_executor: Callable to execute the requested tool calls.
+            max_tool_iterations: Maximum number of tool-use iterations.
+
+        Returns:
+            The final agentic output after tool loops are complete.
+
+        Raises:
+            RuntimeError: If the generation produces no agentic output.
+        """
         _, _, output = collect_generation_stream(
             self.stream_generate_with_tools(
                 config,
@@ -138,6 +181,21 @@ class LlamaServerClient(InferenceClient):
         tool_executor: Callable[[ToolCall], ToolResult],
         max_tool_iterations: int = 4,
     ) -> Iterator[GenerationStreamEvent]:
+        """Stream a generation process that may involve multiple tool calls.
+
+        Args:
+            config: Configuration for the model.
+            request: The prompt request.
+            tools: List of tool specifications available to the model.
+            tool_executor: Callable to execute the requested tool calls.
+            max_tool_iterations: Maximum number of tool-use iterations.
+
+        Yields:
+            Events describing thinking steps, tool calls, results, and final output.
+
+        Raises:
+            ValueError: If the request does not contain chat messages.
+        """
         if request.messages is None:
             raise ValueError(
                 "LlamaServerClient.stream_generate_with_tools requires a chat PromptRequest."
@@ -292,6 +350,14 @@ class LlamaServerClient(InferenceClient):
 
     @staticmethod
     def _extract_thinking(message: Any) -> list[str]:
+        """Extract thinking/reasoning content from a model message.
+
+        Args:
+            message: The message object returned by the OpenAI client.
+
+        Returns:
+            A list of extracted thinking strings.
+        """
         thoughts: list[str] = []
         seen: set[str] = set()
 
@@ -326,13 +392,37 @@ class LlamaServerClient(InferenceClient):
 
     @staticmethod
     def _assistant_output_text(message: Any) -> str:
+        """Extract the final assistant output text, stripping thinking blocks.
+
+        Args:
+            message: The message object from the OpenAI client.
+
+        Returns:
+            The cleaned output text.
+        """
         return LlamaServerClient._strip_thinking(message.content or "")
 
     @staticmethod
     def _strip_thinking(text: str) -> str:
+        """Remove <think> blocks from a text string.
+
+        Args:
+            text: The text to strip.
+
+        Returns:
+            The text without thinking blocks, stripped of leading/trailing whitespace.
+        """
         return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
 
     def _client_for_config(self, config: ModelConfig) -> OpenAI:
+        """Get or create an OpenAI client suitable for the given configuration.
+
+        Args:
+            config: The model configuration.
+
+        Returns:
+            An initialized OpenAI client.
+        """
         if self._server_manager is None:
             return self._client
 
@@ -345,6 +435,14 @@ class LlamaServerClient(InferenceClient):
         return self._client
 
     def _make_openai_client(self, base_url: str) -> OpenAI:
+        """Create a new OpenAI client instance.
+
+        Args:
+            base_url: The base URL to use for the client.
+
+        Returns:
+            A new OpenAI client.
+        """
         return OpenAI(
             base_url=base_url,
             api_key=self._api_key,
@@ -353,9 +451,28 @@ class LlamaServerClient(InferenceClient):
         )
 
     def _model_name(self, config: ModelConfig) -> str:
+        """Determine the model name to use for the request.
+
+        Args:
+            config: The model configuration.
+
+        Returns:
+            The model name string.
+        """
         return self._model_override or config.model or "local"
 
     def _messages_from_request(self, request: PromptRequest) -> list[dict[str, Any]]:
+        """Convert a PromptRequest into a list of OpenAI-style messages.
+
+        Args:
+            request: The prompt request.
+
+        Returns:
+            A list of message dictionaries.
+
+        Raises:
+            ValueError: If the request is invalid (no messages and no prompt_text).
+        """
         if request.messages is not None:
             return [
                 {"role": message.role, "content": message.content}
@@ -368,6 +485,14 @@ class LlamaServerClient(InferenceClient):
         raise ValueError("Invalid PromptRequest.")
 
     def _generation_kwargs(self, config: ModelConfig) -> dict[str, Any]:
+        """Build generation arguments based on the model configuration.
+
+        Args:
+            config: The model configuration.
+
+        Returns:
+            A dictionary of keyword arguments for the chat completion call.
+        """
         params = config.llamacpp
 
         kwargs: dict[str, Any] = {
@@ -388,6 +513,17 @@ class LlamaServerClient(InferenceClient):
         return kwargs
 
     def _extra_body(self, params: LlamaCPPParams | None) -> dict[str, Any]:
+        """Construct the extra_body parameter for llama-server.
+
+        Args:
+            params: Optional LlamaCPP parameters.
+
+        Returns:
+            A dictionary containing server-specific parameters.
+
+        Raises:
+            ValueError: If grammar_constrained_generation is True but grammar_path is missing.
+        """
         parse_tool_calls = self._parse_tool_calls
         enable_thinking = self._enable_thinking
         preserve_thinking = self._preserve_thinking
@@ -445,6 +581,14 @@ class LlamaServerClient(InferenceClient):
 
     @staticmethod
     def _tool_call_to_openai_message_dict(tool_call: Any) -> dict[str, Any]:
+        """Convert a tool call object to an OpenAI-compatible message dictionary.
+
+        Args:
+            tool_call: The tool call object to convert.
+
+        Returns:
+            A dictionary representation of the tool call.
+        """
         if hasattr(tool_call, "model_dump"):
             return tool_call.model_dump(exclude_none=True)
 

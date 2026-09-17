@@ -1,5 +1,12 @@
 from __future__ import annotations
 
+"""Provides a tool for computing graph similarity between diagrams.
+
+This module defines the GraphSimilarityCheckTool, which compares a candidate
+PlantUML component diagram against a hidden reference diagram using graph
+similarity metrics.
+"""
+
 from typing import Any
 
 from uml_generator.domains.inference import ToolSpec
@@ -13,9 +20,22 @@ from uml_generator.inference.diagram_tools.schemas import (
 
 
 class GraphSimilarityCheckTool(DiagramTool):
+    """Tool to compute graph similarity between a candidate and a reference diagram.
+
+    Inherits from DiagramTool and utilizes compute_graph_similarity_pair to
+    determine the structural similarity between the provided candidate diagram
+    and the reference diagram stored in the tool context.
+    """
+
     name = "graph_similarity_check"
 
     def spec(self) -> ToolSpec:
+        """Returns the tool specification.
+
+        Returns:
+            ToolSpec: The specification for the graph similarity check tool, including
+                its name, description, and input schema.
+        """
         return ToolSpec(
             name=self.name,
             description=(
@@ -31,6 +51,18 @@ class GraphSimilarityCheckTool(DiagramTool):
         arguments: dict[str, Any],
         context: DiagramToolContext,
     ) -> dict[str, Any]:
+        """Executes the graph similarity check.
+
+        Args:
+            arguments (dict[str, Any]): The arguments passed to the tool. Expected to
+                contain the candidate diagram.
+            context (DiagramToolContext): The execution context containing the reference
+                diagram and embedding model.
+
+        Returns:
+            dict[str, Any]: A result dictionary containing the similarity score, metric
+                name, and potential error or repair hints.
+        """
         diagram = extract_diagram_argument(arguments)
 
         if not context.reference_diagram:
@@ -66,6 +98,14 @@ class GraphSimilarityCheckTool(DiagramTool):
 
     @staticmethod
     def _error(error: str) -> dict[str, Any]:
+        """Creates a standardized error response for the tool.
+
+        Args:
+            error (str): The error message to include in the response.
+
+        Returns:
+            dict[str, Any]: A dictionary representing a failed tool execution.
+        """
         return {
             "ok": False,
             "metric": "graph_similarity",

@@ -1,3 +1,8 @@
+"""Execution context for UML diagram generation tools.
+
+This module defines the data structures used to pass internal state to tools
+callable by the LLM without exposing that state in the tool's schema.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -13,6 +18,16 @@ class DiagramToolContext:
     The LLM only sees explicit tool arguments, such as {"diagram": "..."}.
     Reference diagrams, specifications, model config and provider access stay
     internal to avoid leaking the answer through tool schemas.
+
+    Attributes:
+        reference_diagram: The original diagram used as a reference.
+        dataset_item: The specific item from the dataset being processed.
+        experiment_run_id: Identifier for the current experiment run.
+        specification: The UML specification or requirements.
+        model_config: Configuration settings for the model.
+        provider_registry: Registry of available model providers.
+        embedding_model: Name or ID of the embedding model used.
+        llm_eval_few_shot_k: Number of few-shot examples for LLM evaluation.
     """
 
     reference_diagram: str | None = None

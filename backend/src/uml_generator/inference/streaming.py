@@ -1,5 +1,12 @@
 from __future__ import annotations
 
+\"\"\"Module for handling and aggregating streaming events during UML generation inference.
+
+This module provides utilities to create event wrappers for various stages of the
+generation process (messages, steps, output, metadata) and a collector to
+aggregate these events into final generation results and agentic output objects.
+\"\"\"
+
 from dataclasses import asdict, is_dataclass
 from typing import Any, Iterable
 
@@ -19,10 +26,26 @@ AGENTIC_EVENT_TYPES = {"thinking", "output", "tool_call", "tool_result"}
 
 
 def messages_event(messages: list[dict[str, Any]]) -> GenerationStreamEvent:
+    \"\"\"Creates a streaming event containing the messages sent to the model.
+
+    Args:
+        messages: A list of message dictionaries.
+
+    Returns:
+        A GenerationStreamEvent of type 'messages'.
+    \"\"\"
     return GenerationStreamEvent(type="messages", data={"messages": messages})
 
 
 def step_event(step: AgenticStep) -> GenerationStreamEvent:
+    \"\"\"Creates a streaming event for an intermediate agentic step.
+
+    Args:
+        step: The agentic step containing content and metadata.
+
+    Returns:
+        A GenerationStreamEvent of type matching the step type.
+    \"\"\"
     return GenerationStreamEvent(
         type=step.type,
         data={
@@ -39,6 +62,16 @@ def output_event(
     result: bool,
     duration: int | None = None,
 ) -> GenerationStreamEvent:
+    \"\"\"Creates a streaming event for generated output.
+
+    Args:
+        selected: The selected output content and metadata.
+        result: Whether this output is the final result of the generation.
+        duration: Optional duration of the generation in milliseconds.
+
+    Returns:
+        A GenerationStreamEvent of type 'output'.
+    \"\"\"
     data: dict[str, Any] = {
         "content": selected.content,
         "kind": "result" if result else "intermediate",
@@ -54,16 +87,43 @@ def output_event(
 
 
 def metadata_event(metadata: GenerationMetadata) -> GenerationStreamEvent:
+    \"\"\"Creates a streaming event containing generation metadata.
+
+    Args:
+        metadata: The metadata associated with the generation.
+
+    Returns:
+        A GenerationStreamEvent of type 'metadata'.
+    \"\"\"
     return GenerationStreamEvent(type="metadata", data={"metadata": metadata})
 
 
 def done_event() -> GenerationStreamEvent:
+    \"\"\"Creates a streaming event indicating the generation is complete.
+
+    Returns:
+        A GenerationStreamEvent of type 'done'.
+    \"\"\"
     return GenerationStreamEvent(type="done", data={})
 
 
 def collect_generation_stream(
     events: Iterable[GenerationStreamEvent],
 ) -> tuple[GenerationResult, dict[str, Any], AgenticOutput | None]:
+    \"\"\"Aggregates a stream of events into structured generation results.
+
+    Processes a sequence of GenerationStreamEvents to extract the final text,
+    collected thoughts, sent prompt, and any intermediate agentic steps.
+
+    Args:
+        events: An iterable of streaming events.
+
+    Returns:
+        A tuple containing:
+            - GenerationResult: The final consolidated result.
+            - sent_prompt: The prompt messages sent to the model.
+            - AgenticOutput: Structured output containing intermediate steps, if any.
+    \"\"\"
     sent_prompt: dict[str, Any] = {"messages": []}
 
     thoughts: list[str] = []
@@ -125,6 +185,14 @@ def collect_generation_stream(
 
 
 def _step_content_as_data(content: Any) -> Any:
+    \"\"\"Converts step content to a serializable format.
+
+    Args:
+        content: The content to convert.
+
+    Returns:
+        A dictionary if content is a dataclass, otherwise the content itself.
+    \"\"\"
     if is_dataclass(content):
         return asdict(content)
 
@@ -132,6 +200,17 @@ def _step_content_as_data(content: Any) -> Any:
 
 
 def _event_to_step(event: GenerationStreamEvent) -> AgenticStep | None:
+    \"\"\"Converts a streaming event into an AgenticStep.
+
+    Parses event data to construct tool calls, tool results, or general
+    intermediate steps.
+
+    Args:
+        event: The streaming event to convert.
+
+    Returns:
+        An AgenticStep if the event is a valid agentic event, otherwise None.
+    \"\"\"
     if event.type not in AGENTIC_EVENT_TYPES:
         return None
 

@@ -1,4 +1,5 @@
-from collections import defaultdict
+"""Provides graph representation and conversion for PlantUML component diagrams."""
+
 from dataclasses import dataclass
 from typing import List
 
@@ -9,18 +10,32 @@ from uml_generator.evalutation.plantuml_parser.ast import RelationType
 
 @dataclass(frozen=True)
 class Graph:
-    adjacency_matrix: List[List[int]]
-    component_names: List[str]
+    """A representation of a graph using an adjacency matrix.
+
+    Attributes:
+        adjacency_matrix (list[list[int]]): A square matrix representing connections between nodes.
+        node_names (list[str]): The names of the nodes in the graph, ordered by index.
+    """
+    adjacency_matrix: list[list[int]]
+    node_names: list[str]
 
 
 @dataclass(frozen=True)
 class ComponentDiagram:
+    """A diagram composed of nodes and edges, capable of being converted to a graph.
+
+    Attributes:
+        nodes (dict[str, Node]): A mapping from node names to Node objects.
+        edges (list[Edge]): A list of Edge objects representing connections.
+    """
     nodes: dict[str, Node]
     edges: List[Edge]
 
     def print_graph_info(self) -> None:
-        """
-        Prints information about the graph including components and connections.
+        """Prints information about the graph including components and connections.
+
+        Returns:
+            None
         """
         graph = self.to_graph()
         matrix = graph.adjacency_matrix
@@ -41,8 +56,16 @@ class ComponentDiagram:
         print(f"\nTotal Connections: {total_connections}")
 
     def to_graph(self) -> Graph:
-        # 1. Extract components
-        components = [node.name for node in self.nodes.values() if node.type == NodeType.COMPONENT]
+        """Converts the component diagram into a Graph object.
+
+        Returns:
+            Graph: A Graph object containing the adjacency matrix and node names.
+        """
+        # Include both components and interfaces as graph nodes.
+        graph_nodes = sorted(
+            self.nodes.values(),
+            key=lambda node: (node.name, node.type.value),
+        )
 
         components.sort()  # deterministic ordering
         index = {name: i for i, name in enumerate(components)}

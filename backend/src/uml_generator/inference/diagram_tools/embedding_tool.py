@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+"""Tools for calculating embedding similarity between PlantUML diagrams."""
+
 from typing import Any
 
 from uml_generator.domains.inference import ToolSpec
@@ -14,9 +16,21 @@ from uml_generator.inference.diagram_tools.schemas import (
 
 
 class EmbeddingSimilarityCheckTool(DiagramTool):
+    """Tool to check the embedding similarity of a candidate PlantUML diagram.
+
+    This tool computes the cosine similarity between the embedding of a candidate
+    PlantUML component diagram and a hidden reference diagram provided in the context.
+    """
+
     name = "embedding_similarity_check"
 
     def spec(self) -> ToolSpec:
+        """Returns the tool specification.
+
+        Returns:
+            ToolSpec: The specification containing the tool's name, description,
+                and input schema.
+        """
         return ToolSpec(
             name=self.name,
             description=(
@@ -32,6 +46,17 @@ class EmbeddingSimilarityCheckTool(DiagramTool):
         arguments: dict[str, Any],
         context: DiagramToolContext,
     ) -> dict[str, Any]:
+        """Executes the similarity check between the candidate and reference diagrams.
+
+        Args:
+            arguments: The tool arguments, expected to contain the candidate diagram.
+            context: The execution context containing the reference diagram and
+                the embedding model configuration.
+
+        Returns:
+            dict[str, Any]: A dictionary containing the similarity score, a success
+                flag, and potential error or repair hints.
+        """
         diagram = extract_diagram_argument(arguments)
 
         if not context.reference_diagram:
@@ -63,6 +88,14 @@ class EmbeddingSimilarityCheckTool(DiagramTool):
 
     @staticmethod
     def _error(error: str) -> dict[str, Any]:
+        """Constructs a standardized error response.
+
+        Args:
+            error: The error message to include in the response.
+
+        Returns:
+            dict[str, Any]: An error response dictionary.
+        """
         return {
             "ok": False,
             "metric": "embedding_similarity",

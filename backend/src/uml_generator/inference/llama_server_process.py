@@ -1,5 +1,12 @@
 from __future__ import annotations
 
+"""Module for managing the lifecycle of a llama-server subprocess.
+
+This module provides utilities to find free ports, define server specifications,
+and manage the starting, stopping, and health-checking of a llama-server process
+to provide a local LLM API.
+"""
+
 import atexit
 import contextlib
 import os
@@ -17,6 +24,14 @@ from uml_generator.domains.models import ModelConfig
 
 
 def find_free_port(host: str = "127.0.0.1") -> int:
+    """Finds an available TCP port on the specified host.
+
+    Args:
+        host: The hostname or IP address to bind to. Defaults to "127.0.0.1".
+
+    Returns:
+        An available port number.
+    """
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind((host, 0))
         return int(sock.getsockname()[1])
@@ -24,6 +39,21 @@ def find_free_port(host: str = "127.0.0.1") -> int:
 
 @dataclass(frozen=True)
 class LlamaServerSpec:
+    """Configuration specification for a llama-server instance.
+
+    Attributes:
+        executable: Path to the llama-server binary.
+        model_path: Path to the GGUF model file.
+        host: Host address to bind the server to. Defaults to "127.0.0.1".
+        port: Port to bind the server to. Defaults to 8080.
+        ctx_size: Context size for the model. Defaults to 8192.
+        threads: Number of threads to use for CPU execution.
+        n_gpu_layers: Number of layers to offload to GPU. Defaults to 99.
+        jinja: Whether to use jinja2 for chat templates. Defaults to True.
+        reasoning_format: Format for reasoning tokens (e.g., "deepseek").
+        chat_template_file: Path to a custom chat template file.
+        extra_args: Additional command-line arguments for the server.
+    """
     executable: str
     model_path: str
     host: str = "127.0.0.1"
@@ -38,13 +68,28 @@ class LlamaServerSpec:
 
     @property
     def base_url(self) -> str:
+        """The base URL for the OpenAI-compatible API.
+
+        Returns:
+            The formatted base URL string.
+        """
         return f"http://{self.host}:{self.port}/v1"
 
     @property
     def health_url(self) -> str:
+        """The URL used to check the server's health.
+
+        Returns:
+            The formatted health check URL string.
+        """
         return f"http://{self.host}:{self.port}/health"
 
     def command(self) -> list[str]:
+        """Constructs the command-line arguments for starting the server.
+
+        Returns:
+            A list of strings representing the full command to execute.
+        """
         cmd = [
             self.executable,
             "-m",
@@ -78,8 +123,7 @@ class LlamaServerSpec:
 
 
 class LlamaServerManager:
-    """
-    Owns one llama-server subprocess at a time.
+    """Owns one llama-server subprocess at a time.
 
     It restarts the server when the model path or server-level settings change.
     Request-level settings such as temperature, max_tokens, stop, top_k, etc. do
@@ -104,6 +148,24 @@ class LlamaServerManager:
         log_path: Path | str | None = None,
         stop_at_exit: bool = True,
     ) -> None:
+        """Initializes the LlamaServerManager.
+
+        Args:
+            executable: Default llama-server binary path.
+            host: Default host address.
+            port: Default port.
+            default_ctx_size: Default context size.
+            default_threads: Default thread count.
+            default_n_gpu_layers: Default GPU layers to offload.
+            jinja: Default jinja template usage.
+            reasoning_format: Default reasoning format.
+            chat_template_file: Default chat template file path.
+            extra_args: Default additional arguments.
+            startup_timeout_s: Maximum time to wait for server readiness.
+            health_timeout_s: Timeout for individual health check requests.
+            log_path: Optional path to write server logs.
+            stop_at_exit: Whether to register a stop call with atexit.
+        """
         self.executable = executable
         self.host = host
         self.port = port
@@ -126,6 +188,17 @@ class LlamaServerManager:
             atexit.register(self.stop)
 
     def ensure_running(self, config: ModelConfig) -> str:
+        """Ensures the server is running with the provided configuration.
+
+        If the server is already running with the same specification and is healthy,
+        it returns the base URL. Otherwise, it restarts the server.
+
+        Args:
+            config: The model configuration to use.
+
+        Returns:
+            The base URL of the running server.
+        """
         spec = self.spec_from_config(config)
 
         if self._spec == spec and self._is_process_alive():
@@ -139,6 +212,14 @@ class LlamaServerManager:
         return spec.base_url
 
     def spec_from_config(self, config: ModelConfig) -> LlamaServerSpec:
+        """Creates a LlamaServerSpec from a ModelConfig.
+
+        Args:
+            config: The model configuration.
+
+        Returns:
+            A LlamaServerSpec derived from the config and manager defaults.
+        """
         params = config.llamacpp
 
         model_path = (
@@ -205,6 +286,15 @@ class LlamaServerManager:
         )
 
     def start(self, spec: LlamaServerSpec) -> None:
+        """Starts the llama-server process based on the specification.
+
+        Args:
+            spec: The specification for the server to start.
+
+        Raises:
+            RuntimeError: If the process exits before becoming ready.
+            TimeoutError: If the process does not become ready within the timeout.
+        """
         self.stop()
 
         print("[llama-server] starting")
@@ -231,6 +321,10 @@ class LlamaServerManager:
         print(f"[llama-server] ready at {spec.base_url}")
 
     def stop(self) -> None:
+        """Stops the running llama-server process and closes log handles.
+
+        Attempts a graceful SIGTERM shutdown before resorting to SIGKILL.
+        """
         process = self._process
         self._process = None
         self._spec = None
@@ -260,12 +354,27 @@ class LlamaServerManager:
             self._log_handle = None
 
     def close(self) -> None:
+        """Alias for stop()."""
         self.stop()
 
     def _is_process_alive(self) -> bool:
+        """Checks if the llama-server process is currently running.
+
+        Returns:
+            True if the process exists and has not exited.
+        """
         return self._process is not None and self._process.poll() is None
 
     def _wait_until_ready(self, spec: LlamaServerSpec) -> None:
+        """Polls the server health endpoint until it becomes ready or times out.
+
+        Args:
+            spec: The specification containing the health URL.
+
+        Raises:
+            RuntimeError: If the server process terminates before becoming ready.
+            TimeoutError: If the server does not respond with 2xx within startup_timeout_s.
+        """
         deadline = time.monotonic() + self.startup_timeout_s
 
         while time.monotonic() < deadline:
@@ -286,6 +395,14 @@ class LlamaServerManager:
         )
 
     def _is_healthy(self, spec: LlamaServerSpec) -> bool:
+        """Checks the server health endpoint for a successful response.
+
+        Args:
+            spec: The specification containing the health URL.
+
+        Returns:
+            True if the server returns a status code in the 2xx range.
+        """
         try:
             with urllib.request.urlopen(
                 spec.health_url,
@@ -298,7 +415,17 @@ class LlamaServerManager:
             return False
 
     def __enter__(self) -> LlamaServerManager:
+        """Context manager entry.
+
+        Returns:
+            The manager instance.
+        """
         return self
 
     def __exit__(self, *exc: object) -> None:
+        """Context manager exit. Stops the server.
+
+        Args:
+            *exc: Exception info.
+        """
         self.stop()

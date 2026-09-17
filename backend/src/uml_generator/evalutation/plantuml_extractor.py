@@ -1,20 +1,34 @@
-import re
+"""Module for extracting PlantUML diagrams from raw text output.
+
+This module provides utilities to identify and isolate PlantUML diagram blocks
+(delimited by @startuml and @enduml) from strings, typically produced by LLMs.
+"""
 
 
 class PlantUMLExtractor:
-    """
-    Extracts PlantUML diagrams from raw LLM output.
+    """Extracts PlantUML diagrams from raw LLM output.
 
-    - extract(): preserves existing behavior, returning the first diagram-like block.
-    - extract_all(): returns all diagram-like blocks.
-    - extract_last(): returns the last complete diagram if possible, otherwise the last partial one.
+    Provides methods to extract a single diagram, all diagrams, or the most
+    relevant last diagram from a given text.
     """
 
     START_TOKEN = "@startuml"
     END_TOKEN = "@enduml"
 
-    @classmethod
-    def extract(cls, text: str) -> str:
+    @staticmethod
+    def extract(text: str) -> str:
+        """Extracts the first PlantUML diagram block from the text.
+
+        If no start token is found, returns the stripped original text.
+        If a start token is found but no end token exists, returns everything
+        from the start token to the end of the text.
+
+        Args:
+            text: The raw text to extract from.
+
+        Returns:
+            The extracted PlantUML diagram block or the stripped original text.
+        """
         if not text:
             return text
 
@@ -37,6 +51,16 @@ class PlantUMLExtractor:
         *,
         include_partial: bool = True,
     ) -> list[str]:
+        """Extracts all PlantUML diagram blocks from the text.
+
+        Args:
+            text: The raw text to extract from.
+            include_partial: Whether to include blocks that have a start token
+                but are missing an end token.
+
+        Returns:
+            A list of extracted PlantUML diagram blocks.
+        """
         if not text:
             return []
 
@@ -72,6 +96,14 @@ class PlantUMLExtractor:
 
     @staticmethod
     def is_complete(diagram: str | None) -> bool:
+        """Checks if a diagram block contains both start and end tokens.
+
+        Args:
+            diagram: The diagram string to validate.
+
+        Returns:
+            True if the diagram contains both @startuml and @enduml, False otherwise.
+        """
         if not diagram:
             return False
 
@@ -87,6 +119,17 @@ class PlantUMLExtractor:
         *,
         prefer_complete: bool = True,
     ) -> str | None:
+        """Extracts the last PlantUML diagram block from the text.
+
+        Args:
+            text: The raw text to extract from.
+            prefer_complete: If True, searches backward for the last complete
+                diagram. If False or no complete diagram is found, returns the
+                last available block (which may be partial).
+
+        Returns:
+            The last identified PlantUML diagram block, or None if none were found.
+        """
         candidates = PlantUMLExtractor.extract_all(
             text,
             include_partial=True,

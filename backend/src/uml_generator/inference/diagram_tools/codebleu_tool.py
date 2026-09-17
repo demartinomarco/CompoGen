@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+"""Module providing a tool for computing CodeBLEU similarity between diagrams."""
+
 from typing import Any
 
 from uml_generator.domains.inference import ToolSpec
@@ -13,12 +15,20 @@ from uml_generator.inference.diagram_tools.schemas import (
 
 
 class CodeBLEUCheckTool(DiagramTool):
+    """Tool to compute CodeBLEU similarity between a candidate and reference diagram."""
+
     name = "codebleu_check"
 
     def __init__(self) -> None:
+        """Initializes the CodeBLEUCheckTool with a CodeBLEUDiagramEvaluator."""
         self._codebleu = CodeBLEUDiagramEvaluator()
 
     def spec(self) -> ToolSpec:
+        """Returns the tool specification including name, description, and input schema.
+
+        Returns:
+            ToolSpec: The specification for this tool.
+        """
         return ToolSpec(
             name=self.name,
             description=(
@@ -34,6 +44,16 @@ class CodeBLEUCheckTool(DiagramTool):
         arguments: dict[str, Any],
         context: DiagramToolContext,
     ) -> dict[str, Any]:
+        """Executes the CodeBLEU similarity check.
+
+        Args:
+            arguments: The input arguments containing the candidate diagram.
+            context: The tool context providing the reference diagram.
+
+        Returns:
+            A dictionary containing the result of the evaluation, including the score
+            if successful, or an error message if the evaluation failed.
+        """
         diagram = extract_diagram_argument(arguments)
 
         if not context.reference_diagram:

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+"""Module providing tools for PlantUML syntax validation.
+"""
+
 from typing import Any
 
 from uml_generator.domains.inference import ToolSpec
@@ -14,9 +17,17 @@ from uml_generator.inference.diagram_tools.schemas import (
 
 
 class SyntaxCheckTool(DiagramTool):
+    """Tool to validate the syntax of a candidate PlantUML component diagram.
+    """
+
     name = "syntax_check"
 
     def spec(self) -> ToolSpec:
+        """Returns the tool specification.
+
+        Returns:
+            A ToolSpec defining the tool's name, description, and input schema.
+        """
         return ToolSpec(
             name=self.name,
             description=(
@@ -31,6 +42,19 @@ class SyntaxCheckTool(DiagramTool):
         arguments: dict[str, Any],
         context: DiagramToolContext,
     ) -> dict[str, Any]:
+        """Executes the syntax check on the provided diagram.
+
+        Args:
+            arguments: The tool arguments, expected to contain the diagram text.
+            context: The execution context for diagram tools.
+
+        Returns:
+            A dictionary containing the validation result:
+            - ok (bool): Whether the tool execution was successful.
+            - is_valid (bool): Whether the diagram is syntactically valid.
+            - errors (list): A list of parser errors if invalid.
+            - repair_hint (str | None): A hint on how to fix the diagram.
+        """
         diagram = extract_diagram_argument(arguments)
 
         try:

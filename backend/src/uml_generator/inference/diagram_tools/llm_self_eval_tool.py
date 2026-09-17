@@ -1,5 +1,12 @@
 from __future__ import annotations
 
+"""Module providing a tool for LLM-based self-evaluation of PlantUML diagrams.
+
+This module implements the LLMSelfEvalCheckTool, which allows an LLM to judge whether
+a candidate PlantUML component diagram satisfies a given specification and matches
+a reference diagram.
+"""
+
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -28,9 +35,20 @@ EVALUATION_TEMPLATE_ROOT = Path("resources/prompt/evaluation")
 
 
 class LLMSelfEvalCheckTool(DiagramTool):
+    """Tool that uses an LLM to evaluate a candidate PlantUML diagram.
+
+    Attributes:
+        name (str): The unique identifier for this tool.
+    """
+
     name = "llm_self_eval_check"
 
     def spec(self) -> ToolSpec:
+        """Returns the specification of the tool.
+
+        Returns:
+            ToolSpec: The tool specification including name, description, and input schema.
+        """
         return ToolSpec(
             name=self.name,
             description=(
@@ -46,6 +64,18 @@ class LLMSelfEvalCheckTool(DiagramTool):
         arguments: dict[str, Any],
         context: DiagramToolContext,
     ) -> dict[str, Any]:
+        """Executes the self-evaluation check on a candidate diagram.
+
+        Args:
+            arguments (dict[str, Any]): The arguments passed to the tool,
+                expected to contain the candidate diagram.
+            context (DiagramToolContext): The context containing model configuration,
+                specification, and reference diagram.
+
+        Returns:
+            dict[str, Any]: A result dictionary containing the evaluation decision,
+                raw response, and potential error or repair hints.
+        """
         diagram = extract_diagram_argument(arguments)
 
         if not context.model_config:
@@ -100,6 +130,17 @@ class LLMSelfEvalCheckTool(DiagramTool):
         candidate: str,
         reference: str,
     ) -> PromptRequest:
+        """Constructs the prompt request for the LLM evaluator.
+
+        Args:
+            model_config (ModelConfig): Configuration of the model to use for evaluation.
+            specification (str): The original task specification.
+            candidate (str): The candidate PlantUML diagram.
+            reference (str): The reference PlantUML diagram.
+
+        Returns:
+            PromptRequest: The formatted prompt request.
+        """
         builder = JinjaChatPromptBuilder(
             template_path=EVALUATION_TEMPLATE_ROOT / "chat.jsonl.jinja",
             grammar_path=EVALUATION_TEMPLATE_ROOT / "grammar.gbnf",
@@ -122,6 +163,16 @@ class LLMSelfEvalCheckTool(DiagramTool):
 
     @staticmethod
     def _make_eval_config(config: ModelConfig, *, few_shot_k: int) -> ModelConfig:
+        """Creates a ModelConfig optimized for evaluation tasks.
+
+        Args:
+            config (ModelConfig): The base model configuration.
+            few_shot_k (int): The number of few-shot examples to use.
+
+        Returns:
+            ModelConfig: A configuration with evaluation-specific parameters
+                (e.g., temperature 0.0).
+        """
         eval_config = replace(
             config,
             task_type=TaskType.EVALUATION,
@@ -163,6 +214,15 @@ class LLMSelfEvalCheckTool(DiagramTool):
 
     @staticmethod
     def _parse_bool(raw_response: str) -> bool | None:
+        """Parses a raw LLM response string into a boolean.
+
+        Args:
+            raw_response (str): The raw text returned by the LLM.
+
+        Returns:
+            bool | None: True if the response indicates agreement, False if disagreement,
+                and None if the response is not parseable as a boolean.
+        """
         cleaned = raw_response.strip()
         if cleaned.startswith("```"):
             cleaned = cleaned.strip("`").strip()
@@ -185,6 +245,14 @@ class LLMSelfEvalCheckTool(DiagramTool):
 
     @staticmethod
     def _error(error: str) -> dict[str, Any]:
+        """Creates a standard error response dictionary.
+
+        Args:
+            error (str): The error message.
+
+        Returns:
+            dict[str, Any]: The error response.
+        """
         return {
             "ok": False,
             "metric": "llm_self_eval",
@@ -196,6 +264,14 @@ class LLMSelfEvalCheckTool(DiagramTool):
 
 
 def _load_few_shots(limit: int) -> list[dict[str, Any]]:
+    """Loads a specified number of few-shot examples from a JSONL file.
+
+    Args:
+        limit (int): The maximum number of examples to load.
+
+    Returns:
+        list[dict[str, Any]]: A list of few-shot examples.
+    """
     if limit <= 0 or not EVAL_FEW_SHOTS_PATH.exists():
         return []
 

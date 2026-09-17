@@ -1,3 +1,8 @@
+"""Provides the AllChecksTool for aggregated diagram evaluation.
+
+This module defines a tool that orchestrates the execution of multiple diagram
+evaluation tools, consolidating their outputs into a single response for the LLM.
+"""
 from __future__ import annotations
 
 from collections.abc import Iterable
@@ -13,12 +18,31 @@ from uml_generator.inference.diagram_tools.schemas import (
 
 
 class AllChecksTool(DiagramTool):
+    """Tool that executes all available diagram evaluation tools in a single call.
+
+    This tool aggregates the results of multiple specialized checks (syntax,
+    CodeBLEU, embedding similarity, etc.) and provides a unified summary
+    and repair hint to the LLM.
+    """
+
     name = "all_checks"
 
     def __init__(self, tools: Iterable[DiagramTool]) -> None:
+        """Initializes the AllChecksTool.
+
+        Args:
+            tools: An iterable of diagram tools to be executed. The tool
+                itself is filtered out of the list to avoid infinite recursion.
+        """
         self._tools = tuple(tool for tool in tools if tool.name != self.name)
 
     def spec(self) -> ToolSpec:
+        """Returns the tool specification for the LLM.
+
+        Returns:
+            A ToolSpec containing the name, description, and input schema
+            of the all_checks tool.
+        """
         return ToolSpec(
             name=self.name,
             description=(
@@ -35,6 +59,17 @@ class AllChecksTool(DiagramTool):
         arguments: dict[str, Any],
         context: DiagramToolContext,
     ) -> dict[str, Any]:
+        """Executes all registered diagram tools and aggregates their results.
+
+        Args:
+            arguments: The arguments passed to the tool, expected to contain
+                the candidate diagram.
+            context: The context in which the tool is being executed.
+
+        Returns:
+            A dictionary containing the aggregated results, a summary of
+            performance, and a potential repair hint.
+        """
         # Validate once up front so child tools receive the same, known-good shape.
         extract_diagram_argument(arguments)
 
@@ -48,7 +83,6 @@ class AllChecksTool(DiagramTool):
                     "ok": False,
                     "error": f"{type(exc).__name__}: {exc}",
                 }
-
             results[tool.name] = result
 
         return {
@@ -62,6 +96,15 @@ class AllChecksTool(DiagramTool):
 
     @staticmethod
     def _summary(results: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        """Generates a summary from the results of all executed tools.
+
+        Args:
+            results: A mapping of tool names to their execution results.
+
+        Returns:
+            A dictionary containing syntax validity, a map of scores, the
+            LLM decision, and a list of failed tools.
+        """
         scores = {
             name: result.get("score")
             for name, result in results.items()
@@ -84,6 +127,15 @@ class AllChecksTool(DiagramTool):
 
     @staticmethod
     def _repair_hint(results: dict[str, dict[str, Any]]) -> str | None:
+        """Creates a repair hint based on the failures of the executed tools.
+
+        Args:
+            results: A mapping of tool names to their execution results.
+
+        Returns:
+            A string containing combined repair hints from failed tools,
+            or a generic guidance message if no specific hints are available.
+        """
         failed_hints = [
             result.get("repair_hint")
             for result in results.values()

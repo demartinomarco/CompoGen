@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+"""Module for running experiments using llama.cpp server."""
+
 from pathlib import Path
 from typing import Iterable, Sequence
 
@@ -28,6 +30,14 @@ root = Path("experiments")
 
 
 def build_group_id(cfg: ModelConfig) -> str:
+    """Builds a group identifier for a model configuration.
+
+    Args:
+        cfg: The model configuration.
+
+    Returns:
+        A string representing the group ID, or an empty string if llamacpp config is missing.
+    """
     if cfg.llamacpp is None:
         return ""
 
@@ -44,6 +54,14 @@ def build_group_id(cfg: ModelConfig) -> str:
 
 
 def build_run_id(cfg: ModelConfig) -> str:
+    """Builds a run identifier for a model configuration.
+
+    Args:
+        cfg: The model configuration.
+
+    Returns:
+        A string representing the run ID.
+    """
     return f"{cfg.dataset_item}__seed-{cfg.seed}"
 
 
@@ -62,6 +80,25 @@ def _make_llamacpp_params(
     stop: list[str] | None = None,
     reasoning_format: str | None = "deepseek",
 ) -> LlamaCPPParams:
+    """Creates llama.cpp parameters for the model.
+
+    Args:
+        model: The model name.
+        gcd: Whether to use grammar-constrained generation.
+        max_new_tokens: Maximum number of tokens to generate.
+        top_k: Top-k sampling parameter.
+        n_ctx: Context window size.
+        n_threads: Number of threads to use for generation.
+        n_gpu_layers: Number of layers to offload to GPU.
+        temperature: Sampling temperature.
+        repeat_penalty: Penalty for repeating tokens.
+        repeat_last_n: Number of tokens to consider for repeat penalty.
+        stop: List of stop sequences.
+        reasoning_format: Format of the reasoning output.
+
+    Returns:
+        LlamaCPPParams instance with the specified settings.
+    """
     return LlamaCPPParams(
         model_path=f"./models/{model}.gguf",
         grammar_path="./resources/prompt/generation/grammar.gbnf",
@@ -87,6 +124,14 @@ def _make_llamacpp_params(
 def generate_llamacpp_runs(
     agentic_modes: Sequence[AgenticMode] = (AgenticMode.MODEL_TOOLS,),
 ) -> Iterable[ModelConfig]:
+    """Generates a sequence of model configurations for llama.cpp runs.
+
+    Args:
+        agentic_modes: The agentic modes to evaluate. Defaults to (AgenticMode.MODEL_TOOLS,).
+
+    Yields:
+        ModelConfig instances for each combination of model, seed, dataset item, and other parameters.
+    """
     models = [
         # text models
         # ("Qwen3-4B-Q4_K_M", PromptFormat.TEXT, False),
@@ -134,6 +179,11 @@ def generate_llamacpp_runs(
 
 
 def run_llama_cpp_experiments() -> None:
+    """Sets up and runs experiments using the llama.cpp server.
+
+    This function initializes the LlamaServerManager, configures the provider registry,
+    sets up executors for text and chat prompt formats, and invokes the experiment runner.
+    """
     server_manager = LlamaServerManager(
         executable="llama-server",
         host="127.0.0.1",
@@ -183,6 +233,17 @@ def run_llama_cpp_experiments() -> None:
     )
 
     def routed_executor(cfg: ModelConfig) -> tuple[str, str]:
+        """Routes a model configuration to the appropriate executor based on the prompt format.
+
+        Args:
+            cfg: The model configuration.
+
+        Returns:
+            A tuple containing the generated output and the prompt used.
+
+        Raises:
+            ValueError: If the prompt format is not supported.
+        """
         if cfg.prompt_format == PromptFormat.TEXT:
             return text_executor(cfg)
         if cfg.prompt_format == PromptFormat.CHAT:

@@ -1,5 +1,11 @@
 from __future__ import annotations
 
+"""Module for selecting the final output from model generation processes.
+
+This module provides logic to determine the most appropriate output (typically a PlantUML diagram)
+based on stop reasons, available candidates, and previously validated diagrams.
+"""
+
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -9,12 +15,27 @@ from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
 
 @dataclass(frozen=True)
 class SelectedOutput:
+    """Container for the selected model output and its metadata.
+
+    Attributes:
+        content: The actual text content of the selected output.
+        best_effort: Whether the output is a 'best effort' result rather than a complete stop.
+        source: A string identifier indicating the logic path that selected this output.
+    """
     content: str
     best_effort: bool
     source: str
 
 
 def join_generated_parts(parts: Sequence[str]) -> str:
+    """Joins a sequence of generated text parts into a single string.
+
+    Args:
+        parts: A sequence of strings to be joined.
+
+    Returns:
+        A single string consisting of the non-empty parts joined by double newlines, stripped.
+    """
     return "\n\n".join(part for part in parts if part).strip()
 
 
@@ -26,6 +47,25 @@ def select_generation_output(
     last_valid_diagram: str | None = None,
     generated_parts: Sequence[str] = (),
 ) -> SelectedOutput:
+    """Selects the best available output based on model state and candidates.
+
+    The selection priority is:
+    1. Exact stop with content.
+    2. The last complete diagram candidate (including one extracted from final_text).
+    3. The last known valid diagram.
+    4. The latest diagram candidate.
+    5. An extracted diagram from the joined generated parts or final text.
+
+    Args:
+        final_text: The final text output from the model.
+        stop_reason: The reason the model stopped generating.
+        diagram_candidates: A sequence of potential diagram candidates.
+        last_valid_diagram: The most recent diagram known to be valid.
+        generated_parts: A sequence of parts generated during the process.
+
+    Returns:
+        A SelectedOutput instance containing the chosen content and metadata.
+    """
     model_output = (final_text or "").strip()
 
     if stop_reason == StopReason.STOP and model_output:

@@ -1,4 +1,11 @@
 # backend/src/uml_generator/inference/diagram_tools.py
+"""Tools for validating and evaluating PlantUML component diagrams during inference.
+
+This module provides the DiagramToolProvider, which allows an LLM to check the
+syntactic validity of a generated diagram and compute its similarity to a
+reference diagram using CodeBLEU.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -14,11 +21,15 @@ from uml_generator.evalutation.plantuml_parser import Parser, ParserError
 
 @dataclass(frozen=True)
 class DiagramToolContext:
-    """
-    Hidden execution context for diagram tools.
+    """Hidden execution context for diagram tools.
 
     The LLM only sees tool arguments such as {"diagram": "..."}.
     Reference diagrams and dataset metadata stay internal here.
+
+    Attributes:
+        reference_diagram: The ground truth PlantUML diagram used for similarity checks.
+        dataset_item: Identifier or metadata for the current dataset item.
+        experiment_run_id: Identifier for the current experiment execution.
     """
 
     reference_diagram: str | None = None
@@ -27,13 +38,26 @@ class DiagramToolContext:
 
 
 class DiagramToolProvider:
+    """Provider for PlantUML diagram validation and evaluation tools.
+
+    This class defines the tool specifications and handles the execution of
+    syntax checks and CodeBLEU similarity evaluations.
+    """
+
     SYNTAX_CHECK = "syntax_check"
     CODEBLEU_CHECK = "codebleu_check"
 
     def __init__(self) -> None:
+        """Initializes the DiagramToolProvider with a CodeBLEU evaluator."""
         self._codebleu = CodeBLEUDiagramEvaluator()
 
     def tool_specs(self) -> list[ToolSpec]:
+        """Returns the specifications for the available diagram tools.
+
+        Returns:
+            A list of ToolSpec objects defining the name, description, and
+            input schema for syntax and CodeBLEU checks.
+        """
         return [
             ToolSpec(
                 name=self.SYNTAX_CHECK,
@@ -61,6 +85,17 @@ class DiagramToolProvider:
         context: DiagramToolContext,
         call_id: str | None = None,
     ) -> ToolResult:
+        """Executes the specified diagram tool.
+
+        Args:
+            tool_name: The name of the tool to execute.
+            arguments: The arguments provided by the LLM.
+            context: The internal execution context containing reference data.
+            call_id: Optional identifier for the tool call.
+
+        Returns:
+            A ToolResult containing the output of the tool execution.
+        """
         if tool_name == self.SYNTAX_CHECK:
             content = self._syntax_check(arguments)
         elif tool_name == self.CODEBLEU_CHECK:
@@ -78,6 +113,15 @@ class DiagramToolProvider:
         )
 
     def _syntax_check(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Validates the syntax of a PlantUML diagram.
+
+        Args:
+            arguments: Tool arguments containing the candidate diagram.
+
+        Returns:
+            A dictionary indicating whether the diagram is valid, including
+            error details and repair hints if invalid.
+        """
         diagram = self._extract_diagram_argument(arguments)
 
         try:
@@ -128,6 +172,16 @@ class DiagramToolProvider:
         arguments: dict[str, Any],
         context: DiagramToolContext,
     ) -> dict[str, Any]:
+        """Computes CodeBLEU similarity between a candidate and reference diagram.
+
+        Args:
+            arguments: Tool arguments containing the candidate diagram.
+            context: Execution context containing the reference diagram.
+
+        Returns:
+            A dictionary containing the similarity score or an error if the
+            reference diagram is missing or the candidate is invalid.
+        """
         diagram = self._extract_diagram_argument(arguments)
 
         if not context.reference_diagram:
@@ -164,6 +218,17 @@ class DiagramToolProvider:
 
     @staticmethod
     def _extract_diagram_argument(arguments: dict[str, Any]) -> str:
+        """Extracts the 'diagram' argument from the tool arguments.
+
+        Args:
+            arguments: The tool arguments dictionary.
+
+        Returns:
+            The extracted diagram string.
+
+        Raises:
+            ValueError: If the 'diagram' argument is missing or not a string.
+        """
         diagram = arguments.get("diagram")
 
         if not isinstance(diagram, str):
@@ -173,6 +238,11 @@ class DiagramToolProvider:
 
     @staticmethod
     def _diagram_input_schema() -> dict[str, Any]:
+        """Defines the JSON schema for diagram tool input arguments.
+
+        Returns:
+            A dictionary representing the JSON schema.
+        """
         return {
             "type": "object",
             "properties": {

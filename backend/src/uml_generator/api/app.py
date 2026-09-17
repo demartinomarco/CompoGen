@@ -1,5 +1,11 @@
 from __future__ import annotations
 
+"""Module providing the FastAPI application and endpoints for the UML Generator API.
+
+This module defines the API surface for generating UML diagrams, checking system health,
+and retrieving available models and dataset items.
+"""
+
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
@@ -18,6 +24,17 @@ model_config_adapter = TypeAdapter(ModelConfig)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Manage the lifecycle of the FastAPI application.
+
+    Initializes the GenerationService and attaches it to the application state,
+    ensuring that resources are properly cleaned up upon shutdown.
+
+    Args:
+        app: The FastAPI application instance.
+
+    Yields:
+        None.
+    """
     service = GenerationService.create_default()
     app.state.generation_service = service
 
@@ -36,6 +53,14 @@ app = FastAPI(
 
 @app.get("/health")
 def health(request: Request) -> dict[str, Any]:
+    """Check the health status of the API and its registered model hosts.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        A dictionary containing the status and a list of registered model hosts.
+    """
     service: GenerationService = request.app.state.generation_service
 
     return {
@@ -46,11 +71,21 @@ def health(request: Request) -> dict[str, Any]:
 
 @app.get("/v1/models")
 def available_models() -> list[dict[str, str]]:
+    """Retrieve a list of available models for diagram generation.
+
+    Returns:
+        A list of dictionaries, each describing an available model.
+    """
     return load_available_models()
 
 
 @app.get("/v1/dataset-items")
 def dataset_items() -> list[dict[str, Any]]:
+    """Retrieve summaries of available dataset items.
+
+    Returns:
+        A list of dictionaries containing summaries of dataset items.
+    """
     return dataset_item_summaries(get_dataset_store())
 
 
@@ -59,6 +94,22 @@ def generate_diagram(
     body: dict[str, Any],
     request: Request,
 ) -> StreamingResponse:
+    """Generate a UML diagram based on the provided configuration.
+
+    This endpoint validates the input configuration and streams the generated 
+    diagram data back to the client in NDJSON format.
+
+    Args:
+        body: The configuration for the diagram generation, expected to map to ModelConfig.
+        request: The incoming HTTP request.
+
+    Returns:
+        A StreamingResponse containing the generated diagram data.
+
+    Raises:
+        HTTPException: If the input configuration is invalid (422) or if the 
+            task_type is not 'generation' (422).
+    """
     try:
         config = model_config_adapter.validate_python(body)
     except Exception as exc:
