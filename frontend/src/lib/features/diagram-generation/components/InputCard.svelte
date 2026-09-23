@@ -39,6 +39,7 @@
       bind:value={informalSpecification}
       class="min-h-36 max-h-72 resize-y overflow-y-auto"
       placeholder="Describe the system, behavior, or diagram you want to generate."
+      readonly={true}
     />
   </div>
 
@@ -50,6 +51,7 @@
       class="min-h-32 max-h-72 resize-y overflow-auto whitespace-pre font-mono text-sm"
       placeholder="Describe the structure, entities, relationships, or flow of the reference diagram."
       wrap="off"
+      readonly={true}
     />
   </div>
 </CollapsibleCard>
