@@ -1,23 +1,49 @@
-# BA_MarcoDemartino
+# CompoGen Backend: Automatic Generation and Evaluation of Component Diagrams
+
+> Backend service and evaluation engine for the CompoGen Generation and Evaluation pipeline of UML Diagrams.
 
 
+**CompoGen Backend** is a Python-based server and evaluation engine designed for the automated generation and multi-dimensional evaluation of UML component diagrams from informal natural language specifications using Large Language Models (LLMs).
 
-## Getting started
+The backend serves two primary purposes:
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+1. **HTTP API Service:** Exposes a web endpoint framework (`uml-api`) that enables interactive frontend applications and external clients to generate, inspect, and evaluate PlantUML diagrams on demand.
+2. **Experimentation & Evaluation Pipeline:** Provides a suite of tools for prompt engineering, local and remote LLM orchestration, agentic self-correction loops, and automated syntactic, semantic, and structural metric calculations.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+### Architecture & Pipeline
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.kit.edu/kit/kastel/sdq/stud/abschlussarbeiten/bachelorarbeiten/ba_marcodemartino.git
-git branch -M main
-git push -uf origin main
+Natural Language
+ Specification
+       │
+       ▼
+Prompt Construction ──► Generation Strategy
+                          │
+                          ├─► Standard Direct Generation
+                          │
+                          └─► Agentic Loop Mode
+                                ┌─────────────────────────────────────────────────┐
+                                │ 1. Model Thinks & Reasons                       │
+                                │ 2. Generates Candidate Diagram                  │
+                                │ 3. Tool Calls (Syntax Check / Eval Tools)       │
+                                │ 4. Evaluates Quality & Refines                  │
+                                └─────────┬───────────────────────────────────────┘
+                                          │ (Loops until target quality
+                                          │  or tool call limit reached)
+                                          ▼
+                                    PlantUML Diagram
+                                          │
+                                          ▼
+                                 Automated Evaluation
+                                ┌────────────────────┐
+                                │ Syntactic: parse   │
+                                │   rate, CodeBLEU   │
+                                │ Semantic: embedding│
+                                │   similarity, LLM  │
+                                │   classification   │
+                                │ Structural: graph  │
+                                │   overlap          │
+                                └────────────────────┘
 ```
 
 ## Integrate with your tools
@@ -42,52 +68,173 @@ Use the built-in continuous integration in GitLab.
 - [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
 - [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
 
-***
+## Running the HTTP API
 
-# Editing this README
+To start the backend HTTP API server for interactive diagram generation and evaluation:
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+```bash
+uml-api
+```
 
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+Once started, the API serves endpoints for diagram generation (standard and agentic modes), syntax validation, and automated evaluation metrics.
 
 ## Installation
 Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+## Running Benchmarks & Experiments
 
 ## Support
 Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+Run standard generation with self-hosted models (via Llama.cpp):
 
 ## Contributing
 State if you are open to contributions and what your requirements are for accepting them.
 
 For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+```bash
+uml-remote-experiment          # Generic remote
+uml-remote-experiment-gemini   # Gemini
+uml-remote-experiment-mistral # Mistral
+uml-remote-experiment-chatgpt # OpenAI ChatGPT
+```
 
 ## Authors and acknowledgment
 Show your appreciation to those who have contributed to the project.
 
-## License
-For open source projects, say how it is licensed.
+### Evaluation Suite
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+Run individual evaluation metrics on generated diagrams:
+
+```bash
+uml-syntax-check           # PlantUML parse rate (intrinsic syntactic)
+uml-code-bleu              # CodeBLEU score (extrinsic syntactic)
+uml-embeddings             # Compute and store code embeddings
+uml-graph-similarity       # Graph-based structural overlap (extrinsic)
+uml-graph-similarity-mask  # Graph overlap with embedding-based node matching
+uml-llm-eval               # LLM-based correctness classification
+```
+
+Evaluation results are stored under `evaluations/{evaluator_name}/`. Like generation, evaluation runs are resumable.
+
+### Metric Calibration
+
+Calibration derives binarization thresholds for continuous metrics using k-fold cross-validation with bootstrapping:
+
+```bash
+uml-similarity-calibration
+uml-embeddings-calibration
+uml-llm-eval-calibration
+uml-code-bleu-calibration
+```
+
+### Extracting Results
+
+```bash
+uml-results   # Aggregate evaluation results into CSV files under results/
+```
+
+---
+
+## Datasets
+
+The framework provides two datasets of informal software specifications and corresponding expert-designed PlantUML component diagrams in `resources/data/`:
+
+| Dataset         | Specs | Diagrams | Diagram variants | Source                                                                             |
+| --------------- | ----- | -------- | ---------------- | ---------------------------------------------------------------------------------- |
+| **SE II Exams** | 13    | 26       | 78               | M.Sc. Software Engineering course exam traces                                      |
+| **LiSSA**       | 4     | 4        | 1                | Architecture documentation from open-source systems (bbb, ms, teammates, teastore) |
+
+### PlantUML Subset Syntax
+
+The project enforces a standardized subset of PlantUML component diagram syntax:
+
+```
+[Component Name] --   Interface_Name_I   // Exposes
+[Component Name] --(  Interface_Name_I   // Requires
+```
+
+Naming conventions: `Title Case` for components, `Pascal_Snake_Case` suffixed with `_I` for interfaces.
+
+---
+
+## Evaluation Metrics
+
+Metrics are organized along two dimensions: **syntactic vs. semantic** quality, and **intrinsic vs. extrinsic** evaluation.
+
+| Dimension | Type      | Metric                                                              |
+| --------- | --------- | ------------------------------------------------------------------- |
+| Syntactic | Intrinsic | Parse rate (PlantUML grammar conformance)                           |
+| Syntactic | Extrinsic | CodeBLEU structural similarity with reference diagrams              |
+| Semantic  | Intrinsic | Specification–artifact embedding similarity (Qwen3-Embedding-4B/8B) |
+| Semantic  | Intrinsic | LLM-based correctness classification w.r.t. specification           |
+| Semantic  | Extrinsic | Reference–artifact embedding similarity                             |
+| Semantic  | Extrinsic | LLM-based classification w.r.t. specification and reference         |
+| Semantic  | Extrinsic | Graph-based semantic-aware approximate structural matching          |
+
+Continuous metrics are binarized via calibrated thresholds and interpreted as **probabilistic classifiers**, calculated via:
+
+$$\pi = \frac{\text{PPV} - \text{FPR}}{\text{TPR} - \text{FPR}}$$
+
+---
+
+## Model Support
+
+### Self-Hosted (via Llama.cpp)
+
+| Model   | Type                     | Sizes            |
+| ------- | ------------------------ | ---------------- |
+| Gemma 3 | Pre-Trained              | 4B, 12B, 27B     |
+| Gemma 3 | Fine-Tuned (Instruction) | 4B, 12B, 27B     |
+| Qwen 3  | Pre-Trained              | 4B, 8B, 14B, 32B |
+
+Supports **Grammar-Constrained Decoding (GCD)** to enforce PlantUML syntax directly at token generation time.
+
+### Remote API
+
+| Model          | Provider        |
+| -------------- | --------------- |
+| ChatGPT 5.2    | OpenAI          |
+| Gemini 3 Flash | Google DeepMind |
+| Mistral Large  | Mistral AI      |
+
+Remote models leverage **Grammar Prompting (GP)** or system instructions for diagram formatting.
+
+---
+
+## Repository Structure
+
+```
+resources/
+├── data/
+│   ├── se2_exams/          # SE II Exams specifications and diagrams
+│   └── lissa/              # LiSSA system specifications and diagrams
+└── prompt/                 # Jinja2 prompt templates and GBNF grammar
+src/uml_generator/
+├── api/                    # HTTP API endpoint handlers and routing
+├── domains/                # Data models (ModelConfig, Experiment, evaluation payloads)
+├── inference/              # LLM client abstraction (Llama.cpp, OpenAI, Gemini, Mistral)
+├── prompts/                # Prompt builders, few-shot selection, Jinja2 environment
+├── evalutation/            # PlantUML parser, graph similarity, embeddings, CodeBLEU
+├── runners/                # Experiment and evaluation orchestration
+├── storage/                # JSON persistence, plan registry for resumable runs
+├── presets/                # Pre-built generation and evaluation workflows
+└── tools/                  # CLI entry points (run_*/  __main__.py)
+experiments/                # Generated diagram outputs
+evaluations/                # Evaluation results
+results/
+├── generation/             # Aggregated CSVs: syntax, embeddings, LLM, timing
+└── evaluation/             # Calibration CSVs: thresholds and classifier performance
+notebooks/                  # Analysis and visualization notebooks
+```
+
+---
+
+## Tests
+
+```bash
+pytest tests/
+pytest tests/plantum_parser_test.py -v                                    # specific file
+pytest tests/plantum_parser_test.py::test_parse_simple_component -v       # single test
+```
