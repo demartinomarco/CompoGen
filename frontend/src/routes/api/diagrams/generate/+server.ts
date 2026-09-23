@@ -1,13 +1,6 @@
 import type { RequestHandler } from "@sveltejs/kit";
 import { diagramApiEndpoint } from "../backend-url";
 
-/**
- * API endpoint that proxies requests to the backend diagram generation service.
- * 
- * This handler forwards the POST request body to the `/v1/diagrams/generate` endpoint 
- * and streams the `ndjson` response back to the client, ensuring that headers 
- * are configured to prevent buffering (essential for real-time streaming updates).
- */
 export const POST: RequestHandler = async ({ request, fetch }) => {
   const body = await request.text();
 

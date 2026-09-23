@@ -1,9 +1,4 @@
 <script lang="ts">
-  /**
-   * @component
-   * A button component that toggles the application's color theme between light and dark modes.
-   * Uses `mode-watcher` for theme state management and Lucide icons for visual feedback.
-   */
   import SunIcon from "@lucide/svelte/icons/sun";
   import MoonIcon from "@lucide/svelte/icons/moon";
   import { toggleMode } from "mode-watcher";

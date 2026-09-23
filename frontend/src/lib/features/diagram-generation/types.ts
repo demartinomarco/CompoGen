@@ -1,7 +1,3 @@
-/**
- * Represents an item in the dataset used for diagram generation,
- * typically mapped to a UI selection list.
- */
 export type DatasetItem = {
   value: string;
   label: string;
@@ -10,14 +6,7 @@ export type DatasetItem = {
   referenceDiagram: string;
 };
 
-/**
- * Specifies whether the model is hosted on a remote server or locally.
- */
 export type ModelLocation = "remote" | "local";
-
-/**
- * Supported model hosts/providers for diagram generation.
- */
 export type ModelHost =
   | "llamacpp"
   | "openai"
@@ -25,9 +14,6 @@ export type ModelHost =
   | "mistral"
   | "identity";
 
-/**
- * Configuration option for a model, used in the model selection UI.
- */
 export type ModelOption = {
   value: string;
   label: string;
@@ -37,9 +23,6 @@ export type ModelOption = {
   model: string;
 };
 
-/**
- * Dataset item as returned by the backend API.
- */
 export type BackendDatasetItem = {
   id: string;
   group: string;
@@ -49,9 +32,6 @@ export type BackendDatasetItem = {
   diagram_count?: number;
 };
 
-/**
- * Model definition as returned by the backend API.
- */
 export type BackendModel = {
   location: ModelLocation;
   model_host: ModelHost;
@@ -60,26 +40,17 @@ export type BackendModel = {
   model: string;
 };
 
-/**
- * A single message in a chat conversation.
- */
 export type ChatMessage = {
   role: "system" | "user" | "assistant";
   content: string;
 };
 
-/**
- * A tool call requested by the LLM.
- */
 export type ToolCall = {
   id: string;
   name: string;
   parameters: Record<string, unknown>;
 };
 
-/**
- * The result of a tool execution.
- */
 export type ToolResult = {
   callId?: string;
   call_id?: string;
@@ -88,54 +59,36 @@ export type ToolResult = {
   response: unknown;
 };
 
-/**
- * A step in the generation process where the model is "thinking".
- */
 export type ThinkingStep = {
   type: "thinking";
   content: string;
   timestamp: string;
 };
 
-/**
- * A step in the generation process where the model produces output.
- */
 export type OutputStep = {
   type: "output";
   content: string;
   timestamp: string;
 };
 
-/**
- * A step in the generation process where a tool is called.
- */
 export type ToolCallStep = {
   type: "tool_call";
   content: ToolCall;
   timestamp: string;
 };
 
-/**
- * A step in the generation process where a tool result is received.
- */
 export type ToolResultStep = {
   type: "tool_result";
   content: ToolResult;
   timestamp: string;
 };
 
-/**
- * A union of all possible steps in a generation trace.
- */
 export type GenerationStep =
   | ThinkingStep
   | OutputStep
   | ToolCallStep
   | ToolResultStep;
 
-/**
- * Token usage statistics for a generation request.
- */
 export type TokenUsage = {
   input_tokens?: number;
   output_tokens?: number;
@@ -143,18 +96,12 @@ export type TokenUsage = {
   reasoning_tokens?: number;
 };
 
-/**
- * Metadata associated with the completion of a generation.
- */
 export type GenerationMetadata = {
   stop_reason?: string;
   token_usage?: TokenUsage;
   raw_finish_reason?: string;
 };
 
-/**
- * A full trace of the generation process, including steps and final output.
- */
 export type GenerationTrace = {
   steps: GenerationStep[];
   output: string;
@@ -164,9 +111,6 @@ export type GenerationTrace = {
   metadata?: GenerationMetadata;
 };
 
-/**
- * Event emitted when messages are streamed.
- */
 export type MessagesStreamEvent = {
   type: "messages";
   data: {
@@ -174,9 +118,6 @@ export type MessagesStreamEvent = {
   };
 };
 
-/**
- * Event emitted when thinking content is streamed.
- */
 export type ThinkingStreamEvent = {
   type: "thinking";
   data: {
@@ -186,9 +127,6 @@ export type ThinkingStreamEvent = {
   };
 };
 
-/**
- * Event emitted when output content is streamed.
- */
 export type OutputStreamEvent = {
   type: "output";
   data: {
@@ -201,9 +139,6 @@ export type OutputStreamEvent = {
   };
 };
 
-/**
- * Event emitted when a tool call is streamed.
- */
 export type ToolCallStreamEvent = {
   type: "tool_call";
   data: {
@@ -213,9 +148,6 @@ export type ToolCallStreamEvent = {
   };
 };
 
-/**
- * Event emitted when a tool result is streamed.
- */
 export type ToolResultStreamEvent = {
   type: "tool_result";
   data: {
@@ -225,9 +157,6 @@ export type ToolResultStreamEvent = {
   };
 };
 
-/**
- * Event emitted when metadata is streamed.
- */
 export type MetadataStreamEvent = {
   type: "metadata";
   data: {
@@ -235,9 +164,6 @@ export type MetadataStreamEvent = {
   };
 };
 
-/**
- * Event emitted when an error occurs during streaming.
- */
 export type ErrorStreamEvent = {
   type: "error";
   data: {
@@ -247,17 +173,11 @@ export type ErrorStreamEvent = {
   };
 };
 
-/**
- * Event emitted when the stream is complete.
- */
 export type DoneStreamEvent = {
   type: "done";
   data?: Record<string, never>;
 };
 
-/**
- * A union of all possible events in a generation stream.
- */
 export type GenerationStreamEvent =
   | MessagesStreamEvent
   | ThinkingStreamEvent
@@ -268,9 +188,6 @@ export type GenerationStreamEvent =
   | ErrorStreamEvent
   | DoneStreamEvent;
 
-/**
- * The current state of a diagram generation process.
- */
 export type GenerationState = {
   messages: ChatMessage[];
   trace: GenerationTrace;

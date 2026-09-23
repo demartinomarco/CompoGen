@@ -1,13 +1,4 @@
 <script lang="ts">
-  /**
-   * @component
-   * Main page for the Component Diagram Generator.
-   *
-   * This component serves as the central orchestration layer for the diagram generation feature.
-   * It manages the global state for prompt specifications, model selection, and the 
-   * streaming response lifecycle from the backend API. It provides a responsive layout
-   * with a consolidated panel for desktop and a tabbed interface for mobile.
-   */
   import { onMount } from "svelte";
 
   import * as Tabs from "$lib/components/ui/tabs/index.js";
@@ -77,12 +68,6 @@
     }
   });
 
-  /**
-   * Loads available models and dataset items from the catalog API.
-   * Sets default selections if none are currently active.
-   * 
-   * @returns {Promise<void>}
-   */
   async function loadCatalog() {
     isCatalogLoading = true;
     generationError = "";
@@ -120,12 +105,6 @@
     }
   }
 
-  /**
-   * Initiates the diagram generation process.
-   * Aborts any existing generation requests and streams events from the backend.
-   * 
-   * @returns {Promise<void>}
-   */
   async function handleGenerate() {
     abortController?.abort();
     abortController = new AbortController();
@@ -164,23 +143,12 @@
     }
   }
 
-  /**
-   * Specialized generation trigger for mobile view.
-   * Switches the tab to 'output' before starting generation.
-   * 
-   * @returns {Promise<void>}
-   */
   function handleMobileGenerate() {
     mobileTab = "output";
     outputScrollKey = Date.now();
     return handleGenerate();
   }
 
-  /**
-   * Restores the generation state from a log of stream events.
-   * 
-   * @param {GenerationStreamEvent[]} events - The sequence of events to replay.
-   */
   function handleImportStreamLog(events: GenerationStreamEvent[]) {
     const importedState = reduceGenerationEvents(events);
     syncFromState(importedState);
@@ -188,11 +156,6 @@
     agentic = importedState.trace.steps.length > 0;
   }
 
-  /**
-   * Resets the generation state to default values.
-   * 
-   * @param {string} [statusMessage="Ready"] - The initial status message to display.
-   */
   function resetGenerationState(statusMessage = "Ready") {
     const nextState = createGenerationState();
     nextState.statusMessage = statusMessage;
@@ -200,21 +163,10 @@
     generatedDiagram = "";
   }
 
-  /**
-   * Processes a single streaming event and updates the global state.
-   * 
-   * @param {GenerationStreamEvent} event - The event received from the stream.
-   */
   function applyStreamEvent(event: GenerationStreamEvent) {
     syncFromState(applyGenerationEvent(generationState, event));
   }
 
-  /**
-   * Synchronizes individual reactive state variables from a GenerationState object.
-   * Extracts the final diagram text from the trace output if present.
-   * 
-   * @param {GenerationState} nextState - The state object to sync from.
-   */
   function syncFromState(nextState: GenerationState) {
     generationState = nextState;
     messages = nextState.messages;

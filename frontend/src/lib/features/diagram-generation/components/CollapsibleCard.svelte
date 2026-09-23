@@ -1,16 +1,4 @@
 <script lang="ts">
-  /**
-   * @component
-   * A collapsible card component that combines an Accordion and a Card.
-   * Used to organize content into expandable sections with a title, optional description, and optional footer.
-   *
-   * @prop {string} value - Unique identifier for the accordion item.
-   * @prop {string} title - The heading displayed on the card trigger.
-   * @prop {string} [description] - Optional sub-text displayed below the title.
-   * @prop {boolean} [defaultOpen=false] - Whether the card should be expanded by default.
-   * @prop {Snippet} [children] - The main content to render when the card is expanded.
-   * @prop {Snippet} [footer] - Optional content to render at the bottom of the expanded content.
-   */
   import type { Snippet } from "svelte";
 
   import * as Accordion from "$lib/components/ui/accordion/index.js";
@@ -32,7 +20,6 @@
     footer?: Snippet;
   } = $props();
 
-  /** Reactive state tracking which accordion items are open */
   let openItems = $state<string[]>(defaultOpen ? [value] : []);
 </script>
 

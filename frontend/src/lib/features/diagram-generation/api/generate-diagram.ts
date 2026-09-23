@@ -1,42 +1,21 @@
 import type { GenerationStreamEvent, ModelOption } from "../types";
 import { parseGenerationStreamLogText } from "../utils/generation-stream";
 
-/**
- * Input parameters for the diagram generation process.
- */
 export type GenerateDiagramInput = {
-  /** The identifier or content of the dataset item to be used for generation. */
   datasetItem: string;
-  /** The value of the currently selected model. */
   selectedModel: string;
-  /** List of available model options to choose from. */
   models: ModelOption[];
-  /** Number of few-shot examples to include in the prompt. */
   fewshot: number;
-  /** Whether to use grammar-based prompting in the system prompt. */
   grammarPrompting: boolean;
-  /** Whether to enable grammar-constrained decoding at the model level. */
   grammarConstrainedDecoding: boolean;
-  /** Whether to enable agentic mode for tool-use generation. */
   agentic: boolean;
-  /** Maximum number of tool iterations allowed in agentic mode. */
   maxIterations: number | string;
 };
 
-/**
- * Callbacks for handling events emitted during the diagram generation stream.
- */
 export type StreamGenerateDiagramCallbacks = {
-  /** Invoked whenever a new generation event is parsed from the stream. */
   onEvent: (event: GenerationStreamEvent) => void;
 };
 
-/**
- * Constructs the payload for the diagram generation API request.
- * 
- * @param input - The generation configuration and selected model.
- * @returns A payload object structured for the /api/diagrams/generate endpoint.
- */
 export function buildGenerateDiagramPayload(input: GenerateDiagramInput) {
   const maxToolIterations = Number(input.maxIterations) || 4;
   const selectedModel = selectedModelOrThrow(input);
@@ -85,15 +64,6 @@ export function buildGenerateDiagramPayload(input: GenerateDiagramInput) {
   };
 }
 
-/**
- * Streams the diagram generation process from the server.
- * 
- * @param input - The generation configuration.
- * @param callbacks - Event handlers for the generation stream.
- * @param signal - Optional signal to abort the request.
- * @throws Error if the server response is not ok or the stream is unavailable.
- * @returns A promise that resolves when the stream has been fully consumed.
- */
 export async function streamGenerateDiagram(
   input: GenerateDiagramInput,
   callbacks: StreamGenerateDiagramCallbacks,
@@ -121,13 +91,6 @@ export async function streamGenerateDiagram(
   await readNdjsonStream(response.body, callbacks.onEvent);
 }
 
-/**
- * Resolves the selected model from the provided input.
- * 
- * @param input - The generation input containing the model list and selection.
- * @returns The matched ModelOption.
- * @throws Error if no model matches the selected value.
- */
 function selectedModelOrThrow(input: GenerateDiagramInput): ModelOption {
   const selectedModel = input.models.find(
     (model) => model.value === input.selectedModel,
@@ -140,13 +103,6 @@ function selectedModelOrThrow(input: GenerateDiagramInput): ModelOption {
   return selectedModel;
 }
 
-/**
- * Reads an NDJSON stream and invokes the onEvent callback for each valid line.
- * 
- * @param body - The readable stream of bytes from the response.
- * @param onEvent - The callback to handle parsed generation events.
- * @returns A promise that resolves when the stream is exhausted.
- */
 async function readNdjsonStream(
   body: ReadableStream<Uint8Array>,
   onEvent: (event: GenerationStreamEvent) => void,
@@ -172,12 +128,6 @@ async function readNdjsonStream(
   emitNdjsonLine(buffer, onEvent);
 }
 
-/**
- * Parses a single NDJSON line and emits the resulting event.
- * 
- * @param line - The raw text line from the stream.
- * @param onEvent - The callback to handle the parsed event.
- */
 function emitNdjsonLine(
   line: string,
   onEvent: (event: GenerationStreamEvent) => void,
@@ -188,13 +138,6 @@ function emitNdjsonLine(
   onEvent(event);
 }
 
-/**
- * Extracts a human-readable error message from the API response text.
- * 
- * @param text - The raw response body.
- * @param status - The HTTP status code.
- * @returns A formatted error message.
- */
 function errorMessageFromResponse(text: string, status: number): string {
   if (!text.trim()) return `Generation failed with status ${status}`;
 

@@ -1,11 +1,4 @@
 <script lang="ts">
-  /**
-   * @component
-   * Displays a single step of the agentic diagram generation process,
-   * handling different step types including thinking, tool calls, tool results, and final output.
-   *
-   * @prop {GenerationStep} step - The generation step data to render.
-   */
   import type { GenerationStep, ToolResult } from "../types";
   import {
     formatObject,
@@ -17,21 +10,11 @@
 
   let { step }: { step: GenerationStep } = $props();
 
-  /**
-   * Determines the human-readable status label for a tool result.
-   * @param result - The tool result object.
-   * @returns A string label such as "Passed", "Success", or "Failed".
-   */
   function getResultStatusLabel(result: ToolResult) {
     if (!result.success) return "Failed";
     return result.name === "syntax_check" ? "Passed" : "Success";
   }
 
-  /**
-   * Returns the Tailwind CSS classes for the tool result status badge.
-   * @param result - The tool result object.
-   * @returns A string of CSS classes.
-   */
   function getResultStatusClass(result: ToolResult) {
     return result.success
       ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300"
