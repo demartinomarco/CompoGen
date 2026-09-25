@@ -107,7 +107,7 @@ class TestParser(unittest.TestCase):
 
     def test_component_diagrams(self):
         base_path = os.path.join(
-            os.path.dirname(__file__), "..", "resources", "datasets", "polimi"
+            os.path.dirname(__file__), "..", "resources", "data", "se2_exams"
         )
 
         for root, dirs, files in os.walk(base_path):

@@ -39,6 +39,24 @@ class CalibrationMatrixSpec:
         return f"{self.left.name}__{self.right.name}"
 
 
+TEXT_ROLE_NAME = "text"
+
+
+@dataclass(frozen=True)
+class IntrinsicCalibrationMatrixSpec:
+    """Specification text (references) vs. the diagrams at one role (generated side).
+
+    Mirrors the generation-time intrinsic evaluation (`text_diagram` in matrix_common.py),
+    where every generated diagram is compared with specification texts.
+    """
+
+    right: DiagramRole
+
+    @property
+    def name(self) -> str:
+        return f"{TEXT_ROLE_NAME}__{self.right.name}"
+
+
 def diagram_role_name(item: DatasetItem, diagram_index: int) -> str:
     diagram = item.diagrams[diagram_index]
     tag = diagram.tag or "diagram"
@@ -140,10 +158,17 @@ def make_matrix_preparator(embedding_model: str) -> GroupEvaluationPreparator:
 
 def make_calibration_evaluator(
     *,
-    spec: CalibrationMatrixSpec,
+    spec: CalibrationMatrixSpec | IntrinsicCalibrationMatrixSpec,
     dataset_name: str,
     embedder: CodeEmbedding,
 ) -> Evaluator:
+    if isinstance(spec, IntrinsicCalibrationMatrixSpec):
+        def reference_of(item: DatasetItem) -> str | None:
+            return item.specification_text
+    else:
+        def reference_of(item: DatasetItem) -> str | None:
+            return diagram_at_index(item, spec.left.index)
+
     def matrix_evaluator(
         _: EvaluationConfig,
         unit: EvaluationUnit,
@@ -164,12 +189,12 @@ def make_calibration_evaluator(
         if not gen_experiments:
             return MatrixResult(item_names=[], matrix=[])
 
-        # References: ALL items in dataset with spec.left.index, sorted by key
+        # References: ALL items in dataset providing the reference, sorted by key
         ref_entries = sorted(
             [
                 (key, item) for key, item in get_dataset_store().items()
                 if item.dataset_name == dataset_name
-                and diagram_at_index(item, spec.left.index) is not None
+                and reference_of(item) is not None
             ],
             key=lambda kv: kv[0],
         )
@@ -177,7 +202,7 @@ def make_calibration_evaluator(
         if not ref_entries:
             return MatrixResult(item_names=[], matrix=[])
 
-        references = [diagram_at_index(item, spec.left.index) for _, item in ref_entries]
+        references = [reference_of(item) for _, item in ref_entries]
         ref_names = [key for key, _ in ref_entries]
         gen_names = [e.model_config.dataset_item for e in gen_experiments]
 
@@ -213,7 +238,7 @@ def is_identity_experiment_for_dataset_and_role(
 def run_embedding_calibration_matrix(
     *,
     dataset_name: str,
-    spec: CalibrationMatrixSpec,
+    spec: CalibrationMatrixSpec | IntrinsicCalibrationMatrixSpec,
     embedding_model: str,
     embedder: CodeEmbedding,
 ) -> None:
@@ -231,12 +256,37 @@ def run_embedding_calibration_matrix(
     )
 
 
-def compute_embedding_calibration_matrices() -> None:
+def make_intrinsic_specs_for_dataset(dataset_name: str) -> list[IntrinsicCalibrationMatrixSpec]:
+    return [
+        IntrinsicCalibrationMatrixSpec(right=role)
+        for role in make_roles_for_dataset(dataset_name)
+        if dataset_has_diagram_index(dataset_name, role.index)
+    ]
+
+
+def make_embedding_specs_for_dataset(
+    dataset_name: str,
+) -> list[CalibrationMatrixSpec | IntrinsicCalibrationMatrixSpec]:
+    # Same-role diagram pairs are skipped: their diagonal compares a diagram with itself,
+    # which says nothing about either the intrinsic or the extrinsic evaluation.
+    extrinsic = [
+        spec for spec in make_unique_specs_for_dataset(dataset_name)
+        if spec.left != spec.right
+    ]
+    return make_intrinsic_specs_for_dataset(dataset_name) + extrinsic
+
+
+def compute_embedding_calibration_matrices(*, intrinsic_only: bool = False) -> None:
     for embedding_model in EMBEDDING_MODELS_TO_TRY:
         embedder = CodeEmbedding(embedding_model)
 
         for dataset_name in dataset_names():
-            for spec in make_unique_specs_for_dataset(dataset_name):
+            specs = (
+                make_intrinsic_specs_for_dataset(dataset_name)
+                if intrinsic_only
+                else make_embedding_specs_for_dataset(dataset_name)
+            )
+            for spec in specs:
                 run_embedding_calibration_matrix(
                     dataset_name=dataset_name,
                     spec=spec,

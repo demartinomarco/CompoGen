@@ -153,7 +153,7 @@ class LLMCalibrationEvaluationUnit(LLMEvaluationUnit):
         return self.calibration_case.id
 
 
-POLIMI_CORRECT_EXTRINSIC_SPECS: tuple[CalibrationPairSpec, ...] = (
+SE2_EXAMS_CORRECT_EXTRINSIC_SPECS: tuple[CalibrationPairSpec, ...] = (
     # base 0 as reference and base 1 as candidate
     CalibrationPairSpec(
         pair_kind="correct",
@@ -204,7 +204,7 @@ POLIMI_CORRECT_EXTRINSIC_SPECS: tuple[CalibrationPairSpec, ...] = (
     ),
 )
 
-POLIMI_INCORRECT_EXTRINSIC_SPECS: tuple[CalibrationPairSpec, ...] = (
+SE2_EXAMS_INCORRECT_EXTRINSIC_SPECS: tuple[CalibrationPairSpec, ...] = (
     # base 0 as reference and base 0 of the other item as candidate (same role, different spec)
     CalibrationPairSpec(
         pair_kind="incorrect",
@@ -324,7 +324,7 @@ class LLMCalibrationPreparator:
 
             if dataset_key == "se2_exams":
                 pair_specs = (
-                    POLIMI_CORRECT_EXTRINSIC_SPECS + POLIMI_INCORRECT_EXTRINSIC_SPECS
+                    SE2_EXAMS_CORRECT_EXTRINSIC_SPECS + SE2_EXAMS_INCORRECT_EXTRINSIC_SPECS
                 )
             elif dataset_key == "lissa":
                 pair_specs = (
