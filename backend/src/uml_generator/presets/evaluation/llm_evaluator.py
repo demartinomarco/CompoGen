@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from uml_generator.domains.evaluation_models import EvaluationConfig
 from uml_generator.domains.models import (
+    Experiment,
     GeminiParams,
     LlamaCPPParams,
     MistralParams,
@@ -378,15 +379,31 @@ def _normalize_model_hosts(
     return normalized
 
 
+def _judged_experiment_filter(
+    generator_hosts: Iterable[ModelHost | str] | None,
+) -> Callable[[Experiment], bool]:
+    """Generated experiments to judge, optionally only those from the given generator hosts."""
+    allowed_generators = _normalize_model_hosts(generator_hosts)
+
+    def accept(experiment: Experiment) -> bool:
+        return is_generated_experiment(experiment) and (
+            allowed_generators is None or experiment.model_config.model_host in allowed_generators
+        )
+
+    return accept
+
+
 def discover_evaluator_specs(
     model_hosts: Iterable[ModelHost | str] | None = None,
+    generator_hosts: Iterable[ModelHost | str] | None = None,
 ) -> list[EvaluatorSpec]:
     allowed_hosts = _normalize_model_hosts(model_hosts)
+    judged = _judged_experiment_filter(generator_hosts)
 
     experiments = [
         experiment
         for experiment in load_all_experiments(root)
-        if is_generated_experiment(experiment)
+        if judged(experiment)
     ]
 
     specs_by_key: dict[str, EvaluatorSpec] = {}
@@ -483,19 +500,24 @@ def build_llm_evaluator(spec: EvaluatorSpec) -> LLMEvaluator:
 def run_llm_evaluations(
     model_hosts: Iterable[ModelHost | str] | None = None,
     base_reference_indexes: Iterable[int] | None = None,
+    generator_hosts: Iterable[ModelHost | str] | None = None,
 ) -> None:
+    """Run the LLM judges of model_hosts (all by default) on the generated diagrams of
+    generator_hosts (all by default)."""
     normalized_base_reference_indexes = (
         tuple(base_reference_indexes) if base_reference_indexes is not None else None
     )
 
-    for spec in discover_evaluator_specs(model_hosts=model_hosts):
+    judged = _judged_experiment_filter(generator_hosts)
+
+    for spec in discover_evaluator_specs(model_hosts=model_hosts, generator_hosts=generator_hosts):
         spec = replace(
             spec,
             base_reference_indexes=normalized_base_reference_indexes,
         )
 
         run_evaluation(
-            filter=is_generated_experiment,
+            filter=judged,
             preparator=LLMEvaluationPreparator(spec),
             evaluator_name=make_evaluator_name(spec),
             evaluator=build_llm_evaluator(spec),
