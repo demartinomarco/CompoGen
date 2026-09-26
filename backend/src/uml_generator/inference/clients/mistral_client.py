@@ -106,9 +106,18 @@ class MistralClient(InferenceClient):
 
         return "rate limit" in str(exc).lower() or "429" in str(exc)
 
+    @staticmethod
+    def _is_permanent_error(exc: Exception) -> bool:
+        """Client errors that retrying cannot fix (bad key, bad request, unknown model...)."""
+        status_code = getattr(exc, "status_code", None)
+        if status_code is None:
+            status_code = getattr(getattr(exc, "response", None), "status_code", None)
+        return isinstance(status_code, int) and 400 <= status_code < 500 and status_code not in (408, 409, 429)
+
     def generate(self, config: ModelConfig, request: PromptRequest) -> str:
         kwargs = self._build_kwargs(config, request)
         backoff = _BackoffState()
+        last_error: Exception | None = None
 
         for _ in range(self._max_attempts):
             self._limiter.wait()
@@ -118,12 +127,20 @@ class MistralClient(InferenceClient):
                 return self._extract_text(response)
 
             except Exception as exc:
+                last_error = exc
+
                 if self._is_rate_limit_error(exc):
                     self._sleep_for_rate_limit_error(exc, backoff.attempt)
                     backoff.next_delay_seconds()
                     continue
 
+                if self._is_permanent_error(exc):
+                    raise RuntimeError(f"Mistral request failed: {exc!r}") from exc
+
+                print(f"Mistral request failed, retrying: {exc!r}")
                 delay = backoff.next_delay_seconds(base=1.0, cap=30.0)
                 time.sleep(delay)
 
-        raise RuntimeError("Mistral request failed after exhausting retries.")
+        raise RuntimeError(
+            f"Mistral request failed after {self._max_attempts} attempts, last error: {last_error!r}"
+        ) from last_error
