@@ -127,6 +127,9 @@ class LlamaCPPClient(InferenceClient):
             raise ValueError("LlamaCPPClient requires config.llamacpp")
 
         self._ensure_llm(config.llamacpp)
+        # Llama reuses the KV cache for the prefix shared with the previous prompt, which can
+        # make the output depend on which config ran before; start every generation from scratch.
+        self._llm.reset()
 
         if request.prompt_text is not None:
             response = self._llm(
