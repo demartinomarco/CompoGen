@@ -1,19 +1,23 @@
-import time
 from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from uml_generator.domains.models import Experiment, ModelConfig
 from uml_generator.runners.progress import JobTimer, ProgressTracker, format_duration
 from uml_generator.storage.experiment_store import (
     create_experiment_group,
+    has_complete_experiment,
     write_experiment_result,
 )
 from uml_generator.storage.plan_registry import (
     append_plan_event,
-    experiment_exists,
     load_planned_job_keys,
 )
+
+# An executor returns (diagram, prompt), optionally followed by generation info from the
+# inference client (e.g. which model file was actually loaded).
+ExecutorResult = tuple[str, str] | tuple[str, str, dict[str, Any] | None]
 
 
 def add_planned_jobs(
@@ -42,7 +46,7 @@ def run_experiments(
     config_generator: Callable[[], Iterable[ModelConfig]],
     run_id_fn: Callable[[ModelConfig], str],
     group_id_fn: Callable[[ModelConfig], str],
-    executor: Callable[[ModelConfig], tuple[str, str]],
+    executor: Callable[[ModelConfig], ExecutorResult],
     skip_completed: bool,
 ) -> None:
     configs = list(config_generator())
@@ -68,7 +72,8 @@ def run_experiments(
 
         timer = JobTimer()
 
-        if skip_completed and experiment_exists(root_dir, group_id, run_id):
+        # completed = a complete run exists on disk, so moving a run folder away makes it run again
+        if skip_completed and has_complete_experiment(root_dir, group_id, run_id):
             duration = timer.elapsed_seconds
             print(
                 f"{tracker.prefix(index)} "
@@ -88,7 +93,9 @@ def run_experiments(
 
         try:
             print(f"{tracker.prefix(index)} Starting diagram generator")
-            diagram, prompt = executor(config)
+            result = executor(config)
+            diagram, prompt = result[0], result[1]
+            generation_info = result[2] if len(result) > 2 else None
             print(f"{tracker.prefix(index)} Diagram generator finished")
 
             experiment = Experiment(
@@ -97,6 +104,7 @@ def run_experiments(
                 generated_diagram=diagram,
                 date=datetime.now(),
                 model_config=config,
+                generation_info=generation_info,
             )
 
             experiment_dir = write_experiment_result(

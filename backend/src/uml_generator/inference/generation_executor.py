@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from uml_generator.domains.models import ModelConfig, TaskType
 from uml_generator.inference.provider_registry import ProviderRegistry
@@ -20,7 +21,7 @@ class GenerationExecutor:
     provider_registry: ProviderRegistry
     few_shot_selector: FewShotSelector
 
-    def __call__(self, config: ModelConfig) -> tuple[str, str]:
+    def __call__(self, config: ModelConfig) -> tuple[str, str, dict[str, Any] | None]:
         if config.task_type != TaskType.GENERATION:
             raise ValueError(
                 f"GenerationExecutor received non-generation config: {config.task_type}"
@@ -77,7 +78,7 @@ class GenerationExecutor:
         print("Generation done")
         sent_prompt = self._serialize_request(request)
 
-        return generated_diagram, sent_prompt
+        return generated_diagram, sent_prompt, client.generation_info()
 
     @staticmethod
     def _serialize_request(request) -> str:

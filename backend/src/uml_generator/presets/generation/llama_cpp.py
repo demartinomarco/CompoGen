@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Iterable
+from typing import Any, Callable, Iterable
 
 from uml_generator.domains.models import (
     LlamaCPPParams,
@@ -61,6 +61,7 @@ def _make_llamacpp_params(
         repeat_penalty=repeat_penalty,
         repeat_last_n=repeat_last_n,
         grammar_constrained_generation=gcd,
+        grammar_path="./resources/prompt/generation/grammar.gbnf",
         stop=stop,
     )
 
@@ -108,7 +109,15 @@ def generate_llamacpp_runs() -> Iterable[ModelConfig]:
                             )
 
 
-def run_llama_cpp_experiments() -> None:
+def _filtered(
+    configs: Iterable[ModelConfig],
+    config_filter: Callable[[ModelConfig], bool] | None,
+) -> Iterable[ModelConfig]:
+    return configs if config_filter is None else filter(config_filter, configs)
+
+
+def run_llama_cpp_experiments(config_filter: Callable[[ModelConfig], bool] | None = None) -> None:
+    """Run the llama.cpp generation grid, or only the configs accepted by config_filter."""
     registry = ProviderRegistry(
         llamacpp_client=LlamaCPPClient(),
     )
@@ -137,7 +146,7 @@ def run_llama_cpp_experiments() -> None:
         few_shot_selector=StaticFewShotSelector(),
     )
 
-    def routed_executor(cfg: ModelConfig) -> tuple[str, str]:
+    def routed_executor(cfg: ModelConfig) -> tuple[str, str, dict[str, Any] | None]:
         if cfg.prompt_format == PromptFormat.TEXT:
             return text_executor(cfg)
         if cfg.prompt_format == PromptFormat.CHAT:
@@ -146,7 +155,7 @@ def run_llama_cpp_experiments() -> None:
 
     run_experiments(
         root_dir=root,
-        config_generator=generate_llamacpp_runs,
+        config_generator=lambda: _filtered(generate_llamacpp_runs(), config_filter),
         run_id_fn=build_run_id,
         group_id_fn=build_group_id,
         executor=routed_executor,
