@@ -126,6 +126,13 @@ A run counts as completed when a complete run folder exists on disk, so moving r
    python -m uml_generator.tools.check_generation_integrity
    ```
 
+   Then run the evaluation stages. For the LLM judges, re-judge only the new local diagrams: running the remote judges' usual tools would also re-judge (and pay again for) every remote generation in the folder.
+
+   ```bash
+   python -m uml_generator.tools.run_llm_eval                   # local judges (their own model families)
+   python -m uml_generator.tools.run_llm_eval_remote_on_local   # Gemini, OpenAI, Mistral on llama.cpp generations only
+   ```
+
 ### Evaluation
 
 Run individual evaluation metrics:
