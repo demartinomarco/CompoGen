@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Callable, Iterable, Sequence
 
 from uml_generator.domains.models import (
     GeminiParams,
@@ -127,7 +127,9 @@ def generate_remote_runs(
 
 def run_remote_experiments(
     enabled_hosts: Sequence[ModelHost],
+    config_filter: Callable[[ModelConfig], bool] | None = None,
 ) -> None:
+    """Run the remote generation grid for the enabled hosts, or only the configs accepted by config_filter."""
     enabled_hosts_set = set(enabled_hosts)
 
     if not enabled_hosts_set:
@@ -164,7 +166,11 @@ def run_remote_experiments(
 
     run_experiments(
         root_dir=root,
-        config_generator=lambda: generate_remote_runs(enabled_hosts),
+        config_generator=lambda: (
+            generate_remote_runs(enabled_hosts)
+            if config_filter is None
+            else filter(config_filter, generate_remote_runs(enabled_hosts))
+        ),
         run_id_fn=build_run_id,
         group_id_fn=build_group_id,
         executor=chat_executor,

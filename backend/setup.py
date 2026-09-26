@@ -52,6 +52,8 @@ setup(
             "uml-llm-eval-mistral=uml_generator.tools.run_llm_eval_mistral.__main__:main",
             "uml-code-bleu-mistral=uml_generator.tools.run_code_bleu.__main__:main",
             "uml-code-bleu-calibration=uml_generator.tools.run_codebleu_calibration.__main__:main",
+            "uml-check-generations=uml_generator.tools.check_generation_integrity.__main__:main",
+            "uml-smoke-test=uml_generator.tools.run_smoke_test.__main__:main",
         ],
     },
     include_package_data=True,

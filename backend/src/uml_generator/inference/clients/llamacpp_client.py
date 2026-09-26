@@ -14,20 +14,38 @@ except ImportError:  # pragma: no cover
     LlamaGrammar = Any  # type: ignore[assignment]
 
 
+_MODEL_METADATA_KEYS = (
+    "general.name",
+    "general.basename",
+    "general.size_label",
+    "general.finetune",
+    "general.architecture",
+    "general.file_type",
+)
+
+
+def _resolve_model_path(model_path: str) -> str:
+    return str(Path(model_path).resolve())
+
+
 class LlamaCPPClient(InferenceClient):
     def __init__(self):
         self._llm = None
         self._model_path: str | None = None
+        self._loaded_model_info: dict[str, Any] | None = None
         self._grammars: dict[str, Any] = {}
 
     def _create_llm(self, llamacpp_cfg: LlamaCPPParams) -> Any:
-        print("Creating LLM")
+        print(f"Loading model {llamacpp_cfg.model_path}")
 
         if Llama is Any:
             raise ImportError(
                 "llama_cpp is not installed. Install llama-cpp-python to use LlamaCPPClient."
             )
 
+        # Note: Llama() silently ignores unknown keyword arguments, so chat template options
+        # such as enable_thinking cannot be set here. Thinking-capable models (Qwen3) are run
+        # with the TEXT prompt format, which bypasses the chat template.
         return Llama(
             model_path=llamacpp_cfg.model_path,
             n_ctx=llamacpp_cfg.n_ctx,
@@ -35,8 +53,19 @@ class LlamaCPPClient(InferenceClient):
             last_n_tokens_size=llamacpp_cfg.repeat_last_n,
             n_gpu_layers=-1,
             verbose=False,
-            chat_template_kwargs={"enable_thinking": False},
         )
+
+    def _describe_loaded_model(self) -> dict[str, Any]:
+        metadata = getattr(self._llm, "metadata", None) or {}
+        info: dict[str, Any] = {
+            "model_path": self._model_path,
+            "model_file_size": Path(self._model_path).stat().st_size,
+        }
+        info.update({key: metadata[key] for key in _MODEL_METADATA_KEYS if key in metadata})
+        return info
+
+    def generation_info(self) -> dict[str, Any] | None:
+        return self._loaded_model_info
 
     def _get_grammar(self, params: LlamaCPPParams) -> Any | None:
         if not params.grammar_constrained_generation:
@@ -70,9 +99,28 @@ class LlamaCPPClient(InferenceClient):
         if params.model_path is None:
             raise ValueError("llamacpp.model_path is required")
 
-        if self._llm is None or self._model_path != params.model_path:
+        requested_path = _resolve_model_path(params.model_path)
+
+        if self._llm is None or self._model_path != requested_path:
+            if self._llm is not None:
+                # free the previous model before loading the next one: two large models
+                # would not fit in GPU memory at the same time
+                self._llm.close()
+                self._llm = None
+                self._loaded_model_info = None
+
             self._llm = self._create_llm(params)
-            self._model_path = params.model_path
+            self._model_path = requested_path
+            self._loaded_model_info = self._describe_loaded_model()
+            print(f"Loaded model: {self._loaded_model_info}")
+
+        # Every generation must use the model its config asks for. Earlier versions of this
+        # client loaded a model once and reused it for all later configs.
+        loaded_path = _resolve_model_path(self._llm.model_path)
+        if loaded_path != requested_path:
+            raise RuntimeError(
+                f"Loaded model {loaded_path} does not match requested model {requested_path}"
+            )
 
     def generate(self, config: ModelConfig, request: PromptRequest) -> str:
         if config.llamacpp is None:

@@ -94,6 +94,19 @@ def write_experiment_result(
     return run_attempt_dir
 
 
+def has_complete_experiment(root_dir: Path, group_id: str, run_id: str) -> bool:
+    run_dir = root_dir / "groups" / group_id / "runs" / run_id
+    if not run_dir.is_dir():
+        return False
+
+    for attempt_dir in run_dir.iterdir():
+        status_path = attempt_dir / "status.json"
+        if status_path.is_file() and load_json(status_path).get("state") == "complete":
+            return True
+
+    return False
+
+
 def _load_complete_experiment(attempt_dir: Path) -> Experiment | None:
     timestamp_dirs = sorted(
         [p for p in attempt_dir.iterdir() if p.is_dir()],
