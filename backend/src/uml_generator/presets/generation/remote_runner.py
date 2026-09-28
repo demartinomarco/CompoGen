@@ -72,7 +72,7 @@ def _make_mistral_params(
 def _all_remote_models() -> list[tuple[ModelHost, str, PromptFormat, bool]]:
     return [
         (ModelHost.OPENAI, "gpt-5.2-2025-12-11", PromptFormat.CHAT, True),
-        (ModelHost.GEMINI, "gemini-3-flash-preview", PromptFormat.CHAT, True),
+        (ModelHost.GEMINI, "gemini-3.1-flash-lite", PromptFormat.CHAT, True),
         (ModelHost.MISTRAL, "mistral-large-2512", PromptFormat.CHAT, True),
     ]
 
@@ -174,5 +174,6 @@ def run_remote_experiments(
         run_id_fn=build_run_id,
         group_id_fn=build_group_id,
         executor=chat_executor,
-        skip_completed=False,
+        # resume after an interruption instead of regenerating (and paying for) completed runs
+        skip_completed=True,
     )
