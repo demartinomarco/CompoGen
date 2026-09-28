@@ -49,7 +49,7 @@ LOCAL_FAMILY_BIGGEST_MODELS: dict[str, str] = {
 }
 
 REMOTE_EVALUATE_ALL_MODELS: list[tuple[ModelHost, str]] = [
-    (ModelHost.GEMINI, "gemini-3-flash-preview"),
+    (ModelHost.GEMINI, "gemini-3.1-flash-lite"),
     (ModelHost.OPENAI, "gpt-5.2-2025-12-11"),
     (ModelHost.MISTRAL, "mistral-large-2512"),
 ]

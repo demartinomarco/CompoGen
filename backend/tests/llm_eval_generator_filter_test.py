@@ -20,6 +20,8 @@ from uml_generator.domains.models import (  # noqa: E402
 from uml_generator.presets.evaluation import llm_evaluator  # noqa: E402
 from uml_generator.storage.experiment_store import write_experiment_result  # noqa: E402
 
+GEMINI_JUDGE = dict(llm_evaluator.REMOTE_EVALUATE_ALL_MODELS)[ModelHost.GEMINI]
+
 
 def experiment(host: ModelHost, model: str) -> Experiment:
     config = ModelConfig(
@@ -57,11 +59,15 @@ class TestGeneratorHostsFilter(unittest.TestCase):
         specs = llm_evaluator.discover_evaluator_specs(
             model_hosts=[ModelHost.GEMINI], generator_hosts=[ModelHost.LLAMACPP])
         self.assertEqual([(s.key, s.self_eval, s.remote_eval_all) for s in specs],
-                         [("gemini__gemini-3-flash-preview", False, True)])
+                         [(f"gemini__{GEMINI_JUDGE}", False, True)])
 
-    def test_without_filter_the_remote_judge_also_judges_itself(self):
+    def test_without_filter_gemini_generations_add_a_self_judging_spec(self):
+        # the Gemini generator (gemini-3-flash-preview) differs from the Gemini judge, so it gets
+        # its own self-judging spec next to the judge that evaluates everything
         specs = llm_evaluator.discover_evaluator_specs(model_hosts=[ModelHost.GEMINI])
-        self.assertEqual([(s.key, s.self_eval) for s in specs], [("gemini__gemini-3-flash-preview", True)])
+        self.assertEqual(sorted((s.key, s.self_eval, s.remote_eval_all) for s in specs),
+                         sorted([("gemini__gemini-3-flash-preview", True, False),
+                                 (f"gemini__{GEMINI_JUDGE}", False, True)]))
 
 
 if __name__ == "__main__":
