@@ -5,6 +5,7 @@ from sentence_transformers import SentenceTransformer, util
 from transformers import BitsAndBytesConfig
 
 from uml_generator.domains.models import Experiment
+from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
 
 
 class CodeEmbedding:
@@ -40,8 +41,10 @@ class CodeEmbedding:
             experiments: list[Experiment],
             references: list[str],
     ) -> list[list[float]]:
+        # embed only the diagram, like the other metrics: raw outputs may carry markdown fences,
+        # explanations or continued prompt text (e.g. an invented next example) around it
         generated_diagrams = [
-            experiment.generated_diagram
+            PlantUMLExtractor.extract(experiment.generated_diagram)
             for experiment in experiments
         ]
 
