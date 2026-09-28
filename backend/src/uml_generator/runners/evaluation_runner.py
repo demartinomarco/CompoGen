@@ -105,11 +105,7 @@ def run_evaluation(
     *,
     skip_completed: bool = True,
     n_jobs: int = 1,
-    prefer: str = "processes",
 ) -> None:
-    """Evaluate the filtered experiments; with n_jobs > 1 in parallel workers (prefer="threads" for
-    evaluators that mostly wait on remote APIs). Each result is stored as soon as it arrives, so an
-    interrupted run resumes where it stopped."""
     experiments = load_all_experiments(experiment_root_dir)
     create_evaluations_root(eval_root_dir)
 
@@ -187,7 +183,7 @@ def run_evaluation(
     else:
         job_results = Parallel(
             n_jobs=n_jobs,
-            prefer=prefer,
+            prefer="processes",
             verbose=10,
             return_as="generator_unordered",
         )(delayed(_run_prepared_evaluation_worker)(item, evaluator) for item in pending)
