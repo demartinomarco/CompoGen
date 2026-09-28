@@ -501,9 +501,10 @@ def run_llm_evaluations(
     model_hosts: Iterable[ModelHost | str] | None = None,
     base_reference_indexes: Iterable[int] | None = None,
     generator_hosts: Iterable[ModelHost | str] | None = None,
+    n_jobs: int = 1,
 ) -> None:
     """Run the LLM judges of model_hosts (all by default) on the generated diagrams of
-    generator_hosts (all by default)."""
+    generator_hosts (all by default), with up to n_jobs concurrent requests per judge."""
     normalized_base_reference_indexes = (
         tuple(base_reference_indexes) if base_reference_indexes is not None else None
     )
@@ -522,5 +523,6 @@ def run_llm_evaluations(
             evaluator_name=make_evaluator_name(spec),
             evaluator=build_llm_evaluator(spec),
             skip_completed=True,
-            n_jobs=1,
+            n_jobs=n_jobs,
+            prefer="threads",  # judging is I/O-bound; threads share the client's rate limiter
         )
