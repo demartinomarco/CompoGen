@@ -6,3 +6,5 @@ experiments
 .DS_Store
 .copilot/
 .github/
+resources/models/
+results/

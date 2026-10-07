@@ -1,0 +1,16 @@
+@startuml
+[Auction Manager] --( Auction_I
+[Auction Manager] --( Item_Data_I
+[Auction Manager] --( Bidder_Data_I
+[Auction Manager] --( Bidding_I
+[Auction Manager] --( Statistics_I
+[Auction Organizer App] --( Auction_I
+[Auction Organizer App] --( Item_Data_I
+[Auction Assistant App] --( Bidding_I
+[Remote Bidder App] --( Bidding_I
+[Statistics App] --( Statistics_I
+[Item Data Handler] -- Item_Data_I
+[Bidder Data Handler] -- Bidder_Data_I
+[Bidding System] -- Bidding_I
+[Statistics Generator] -- Statistics_I
+@enduml

@@ -1,0 +1,82 @@
+@startuml
+
+[Web Frontend] -- Web_UI_I
+[Web Frontend] --( Store_API_I
+[Web Frontend] --( Auth_API_I
+[Web Frontend] --( Image_API_I
+[Web Frontend] --( Recommendation_API_I
+[Web Frontend] --( System_Status_I
+
+[API Gateway] -- Store_API_I
+[API Gateway] -- Auth_API_I
+[API Gateway] -- Image_API_I
+[API Gateway] -- Recommendation_API_I
+[API Gateway] -- System_Status_I
+[API Gateway] --( Session_Validation_I
+[API Gateway] --( Catalog_I
+[API Gateway] --( Order_I
+[API Gateway] --( User_Profile_I
+[API Gateway] --( Image_Delivery_I
+[API Gateway] --( Recommendation_I
+[API Gateway] --( Service_Discovery_I
+
+[Session Service] -- Session_Validation_I
+[Session Service] --( Credential_Validation_I
+[Session Service] --( Session_Store_I
+
+[Auth Service] -- Credential_Validation_I
+[Auth Service] --( User_Store_I
+[Auth Service] --( Password_Hashing_I
+
+[Crypto Service] -- Password_Hashing_I
+
+[Catalog Service] -- Catalog_I
+[Catalog Service] --( Product_Store_I
+[Catalog Service] --( Cache_I
+
+[Order Service] -- Order_I
+[Order Service] --( Order_Store_I
+[Order Service] --( Cache_I
+
+[User Service] -- User_Profile_I
+[User Service] --( User_Store_I
+[User Service] --( Cache_I
+
+[Recommendation Service] -- Recommendation_I
+[Recommendation Service] --( Recommendation_Data_I
+[Recommendation Service] --( Popularity_Data_I
+[Recommendation Service] --( Cache_I
+
+[Image Service] -- Image_Delivery_I
+[Image Service] --( Image_Store_I
+[Image Service] --( Image_Processing_I
+[Image Service] --( Cache_I
+
+[Image Processing Service] -- Image_Processing_I
+
+[Cache Cluster] -- Cache_I
+
+[Data Access Layer] -- Product_Store_I
+[Data Access Layer] -- User_Store_I
+[Data Access Layer] -- Order_Store_I
+[Data Access Layer] -- Recommendation_Data_I
+[Data Access Layer] -- Popularity_Data_I
+[Data Access Layer] -- Session_Store_I
+[Data Access Layer] -- Image_Store_I
+[Data Access Layer] --( Persistent_Storage_I
+
+[Persistent Storage] -- Persistent_Storage_I
+
+[Service Registry] -- Service_Discovery_I
+[Service Registry] --( Heartbeat_I
+
+[Catalog Service] --( Heartbeat_I
+[Order Service] --( Heartbeat_I
+[User Service] --( Heartbeat_I
+[Auth Service] --( Heartbeat_I
+[Session Service] --( Heartbeat_I
+[Recommendation Service] --( Heartbeat_I
+[Image Service] --( Heartbeat_I
+[API Gateway] --( Heartbeat_I
+
+@enduml

@@ -1,0 +1,19 @@
+@startuml
+[Notification Manager] --( Notifications_I
+[Notification Manager] -- Notif_Manager_I
+[Remote Part App] -- Notifications_I
+[Remote Part App] -- Participant_I
+[Remote Part App] --( Bid_Manager_I
+[Bid Manager] --( Notif_Manager_I
+[Bid Manager] -- Bid_Manager_I
+[Bid Manager] --( Panel_I
+[Bid Manager] --( Storage_I
+[Room Panel App] -- Panel_I
+[Auction Organizer App] --( Bid_Manager_I
+[Auction Organizer App] -- Organizer_I
+[Auction Organizer App] --( Auction_Manager_I
+[Auction Manager] -- Auction_Manager_I
+[Auction Manager] --( Storage_I
+[Storage Manager] -- Storage_I
+[Storage Manager] -- Info2_External_App_I
+@enduml

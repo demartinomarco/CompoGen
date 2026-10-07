@@ -378,11 +378,20 @@ def add_matrix_result(
             context.stats.matrix_values_written += 1
             continue
 
+        # Comparison matrices are matrix[reference][generated] (compute_pairwise_matrix,
+        # CodeEmbedding.compute_embedding_matrix): this run's scores are its column, one per
+        # reference, and the references are named by ref_names (or item_names when square).
+        reference_names = result.ref_names or item_names
+        values = [
+            reference_row[row_index] if row_index < len(reference_row) else None
+            for reference_row in matrix
+        ]
+
         for col_index, value in enumerate(values):
             compared_item = (
                 str(col_index)
-                if col_index >= len(item_names)
-                else item_names[col_index]
+                if col_index >= len(reference_names)
+                else reference_names[col_index]
             )
 
             column = f"{prefix}/{compared_item}"

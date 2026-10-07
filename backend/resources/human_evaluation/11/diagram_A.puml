@@ -1,0 +1,24 @@
+@startuml
+[Driver Interface] -- Driver_Interface_I
+[Copilot Core] -- Copilot_Core_I
+[Copilot Core] --( Sensor_Manager_I
+[Copilot Core] --( Feature_Coordinator_I
+[Sensor Manager] -- Sensor_Manager_I
+[Sensor Manager] -- Camera_Sensor_I
+[Sensor Manager] -- Lidar_Sensor_I
+[Feature Coordinator] -- Feature_Coordinator_I
+[Feature Coordinator] -- ALK_Feature_I
+[Feature Coordinator] -- ACC_Feature_I
+[Feature Coordinator] -- AEB_Feature_I
+[Feature Coordinator] -- Actuator_Command_Sender_I
+[ALK Feature] -- ALK_Feature_I
+[ACC Feature] -- ACC_Feature_I
+[AEB Feature] -- AEB_Feature_I
+[Actuator Command Sender] -- Actuator_Command_Sender_I
+[Actuator Command Sender] --( Actuator_Controller_I
+[Logger Consumer] -- Logger_Consumer_I
+[Logger Consumer] -- Data_Storage_I
+[Camera Sensor] -- Camera_Sensor_I
+[Lidar Sensor] -- Lidar_Sensor_I
+[Actuator Controller] -- Actuator_Controller_I
+@enduml

@@ -1,0 +1,19 @@
+@startuml
+[User App] -- User_App_I
+[User App] --( Video_Manager_I
+[Video Manager] -- Video_Manager_I
+[Video Manager] --( Data_Manager_I
+[Data Manager] -- Data_Manager_I
+[Stream Party Manager] -- Stream_Party_Manager_I
+[Stream Party Manager] --( Blackboard_Service_I
+[Blackboard Service] -- Blackboard_Service_I
+[Blackboard Service] --( Notification_Manager_I
+[Notification Manager] -- Notification_Manager_I
+[Notification Manager] -- Email_Service_I
+[Statistics Manager] -- Statistics_Manager_I
+[Statistics Manager] --( Suggestion_Manager_I
+[Suggestion Manager] -- Suggestion_Manager_I
+[Topic Modelling Factory] -- Topic_Modelling_Factory_I
+[Content Management System] -- Content_Management_System_I
+[External Streaming Services] -- External_Streaming_Services_I
+@enduml

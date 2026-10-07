@@ -1,0 +1,19 @@
+@startuml
+[Cashier] --( Authentication_I
+[ATM] --( Authentication_I
+[Coin Buyer] -- Authentication_I
+[Shop Clerk] --( Sales_Transaction_I
+[Analytics Service] --( Cost_Benefit_Analysis_I
+[Coin Emission System] -- Authentication_I
+[Coin Emission System] --( Coin_Buyer_Class_I
+[Coin Emission System] --( Money_Input_I
+[Coin Emission System] --( Coins_Output_I
+[Cashback System] -- Authentication_I
+[Cashback System] --( Money_Input_I
+[Cashback System] --( Coins_Output_I
+[Sales Tracking System] --( Transaction_Data_I
+[Paaspopcoin Core] --( Coin_Emission_I
+[Paaspopcoin Core] --( Cashback_I
+[Paaspopcoin Core] --( Sales_Tracking_I
+[Paaspopcoin Core] -- Analytics_Service_I
+@enduml

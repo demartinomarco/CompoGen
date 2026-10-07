@@ -1,0 +1,61 @@
+@startuml
+[Web Client] -- Meeting_Control_I
+[Web Client] --( Meeting_Control_I
+[Web Client] --( Media_Streaming_I
+[Web Client] --( Chat_I
+[Web Client] --( Whiteboard_I
+[Web Client] --( Presentation_I
+[Web Client] --( Recording_I
+[Web Client] --( Screen_Sharing_I
+
+[Meeting Manager] -- Meeting_Control_I
+[Meeting Manager] --( Auth_I
+[Meeting Manager] --( Session_State_I
+[Meeting Manager] --( Notification_I
+[Meeting Manager] --( Recording_I
+
+[Auth Gateway] -- Auth_I
+[Auth Gateway] --( External_Auth_I
+
+[Session State] -- Session_State_I
+[Session State] --( Persistence_I
+
+[Media Server] -- Media_Streaming_I
+[Media Server] --( Audio_Conferencing_I
+[Media Server] --( Video_Streaming_I
+[Media Server] --( Screen_Sharing_I
+
+[Audio Mixer] -- Audio_Conferencing_I
+[Video Mixer] -- Video_Streaming_I
+[Screen Share Processor] -- Screen_Sharing_I
+
+[Chat Service] -- Chat_I
+[Chat Service] --( Session_State_I
+
+[Whiteboard Service] -- Whiteboard_I
+[Whiteboard Service] --( Session_State_I
+
+[Presentation Service] -- Presentation_I
+[Presentation Service] --( Document_Conversion_I
+[Presentation Service] --( Session_State_I
+
+[Document Converter] -- Document_Conversion_I
+[Document Converter] --( File_Storage_I
+
+[Recording Service] -- Recording_I
+[Recording Service] --( Session_State_I
+[Recording Service] --( Media_Processing_I
+
+[Media Processor] -- Media_Processing_I
+[Media Processor] --( File_Storage_I
+
+[Notification Service] -- Notification_I
+[Notification Service] --( Session_State_I
+
+[Persistence] -- Persistence_I
+[Persistence] --( Database_I
+
+[File Storage] -- File_Storage_I
+
+[External Auth System] -- External_Auth_I
+@enduml
