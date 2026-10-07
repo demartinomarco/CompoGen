@@ -1,0 +1,14 @@
+@startuml
+[External Inputs Manager] --( GPS_I
+[External Inputs Manager] -- Vehicle_Status_I
+[External Inputs Manager] -- Touchscreen_Input_I
+[GPS Sensor] -- GPS_I
+[Vehicle Status Monitor] -- Vehicle_Status_I
+[Touchscreen Display] -- Touchscreen_Input_I
+[StreetParkHelper] --( Parking_Place_Manager_I
+[Parking Place Manager] -- Parking_Place_Manager_I
+[Parking Place Manager] --( Notification_Handling_I
+[Notification Handler] -- Notification_Handling_I
+[Notification Handler] --( Map_Displaying_I
+[Map Display] -- Map_Displaying_I
+@enduml

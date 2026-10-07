@@ -1,0 +1,20 @@
+@startuml
+[User App] -- User_App_I
+[User App] --( User_Manager_I
+[User App] --( Kitchen_Manager_I
+[User App] --( Order_Manager_I
+[User Manager] -- User_Manager_I
+[User Manager] --( Data_Manager_I
+[Kitchen Manager] -- Kitchen_Manager_I
+[Kitchen Manager] --( Suggestion_Manager_I
+[Kitchen Manager] --( Data_Manager_I
+[Suggestion Manager] -- Suggestion_Manager_I
+[Suggestion Manager] --( Data_Manager_I
+[Order Manager] -- Order_Manager_I
+[Order Manager] -- Order_Manager2_Factory_I
+[Order Manager] --( Data_Manager_I
+[Order Manager] --( Notification_Manager_I
+[Notification Manager] -- Notification_Manager_I
+[Notification Manager] -- Email_Service_I
+[Data Manager] -- Data_Manager_I
+@enduml

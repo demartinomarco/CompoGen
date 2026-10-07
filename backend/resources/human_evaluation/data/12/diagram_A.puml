@@ -1,0 +1,23 @@
+@startuml
+[User App] --( Book_I
+[User App] --( Community_I
+[User App] --( Notification_I
+[User App] -- Borrow_I
+[Community Manager] -- Community_I
+[Community Manager] --( User_Management_I
+[Book Management Service] -- Book_I
+[Book Management Service] --( Availability_I
+[Book Management Service] --( Lending_History_I
+[Location Service] -- Location_Data_I
+[Community Creation Service] -- Community_I
+[Community Creation Service] --( Location_Data_I
+[Discussion Forum] -- Discussion_I
+[Discussion Forum] --( Book_I
+[Notification Handler] -- Notification_I
+[Storage System] -- Book_Data_I
+[Storage System] -- Community_Data_I
+[Storage System] -- User_Data_I
+[Lending Management] -- Borrow_I
+[Lending Management] --( Book_I
+[Lending Management] --( User_Data_I
+@enduml

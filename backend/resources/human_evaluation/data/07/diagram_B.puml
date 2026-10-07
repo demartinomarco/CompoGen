@@ -1,0 +1,20 @@
+@startuml
+[User Client] --( Task_Submission_I
+[Mission Planner] -- Task_Submission_I
+[Mission Planner] --( Area_Grid_Model_I
+[Site Mapping Service] -- Area_Grid_Model_I
+[Mission Planner] --( Task_Queue_I
+[Shared Task Space] -- Task_Queue_I
+[Robot Agent] --( Task_Queue_I
+[Robot Agent] --( Robot_Sensors_I
+[Robot Platform] -- Robot_Sensors_I
+[Robot Agent] --( Robot_Task_Control_I
+[Robot Platform] -- Robot_Task_Control_I
+[Robot Agent] --( Robot_Connectivity_I
+[Connection Link] -- Robot_Connectivity_I
+[Shared Task Space] --( Task_Progress_Update_I
+[Mission Planner] -- Task_Progress_Update_I
+[Robot Agent] -- Task_Progress_Update_I
+[Robot Agent] --( Base_Station_Service_I
+[Base Station] -- Base_Station_Service_I
+@enduml

@@ -1,0 +1,36 @@
+@startuml
+[Coin Emission Service] -- Coin_Emission_I
+[Coin Emission Service] --( Authentication_I
+[Coin Emission Service] --( Discount_Application_I
+[Coin Emission Service] --( Transaction_Processing_I
+
+[Cash Back Service] -- Cash_Back_I
+[Cash Back Service] --( Authentication_I
+[Cash Back Service] --( Discount_Application_I
+[Cash Back Service] --( Transaction_Processing_I
+
+[Transaction Tracking Service] -- Transaction_Tracking_I
+[Transaction Tracking Service] --( Authentication_I
+[Transaction Tracking Service] --( Transaction_Processing_I
+
+[Authentication Service] -- Authentication_I
+
+[Discount Service] -- Discount_Application_I
+
+[Transaction Processor] -- Transaction_Processing_I
+
+[Analytics Connector] --( Analytics_Service_I
+
+[ATM Interface] --( Coin_Emission_I
+[ATM Interface] --( Cash_Back_I
+[ATM Interface] --( Authentication_I
+
+[Cashier Desk Interface] --( Coin_Emission_I
+[Cashier Desk Interface] --( Cash_Back_I
+[Cashier Desk Interface] --( Authentication_I
+
+[Shop Clerk Interface] --( Transaction_Tracking_I
+[Shop Clerk Interface] --( Authentication_I
+
+[Third Party Analytics] -- Analytics_Service_I
+@enduml

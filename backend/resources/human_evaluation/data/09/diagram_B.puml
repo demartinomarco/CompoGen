@@ -1,0 +1,14 @@
+@startuml
+[Student App] -- Student_App_I
+[Student App] --( Profile_Manager_I
+[Student App] --( Request_Manager_I
+[Profile Manager] -- Profile_Manager_I
+[Profile Manager] --( Data_Manager_I
+[Request Manager] -- Request_Manager_I
+[Request Manager] --( Matching_Engine_I
+[Matching Engine] -- Matching_Engine_I
+[Matching Engine] --( Data_Manager_I
+[Data Manager] -- Data_Manager_I
+[Notification Service] -- Notification_Service_I
+[Matching Engine] -- Notification_Service_I
+@enduml
