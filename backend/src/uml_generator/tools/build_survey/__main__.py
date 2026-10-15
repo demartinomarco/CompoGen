@@ -136,8 +136,8 @@ COMPARISON_GROUP_NAME = "Architectural view comparisons ({position}/{total})"
 SPECIFICATION_HEADING = "<p><strong>Specification:</strong></p>"
 COMPARISON_QUESTION = ("Considering the provided specification, which diagram better represents "
                        "the intended software architecture?")
-COMPARISON_HINT = ("The diagrams are wider than the page: scroll sideways inside a frame to see "
-                   "the whole diagram.")
+DIAGRAM_HINT = ("This diagram is wider than the page: scroll sideways inside the frame below to see "
+                "all of it.")
 COMPARISON_ANSWERS = (
     ("A", "Diagram A"),
     ("B", "Diagram B"),
@@ -248,13 +248,15 @@ def image_source(triplet_dir: Path, triplet_id: str, side: str, images: str) -> 
 
 
 def diagram_frame(side: str, source: str) -> str:
-    """A diagram at its natural size in a scrollable frame.
+    """A diagram at its natural size in a scrollable frame, under its title and scrolling hint.
 
     The renderings are up to 4000 pixels wide and under 200 high, so scaling them to the page
-    width would make the component names unreadable.
+    width would make the component names unreadable. The hint sits between the title and the frame
+    of every diagram, where a rater cannot start reading the diagram without passing it.
     """
     label = f"Diagram {side}"
     return (f"<p><strong>{label}</strong></p>\n"
+            f"<p><em>{DIAGRAM_HINT}</em></p>\n"
             f'<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; '
             f'margin-bottom: 1.5em;">'
             f'<img src="{source}" alt="{label}" '
@@ -267,8 +269,7 @@ def comparison_group(triplet_dir: Path, triplet_id: str, specification: str, pos
         code=f"T{triplet_id}",
         text="\n".join([f"<p>{COMPARISON_QUESTION}</p>",
                         *(diagram_frame(side, image_source(triplet_dir, triplet_id, side, images))
-                          for side in ("A", "B")),
-                        f"<p><em>{COMPARISON_HINT}</em></p>"]),
+                          for side in ("A", "B"))]),
         answers=tuple(Answer(code, text) for code, text in COMPARISON_ANSWERS),
     )
     return Group(name=COMPARISON_GROUP_NAME.format(position=position, total=total),
