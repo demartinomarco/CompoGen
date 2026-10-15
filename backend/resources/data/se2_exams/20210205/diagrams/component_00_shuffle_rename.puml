@@ -1,0 +1,20 @@
+@startuml
+[Forum Orchestrator] --( Storage_Repository_I
+[Forum Orchestrator] -- Forum_Interaction_I
+[Member Interface Client] --( Inventory_Control_I
+[Neighborhood Hub Controller] -- Storage_Repository_I
+[Member Interface Client] --( Forum_Interaction_I
+[Identity Coordinator] --( Storage_Repository_I
+[Alert Dispatcher] --( Member_Alert_I
+[Identity Coordinator] -- Identity_Management_I
+[Inventory Registry] -- Inventory_Control_I
+[Alert Dispatcher] -- Messaging_Broker_I
+[Member Interface Client] -- Member_Alert_I
+[Inventory Registry] --( Storage_Repository_I
+[Member Interface Client] --( Identity_Management_I
+[Forum Orchestrator] --( Messaging_Broker_I
+[Persistence Layer] -- Storage_Repository_I
+[Neighborhood Hub Controller] --( Group_Administration_I
+[Member Interface Client] -- Membership_Access_I
+[Member Interface Client] --( Group_Administration_I
+@enduml

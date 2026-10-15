@@ -25,6 +25,7 @@ class _BackoffState:
     attempt: int = 0
 
     def next_delay_seconds(self, base: float = 1.0, cap: float = 60.0) -> float:
+        # full-jitter exponential backoff
         """Calculates the next delay using full-jitter exponential backoff.
 
         Args:
@@ -34,14 +35,14 @@ class _BackoffState:
         Returns:
             A random float between 0 and the calculated exponential delay.
         """
-        # full-jitter exponential backoff
         delay = min(cap, base * (2 ** self.attempt))
         self.attempt += 1
         return random.uniform(0.0, delay)
 
 
 class _SharedRateLimiter:
-    """Small process-local limiter shared by one client instance.
+    """
+    Small process-local limiter shared by one client instance.
 
     It does not know provider quotas by itself.
     It only stores a 'don't call before' timestamp updated from:
@@ -121,45 +122,51 @@ def _parse_retry_after_seconds(value: str | None) -> float | None:
 
 
 def _parse_openai_reset_duration_seconds(value: str | None) -> float | None:
-    """Parses OpenAI's x-ratelimit-reset duration strings.
-
-    Expected format: 'HH:MM:SS.mmm'
-
-    Args:
-        value: The raw duration string from the header.
-
-    Returns:
-        The duration in total seconds, or None if parsing fails.
+    """
+    OpenAI reset headers are durations such as:
+      '17ms'
+      '1s'
+      '6m12s'
+      '1h2m3s'
     """
     if not value:
         return None
-    match = re.fullmatch(r"(\d+):(\d+):(\d+)\.(\d+)", value)
+
+    value = value.strip().lower()
+    pattern = re.compile(r"(?:(?P<h>\d+)h)?(?:(?P<m>\d+)m)?(?:(?P<s>\d+)s)?(?:(?P<ms>\d+)ms)?$")
+    match = pattern.fullmatch(value)
     if not match:
         return None
-    hours, minutes, seconds, millis = map(int, match.groups())
+
+    hours = int(match.group("h") or 0)
+    minutes = int(match.group("m") or 0)
+    seconds = int(match.group("s") or 0)
+    millis = int(match.group("ms") or 0)
+
     return hours * 3600 + minutes * 60 + seconds + millis / 1000.0
 
 
 def _parse_google_retry_seconds_from_message(message: str | None) -> float | None:
-    """Extracts retry seconds from a Google API error message.
-
-    Looks for patterns like 'retry after X seconds'.
-
-    Args:
-        message: The error message string.
-
-    Returns:
-        The extracted seconds as a float, or None if no pattern is found.
+    """
+    Handles messages like:
+      'retry in 12 seconds'
+      'Please try again in 8.5s'
+      'Please try again later'
     """
     if not message:
         return None
-    match = re.search(r"retry after (\d+(?:\.\d+)?) seconds", message, re.IGNORECASE)
-    if not match:
-        return None
-    try:
-        return float(match.group(1))
-    except ValueError:
-        return None
+
+    patterns = [
+        r"retry\s+in\s+(\d+(?:\.\d+)?)\s*seconds?",
+        r"try again in\s+(\d+(?:\.\d+)?)\s*seconds?",
+        r"try again in\s+(\d+(?:\.\d+)?)\s*s\b",
+    ]
+    lowered = message.lower()
+    for pattern in patterns:
+        match = re.search(pattern, lowered)
+        if match:
+            return float(match.group(1))
+    return None
 
 
 def _safe_header_get(headers: Mapping[str, str] | None, key: str) -> str | None:

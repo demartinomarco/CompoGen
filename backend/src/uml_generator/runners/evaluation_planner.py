@@ -51,7 +51,7 @@ class EvaluationPlanEvent:
 
 _EVALUATION_PLAN_EVENT_ADAPTER = TypeAdapter(EvaluationPlanEvent)
 _PLAN_CACHE: list["EvaluationPlanEvent"] = []
-_COMPLETED_EVALUATION_CACHE: set[tuple[str, str]] | None = None
+_COMPLETED_EVALUATION_CACHE: dict[tuple[str, str], datetime] | None = None
 
 
 def _plan_path(root_dir: Path) -> Path:
@@ -139,36 +139,43 @@ def append_evaluation_plan_event(
 
     global _COMPLETED_EVALUATION_CACHE
     if event == "completed" and _COMPLETED_EVALUATION_CACHE is not None:
-        _COMPLETED_EVALUATION_CACHE.add(
-            (plan_event.eval_id, stable_json(plan_event.eval_config))
-        )
+        key = (plan_event.eval_id, stable_json(plan_event.eval_config))
+        completed_at = datetime.fromisoformat(plan_event.time)
+        previous = _COMPLETED_EVALUATION_CACHE.get(key)
+        if previous is None or completed_at > previous:
+            _COMPLETED_EVALUATION_CACHE[key] = completed_at
 
     with plan_path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(plan_event, ensure_ascii=False, default=json_default))
         f.write("\n")
 
 
-def _completed_evaluation_keys(root_dir: Path) -> set[tuple[str, str]]:
-    """Retrieves the set of completed evaluation keys (id, config).
-
-    Args:
-        root_dir: The root directory of the evaluation output.
-
-    Returns:
-        A set of tuples containing the evaluation ID and stable JSON config.
-    """
+def _completed_evaluation_times(root_dir: Path) -> dict[tuple[str, str], datetime]:
+    """(eval_id, eval_config) -> time of the most recent completed evaluation."""
     global _COMPLETED_EVALUATION_CACHE
 
     if _COMPLETED_EVALUATION_CACHE is not None:
         return _COMPLETED_EVALUATION_CACHE
 
-    _COMPLETED_EVALUATION_CACHE = {
-        (plan_event.eval_id, stable_json(plan_event.eval_config))
-        for plan_event in _load_plan_events(root_dir)
-        if plan_event.event == "completed"
-    }
+    _COMPLETED_EVALUATION_CACHE = {}
+    for plan_event in _load_plan_events(root_dir):
+        if plan_event.event != "completed":
+            continue
+        key = (plan_event.eval_id, stable_json(plan_event.eval_config))
+        completed_at = datetime.fromisoformat(plan_event.time)
+        previous = _COMPLETED_EVALUATION_CACHE.get(key)
+        if previous is None or completed_at > previous:
+            _COMPLETED_EVALUATION_CACHE[key] = completed_at
 
     return _COMPLETED_EVALUATION_CACHE
+
+
+def _newest_experiment_date(eval_unit: EvaluationUnit) -> datetime | None:
+    experiments = getattr(eval_unit, "experiments", None)
+    if experiments is None:
+        experiment = getattr(eval_unit, "experiment", None)
+        experiments = [experiment] if experiment is not None else []
+    return max((e.date for e in experiments), default=None)
 
 
 def evaluation_exists(
@@ -189,6 +196,12 @@ def evaluation_exists(
     Returns:
         True if the evaluation exists and was completed, False otherwise.
     """
-    expected_eval_id = generate_eval_id(evaluator_name, eval_unit)
-    expected_config = stable_json(eval_config)
-    return (expected_eval_id, expected_config) in _completed_evaluation_keys(root_dir)
+    key = (generate_eval_id(evaluator_name, eval_unit), stable_json(eval_config))
+    completed_at = _completed_evaluation_times(root_dir).get(key)
+    if completed_at is None:
+        return False
+
+    # Evaluation ids only name the group and run, not the generation attempt: an evaluation
+    # completed before the (latest) generated diagram was written scored an older diagram.
+    newest_experiment = _newest_experiment_date(eval_unit)
+    return newest_experiment is None or completed_at >= newest_experiment

@@ -37,6 +37,7 @@ class PromptBuilder(ABC):
 
     Defines the interface for building a PromptRequest given a context and model config.
     """
+
     @abstractmethod
     def build(self, context: PromptContext, config: ModelConfig) -> PromptRequest:
         """Builds a prompt request.
@@ -56,6 +57,7 @@ class JinjaPromptBuilder(PromptBuilder, ABC):
 
     Handles common logic for loading templates, grammar files, and rendering strings.
     """
+
     def __init__(
         self,
         template_path: Path,
@@ -97,6 +99,8 @@ class JinjaPromptBuilder(PromptBuilder, ABC):
             A dictionary of variables for rendering.
         """
         variables = dict(context.variables)
+        variables["grammar"] = self._load_grammar() if config.grammar_prompting else None
+        variables["supports_system_message"] = config.supports_system_prompt
         return variables
 
     def _render_string(self, context: PromptContext, config: ModelConfig) -> str:
@@ -119,6 +123,7 @@ class JinjaPromptBuilder(PromptBuilder, ABC):
 class JinjaTextPromptBuilder(JinjaPromptBuilder):
     """Prompt builder that renders templates as plain text.
     """
+
     def build(self, context: PromptContext, config: ModelConfig) -> PromptRequest:
         """Builds a text-based prompt request.
 
@@ -144,6 +149,7 @@ class JinjaTextPromptBuilder(JinjaPromptBuilder):
 class JinjaChatPromptBuilder(JinjaPromptBuilder):
     """Prompt builder that renders templates into a sequence of chat messages.
     """
+
     def build(self, context: PromptContext, config: ModelConfig) -> PromptRequest:
         """Builds a chat-based prompt request.
 

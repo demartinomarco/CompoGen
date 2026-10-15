@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-\"\"\"Module for running UML generation experiments using remote LLM providers.\"\"\"
+"""Module for running UML generation experiments using remote LLM providers."""
 
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Callable, Iterable, Sequence
 
 from uml_generator.domains.models import (
     GeminiParams,
@@ -28,14 +28,14 @@ root = Path("experiments")
 
 
 def build_group_id(cfg: ModelConfig) -> str:
-    \"\"\"Builds a unique group identifier for a model configuration.
+    """Builds a unique group identifier for a model configuration.
 
     Args:
         cfg: The model configuration.
 
     Returns:
         A string identifier representing the group.
-    \"\"\"
+    """
     return (
         f"{cfg.model_host.value}__"
         f"{cfg.model}__"
@@ -45,14 +45,14 @@ def build_group_id(cfg: ModelConfig) -> str:
 
 
 def build_run_id(cfg: ModelConfig) -> str:
-    \"\"\"Builds a unique run identifier for a specific model configuration and seed.
+    """Builds a unique run identifier for a specific model configuration and seed.
 
     Args:
         cfg: The model configuration.
 
     Returns:
         A string identifier representing the run.
-    \"\"\"
+    """
     return f"{cfg.dataset_item}__seed-{cfg.seed}"
 
 
@@ -60,14 +60,14 @@ def _make_openai_params(
     *,
     temperature: float = 0,
 ) -> OpenAIParams:
-    \"\"\"Creates OpenAI parameters.
+    """Creates OpenAI parameters.
 
     Args:
         temperature: The sampling temperature. Defaults to 0.
 
     Returns:
         The OpenAI parameters.
-    \"\"\"
+    """
     return OpenAIParams(
         temperature=temperature,
     )
@@ -78,7 +78,7 @@ def _make_gemini_params(
     temperature: float = 1.0,
     top_k: int = 1,
 ) -> GeminiParams:
-    \"\"\"Creates Gemini parameters.
+    """Creates Gemini parameters.
 
     Args:
         temperature: The sampling temperature. Defaults to 1.0.
@@ -86,7 +86,7 @@ def _make_gemini_params(
 
     Returns:
         The Gemini parameters.
-    \"\"\"
+    """
     return GeminiParams(
         temperature=temperature,
         top_k=top_k,
@@ -98,7 +98,7 @@ def _make_mistral_params(
     temperature: float = 0,
     stop: list[str] | None = None,
 ) -> MistralParams:
-    \"\"\"Creates Mistral parameters.
+    """Creates Mistral parameters.
 
     Args:
         temperature: The sampling temperature. Defaults to 0.
@@ -106,7 +106,7 @@ def _make_mistral_params(
 
     Returns:
         The Mistral parameters.
-    \"\"\"
+    """
     return MistralParams(
         temperature=temperature,
         stop=stop,
@@ -114,14 +114,14 @@ def _make_mistral_params(
 
 
 def _all_remote_models() -> list[tuple[ModelHost, str, PromptFormat, bool]]:
-    \"\"\"Returns a list of all supported remote models and their configurations.
+    """Returns a list of all supported remote models and their configurations.
 
     Returns:
         A list of tuples containing model host, model name, prompt format, and system prompt support.
-    \"\"\"
+    """
     return [
         (ModelHost.OPENAI, "gpt-5.2-2025-12-11", PromptFormat.CHAT, True),
-        (ModelHost.GEMINI, "gemini-3-flash-preview", PromptFormat.CHAT, True),
+        (ModelHost.GEMINI, "gemini-3.1-flash-lite", PromptFormat.CHAT, True),
         (ModelHost.MISTRAL, "mistral-large-2512", PromptFormat.CHAT, True),
     ]
 
@@ -129,14 +129,14 @@ def _all_remote_models() -> list[tuple[ModelHost, str, PromptFormat, bool]]:
 def generate_remote_runs(
     enabled_hosts: Sequence[ModelHost],
 ) -> Iterable[ModelConfig]:
-    \"\"\"Generates a sequence of model configurations for remote runs.
+    """Generates a sequence of model configurations for remote runs.
 
     Args:
         enabled_hosts: A sequence of model hosts to enable.
 
     Yields:
         Model configurations for each combination of seed, model, dataset item, grammar prompting, and few-shot count.
-    \"\"\"
+    """
     enabled_hosts_set = set(enabled_hosts)
     models = [
         (model_host, model, prompt_format, supports_system)
@@ -184,15 +184,9 @@ def generate_remote_runs(
 
 def run_remote_experiments(
     enabled_hosts: Sequence[ModelHost],
+    config_filter: Callable[[ModelConfig], bool] | None = None,
 ) -> None:
-    \"\"\"Executes remote UML generation experiments.
-
-    Args:
-        enabled_hosts: A sequence of model hosts to enable for the experiments.
-
-    Raises:
-        ValueError: If no hosts are enabled or if an unsupported host is provided.
-    \"\"\"
+    """Run the remote generation grid for the enabled hosts, or only the configs accepted by config_filter."""
     enabled_hosts_set = set(enabled_hosts)
 
     if not enabled_hosts_set:
@@ -229,9 +223,14 @@ def run_remote_experiments(
 
     run_experiments(
         root_dir=root,
-        config_generator=lambda: generate_remote_runs(enabled_hosts),
+        config_generator=lambda: (
+            generate_remote_runs(enabled_hosts)
+            if config_filter is None
+            else filter(config_filter, generate_remote_runs(enabled_hosts))
+        ),
         run_id_fn=build_run_id,
         group_id_fn=build_group_id,
         executor=chat_executor,
-        skip_completed=False,
+        # resume after an interruption instead of regenerating (and paying for) completed runs
+        skip_completed=True,
     )

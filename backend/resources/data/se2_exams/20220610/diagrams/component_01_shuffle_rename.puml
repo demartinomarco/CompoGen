@@ -1,0 +1,17 @@
+@startuml
+[Autonomous Vehicle Logic] --( Global_Task_Registry_I
+[Access Security Module] -- Credential_Validation_I
+[Autonomous Vehicle Logic] --( Device_Capability_I
+[Task Orchestration Hub] --( Mission_Specification_I
+[Access Security Module] --( Account_Profile_I
+[Physical Sensor Suite] -- Device_Capability_I
+[Task Orchestration Hub] -- Global_Task_Registry_I
+[Mission Workload Splitter] -- Work_Assignment_I
+[Persistence Layer] -- Account_Profile_I
+[Mission Workload Splitter] --( Global_Task_Registry_I
+[Mission Workload Splitter] --( Site_Mapping_I
+[Persistence Layer] -- Site_Mapping_I
+[Pompeii Mission Control] --( Credential_Validation_I
+[Pompeii Mission Control] --( Work_Assignment_I
+[Persistence Layer] -- Mission_Specification_I
+@enduml

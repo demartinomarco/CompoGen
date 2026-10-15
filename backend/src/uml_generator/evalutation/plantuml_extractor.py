@@ -4,12 +4,13 @@ This module provides utilities to identify and isolate PlantUML diagram blocks
 (delimited by @startuml and @enduml) from strings, typically produced by LLMs.
 """
 
-
 class PlantUMLExtractor:
-    """Extracts PlantUML diagrams from raw LLM output.
+    """
+    Extracts PlantUML diagrams from raw LLM output.
 
-    Provides methods to extract a single diagram, all diagrams, or the most
-    relevant last diagram from a given text.
+    - extract(): preserves existing behavior, returning the first diagram-like block.
+    - extract_all(): returns all diagram-like blocks.
+    - extract_last(): returns the last complete diagram if possible, otherwise the last partial one.
     """
 
     START_TOKEN = "@startuml"
@@ -32,16 +33,17 @@ class PlantUMLExtractor:
         if not text:
             return text
 
-        start_idx = text.lower().find(cls.START_TOKEN)
+        start_idx = text.lower().find(PlantUMLExtractor.START_TOKEN)
         if start_idx == -1:
             return text.strip()
 
         trimmed = text[start_idx:]
 
-        end_idx = trimmed.lower().find(cls.END_TOKEN)
+        end_idx = trimmed.lower().find(PlantUMLExtractor.END_TOKEN)
         if end_idx == -1:
             return trimmed.strip()
 
+        # Include the full "@enduml"
         end_idx += len(PlantUMLExtractor.END_TOKEN)
         return trimmed[:end_idx].strip()
 

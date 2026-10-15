@@ -1,0 +1,17 @@
+@startuml
+[Maneuver Orchestrator] --( Hardware_Control_Bridge_I
+[Velocity Regulation Engine] -- Autonomous_Strategy_I
+[Maneuver Orchestrator] -- Payload_Transmission_I
+[Telemetry Archiver] -- Payload_Transmission_I
+[Path Alignment Module] -- Autonomous_Strategy_I
+[Collision Avoidance Logic] -- Autonomous_Strategy_I
+[Perception Gateway] --( Payload_Transmission_I
+[Perception Gateway] -- Environment_Ingestion_I
+[Maneuver Orchestrator] --( Autonomous_Strategy_I
+[Perception Gateway] --( Data_Source_I
+[Perception Gateway] --( Driver_Input_Interface_I
+[Command Dispatcher] --( Physical_Execution_I
+[Perception Gateway] -- Driver_Tactile_Feedback_I
+[Perception Gateway] -- System_Activation_Toggle_I
+[Command Dispatcher] -- Hardware_Control_Bridge_I
+@enduml

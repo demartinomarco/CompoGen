@@ -1,9 +1,11 @@
-# uml_generator/presets/evaluation/graph_similarity_mask.py
 """Module for computing graph similarity masks for UML diagram evaluation."""
 
+# uml_generator/presets/evaluation/graph_similarity_mask.py
 from __future__ import annotations
+
 import math
 from dataclasses import dataclass
+
 from joblib import Parallel, delayed
 
 from uml_generator.domains.evaluation_models import EvaluationConfig
@@ -119,36 +121,38 @@ def _compute_mask_for_experiment(
 ) -> tuple[str, list[list[float | None]] | None]:
     """Compute the similarity mask for a single experiment.
 
-    Args:
-        experiment: The experiment to compute the mask for.
-        reference_selector: Selector to identify the reference diagram.
-        masker: The GraphSimilarityMask instance used for computation.
+    Returns (dataset_item_name, mask_list), where mask_list is None when the
+    reference is unavailable (caller should skip the item entirely) and
+    [[None]] when parsing fails.
 
-    Returns:
-        A tuple containing the dataset item name and the similarity matrix (or None).
+    This is a module-level function so joblib threads can call it without
+    pickling a closure.  The masker is shared across threads; PyTorch
+    read-only inference releases the GIL and is thread-safe.
     """
-    dataset_item = get_dataset_item(experiment.dataset_item_id)
-    if dataset_item is None:
-        return experiment.dataset_item_name, None
+    dataset_item_name = experiment.model_config.dataset_item
+    item = get_dataset_item(dataset_item_name)
+    reference = reference_selector(item)
 
-    ref_experiment = reference_selector.select(experiment)
-    if ref_experiment is None:
-        return experiment.dataset_item_name, None
+    if reference is None:
+        return dataset_item_name, None
 
-    ref_text = ref_experiment.generated_text
-    exp_text = experiment.generated_text
+    generated_graph = parse_graph(experiment.generated_diagram)
+    reference_graph = parse_graph(reference)
 
-    ref_graph = parse_graph(ref_text)
-    exp_graph = parse_graph(exp_text)
+    if generated_graph is None or reference_graph is None:
+        return dataset_item_name, [[None]]
 
-    if ref_graph is None or exp_graph is None:
-        return experiment.dataset_item_name, None
+    mask = masker.compute_mask(
+        first_graph=generated_graph,
+        second_graph=reference_graph,
+    )
 
-    mask_list = masker.compute_mask(ref_graph, exp_graph)
+    mask_list = mask.float().cpu().numpy().tolist()
     return dataset_item_name, sanitize_matrix(mask_list)
 
 
 def make_mask_evaluator(
+    *,
     masker: GraphSimilarityMask,
     reference_selector: ReferenceSelector,
     n_jobs: int = -1,
@@ -190,6 +194,7 @@ def make_mask_evaluator(
 
 
 def run_graph_similarity_mask(
+    *,
     mask_spec: MaskSpec,
     embedding_model: str,
 ) -> None:

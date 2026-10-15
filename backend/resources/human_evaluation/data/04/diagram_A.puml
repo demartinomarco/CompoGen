@@ -1,0 +1,18 @@
+@startuml
+[User Interface] -- User_I
+[User Interface] --( Authentication_I
+[User Interface] --( Session_Management_I
+[Business Logic Layer] -- Business_Logic_Layer_I
+[Business Logic Layer] -- BBB_Web_I
+[Business Logic Layer] --( Metadata_Storage_I
+[Business Logic Layer] --( File_Storage_I
+[Metadata Storage] -- Metadata_Storage_I
+[File Storage] -- File_Storage_I
+[Database] -- Database_I
+[Watermarking Service] -- Watermarking_Service_I
+[Watermarking Service] --( Audio_Processing_I
+[Audio Processing] -- Audio_Processing_I
+[Upload Component] -- Upload_Component_I
+[Download Component] -- Download_Component_I
+[Session Management] -- Session_Management_I
+@enduml

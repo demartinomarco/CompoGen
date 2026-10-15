@@ -1,0 +1,18 @@
+@startuml
+[Institution Dashboard] --( Admissions_Review_I
+[Enrollment Coordinator] -- Enrollment_Access_I
+[Guardian Portal] --( Enrollment_Access_I
+[Institution Dashboard] --( Institution_Control_I
+[Alert Dispatcher] -- Messaging_Service_I
+[Enrollment Coordinator] -- Admissions_Review_I
+[Enrollment Coordinator] --( Repository_Access_I
+[Institution Dashboard] --( Account_Registry_I
+[Platform Governance Console] --( Account_Registry_I
+[Identity Registry Service] --( Account_Registry_I
+[Alert Dispatcher] --( Mail_Transport_I
+[Data Persistence Layer] -- Repository_Access_I
+[Guardian Portal] --( Guardian_Interaction_I
+[Enrollment Coordinator] --( Messaging_Service_I
+[Platform Governance Console] --( Platform_Governance_I
+[Guardian Portal] --( Account_Registry_I
+@enduml

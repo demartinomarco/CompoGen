@@ -1,0 +1,32 @@
+@startuml
+[User Interface] --( User_Interface_I
+[User Interface] --( Auth_Cart_I
+[User Interface] --( Feedback_Management_I
+[User Interface] --( Notification_I
+[User Interface] --( Data_Storage_I
+[User Interface] --( Session_Handler_I
+[Session Handler] -- Session_Handler_I
+[Session Handler] --( Auth_Cart_I
+[Auth Cart] -- Auth_Cart_I
+[Auth Cart] --( Persistence_I
+[Feedback Management] -- Feedback_Management_I
+[Feedback Management] --( Business_Layer_I
+[Business Layer] -- Business_Layer_I
+[Business Layer] --( Data_Storage_I
+[Business Layer] --( Validation_Service_I
+[Validation Service] -- Validation_Service_I
+[Validation Service] --( Persistence_I
+[Persistence] -- Persistence_I
+[Notification Manager] -- Notification_I
+[Notification Manager] --( Email_Sender_I
+[Email Sender] -- Email_Sender_I
+[Data Storage] -- Data_Storage_I
+[Data Storage] --( Persistence_I
+[Admin API] -- Admin_API_I
+[Admin API] --( Data_Storage_I
+[Admin API] --( Business_Layer_I
+[Test Framework] -- Test_Framework_I
+[Test Framework] --( Business_Layer_I
+[Test Framework] --( User_Interface_I
+[Test Framework] --( Data_Storage_I
+@enduml

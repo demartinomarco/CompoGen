@@ -1,0 +1,22 @@
+@startuml
+[Matching Engine] --( Push_Match_I
+[Authentication Service] -- Authentication_I
+[Request Service] --( Request_Data_I
+[Application Client] --( Profile_I
+[Notification Gateway] -- Notification_I
+[Request Service] -- Request_I
+[Request Service] --( Match_I
+[Matching Engine] -- Match_I
+[Authentication Service] --( User_Data_I
+[Notification Gateway] --( User_Data_I
+[Data Storage] -- Request_Data_I
+[Notification Gateway] --( Alert_I
+[Application Client] --( Request_I
+[Notification Gateway] -- Push_Match_I
+[Application Client] --( Notification_I
+[Data Storage] -- User_Data_I
+[Student Profile Service] -- Profile_I
+[Student Profile Service] --( User_Data_I
+[Application Client] --( Authentication_I
+[Application Client] -- Alert_I
+@enduml

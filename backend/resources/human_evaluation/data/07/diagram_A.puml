@@ -1,0 +1,12 @@
+@startuml
+[Operator UI] --( End_User_I
+[Orchestrator] -- End_User_I
+[Orchestrator] --( Insert_And_Get_I
+[Shared Space] -- Insert_And_Get_I
+[Robot Task Engine] --( Insert_And_Get_I
+[Robot Task Engine] --( Camera_I
+[Robot Task Engine] --( Humidity_S_I
+[Robot Task Engine] --( GPS_I
+[Robot Task Engine] --( Battery_Check_I
+[Robot Task Engine] --( Robot_Control_System_I
+@enduml

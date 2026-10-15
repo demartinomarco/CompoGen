@@ -1,0 +1,22 @@
+@startuml
+[Third Party Analytics] --( Analytics_Data_I
+[Authentication Service] --( User_Data_I
+[Data Storage] -- Shop_Data_I
+[Authentication Service] -- Authentication_I
+[Shop Clerks App] --( Shop_Sale_I
+[Data Storage] -- User_Data_I
+[Data Storage] -- Transaction_Data_I
+[Analytics Gateway] --( Transaction_Data_I
+[Transaction Engine] -- Coin_Transaction_I
+[Shop Handler] --( Transaction_Data_I
+[Analytics Gateway] --( Shop_Data_I
+[Shop Handler] -- Shop_Sale_I
+[ATM App] --( Coin_Transaction_I
+[Shop Handler] --( Shop_Data_I
+[Cashier App] --( Authentication_I
+[Analytics Gateway] -- Analytics_Data_I
+[Transaction Engine] --( User_Data_I
+[Transaction Engine] --( Transaction_Data_I
+[ATM App] --( Authentication_I
+[Cashier App] --( Coin_Transaction_I
+@enduml

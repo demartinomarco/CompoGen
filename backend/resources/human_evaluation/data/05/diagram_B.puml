@@ -1,0 +1,20 @@
+@startuml
+[Car System] --( Sensor_I
+[Driver GUI] -- Display_Status_I
+[Driver GUI] -- Notification_I
+[Driver GUI] --( Driver_Control_I
+[Copilot App] --( Feature_Coordinator_I
+[Copilot App] --( Logger_I
+[Copilot App] --( Command_Sender_I
+[Feature Coordinator] --( Driving_Features_I
+[Driving Features] -- Automated_Lane_Keeping_I
+[Driving Features] -- Adaptive_Cruise_Control_I
+[Driving Features] -- Emergency_Braking_I
+[Logger] --( Storage_I
+[Command Sender] --( Actuator_I
+[Storage] -- Data_Log_I
+[Actuators] -- Braking_System_I
+[Actuators] -- Steering_Wheel_I
+[Sensors] -- Camera_Sensor_I
+[Sensors] -- Lidar_Sensor_I
+@enduml

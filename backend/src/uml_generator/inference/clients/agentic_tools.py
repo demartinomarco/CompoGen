@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-\"\"\"
+"""
 Utilities for handling agentic tool calls, result normalization, and execution state.
 
 This module provides helper functions for parsing tool arguments, safely executing tools,
 normalizing LLM response finish reasons and token usage, and managing the state of an
 agentic run (tracking steps, diagrams, and metadata).
-\"\"\"
+"""
 
 import json
 import time
@@ -31,7 +31,7 @@ from uml_generator.inference.output_selection import select_generation_output
 
 
 def utc_now() -> str:
-    \"\"\"Returns the current UTC time in ISO 8601 format with milliseconds and 'Z' suffix.\"\"\"
+    """Returns the current UTC time in ISO 8601 format with milliseconds and 'Z' suffix."""
     return (
         datetime.now(timezone.utc)
         .isoformat(timespec="milliseconds")
@@ -40,7 +40,7 @@ def utc_now() -> str:
 
 
 def parse_tool_arguments(raw_arguments: str | dict[str, Any]) -> dict[str, Any]:
-    \"\"\"
+    """
     Parses tool arguments from a JSON string or a dictionary.
 
     Args:
@@ -49,7 +49,7 @@ def parse_tool_arguments(raw_arguments: str | dict[str, Any]) -> dict[str, Any]:
     Returns:
         A dictionary of parsed arguments. If parsing fails, returns a dictionary containing
         the error and the raw arguments.
-    \"\"\"
+    """
     if isinstance(raw_arguments, dict):
         return raw_arguments
 
@@ -73,7 +73,7 @@ def execute_tool_safely(
     tool_executor: Callable[[ToolCall], ToolResult],
     call: ToolCall,
 ) -> ToolResult:
-    \"\"\"
+    """
     Executes a tool call using the provided executor, catching all exceptions.
 
     Args:
@@ -82,7 +82,7 @@ def execute_tool_safely(
 
     Returns:
         The ToolResult from the executor, or a ToolResult containing error details if an exception occurs.
-    \"\"\"
+    """
     try:
         return tool_executor(call)
     except Exception as exc:
@@ -98,7 +98,7 @@ def execute_tool_safely(
 
 
 def success_from_tool_result(result: ToolResult) -> bool:
-    \"\"\"
+    """
     Determines if a tool result indicates success.
 
     Args:
@@ -106,7 +106,7 @@ def success_from_tool_result(result: ToolResult) -> bool:
 
     Returns:
         True if the result is considered successful, False otherwise.
-    \"\"\"
+    """
     content = result.content if isinstance(result.content, dict) else {}
 
     if "ok" in content:
@@ -118,7 +118,7 @@ def success_from_tool_result(result: ToolResult) -> bool:
 
 
 def tool_result_text(tool_result: ToolResult) -> str:
-    \"\"\"
+    """
     Formats a tool result as a structured string for LLM consumption.
 
     Args:
@@ -126,7 +126,7 @@ def tool_result_text(tool_result: ToolResult) -> str:
 
     Returns:
         A string representation of the tool result wrapped in <tool_result> tags.
-    \"\"\"
+    """
     content = json.dumps(
         tool_result.content,
         ensure_ascii=False,
@@ -141,7 +141,7 @@ def tool_result_text(tool_result: ToolResult) -> str:
 
 
 def responses_function_call_output_item(tool_result: ToolResult) -> dict[str, Any]:
-    \"\"\"
+    """
     Converts a ToolResult into a format compatible with OpenAI-style function call outputs.
 
     Args:
@@ -149,7 +149,7 @@ def responses_function_call_output_item(tool_result: ToolResult) -> dict[str, An
 
     Returns:
         A dictionary representing the function call output item.
-    \"\"\"
+    """
     return {
         "type": "function_call_output",
         "call_id": tool_result.call_id,
@@ -158,7 +158,7 @@ def responses_function_call_output_item(tool_result: ToolResult) -> dict[str, An
 
 
 def normalize_chat_finish_reason(raw: str | None) -> StopReason:
-    \"\"\"
+    """
     Normalizes a raw chat finish reason string into a StopReason enum.
 
     Args:
@@ -166,7 +166,7 @@ def normalize_chat_finish_reason(raw: str | None) -> StopReason:
 
     Returns:
         The corresponding StopReason.
-    \"\"\"
+    """
     if raw == "stop":
         return StopReason.STOP
     if raw == "length":
@@ -181,7 +181,7 @@ def normalize_chat_finish_reason(raw: str | None) -> StopReason:
 
 
 def token_usage_from_chat_completion(response: Any) -> TokenUsage:
-    \"\"\"
+    """
     Extracts token usage from a standard chat completion response.
 
     Args:
@@ -189,7 +189,7 @@ def token_usage_from_chat_completion(response: Any) -> TokenUsage:
 
     Returns:
         A TokenUsage object with the extracted token counts.
-    \"\"\"
+    """
     usage = getattr(response, "usage", None)
     if usage is None:
         return TokenUsage()
@@ -206,7 +206,7 @@ def token_usage_from_chat_completion(response: Any) -> TokenUsage:
 
 
 def normalize_openai_responses_stop_reason(response: Any) -> StopReason:
-    \"\"\"
+    """
     Normalizes a stop reason from an OpenAI-style response object.
 
     Args:
@@ -214,7 +214,7 @@ def normalize_openai_responses_stop_reason(response: Any) -> StopReason:
 
     Returns:
         The normalized StopReason.
-    \"\"\"
+    """
     status = getattr(response, "status", None)
 
     if status == "completed":
@@ -235,7 +235,7 @@ def normalize_openai_responses_stop_reason(response: Any) -> StopReason:
 
 
 def raw_openai_responses_finish_reason(response: Any) -> str | None:
-    \"\"\"
+    """
     Extracts the raw finish reason string from an OpenAI-style response.
 
     Args:
@@ -243,7 +243,7 @@ def raw_openai_responses_finish_reason(response: Any) -> str | None:
 
     Returns:
         The raw reason string if available, otherwise None.
-    \"\"\"
+    """
     status = getattr(response, "status", None)
     incomplete_details = getattr(response, "incomplete_details", None)
     reason = getattr(incomplete_details, "reason", None)
@@ -257,7 +257,7 @@ def raw_openai_responses_finish_reason(response: Any) -> str | None:
 
 
 def token_usage_from_openai_response(response: Any) -> TokenUsage:
-    \"\"\"
+    """
     Extracts token usage, including reasoning tokens, from an OpenAI-style response.
 
     Args:
@@ -265,7 +265,7 @@ def token_usage_from_openai_response(response: Any) -> TokenUsage:
 
     Returns:
         A TokenUsage object with the extracted token counts.
-    \"\"\"
+    """
     usage = getattr(response, "usage", None)
     if usage is None:
         return TokenUsage()
@@ -289,7 +289,7 @@ def token_usage_from_openai_response(response: Any) -> TokenUsage:
 
 @dataclass
 class AgenticRunState:
-    \"\"\"
+    """
     Maintains the state of an agentic generation run.
 
     Tracks execution time, steps taken, generated content, diagram candidates,
@@ -305,7 +305,7 @@ class AgenticRunState:
         token_usage: Cumulative token usage for the run.
         stop_reason: The reason the run stopped.
         raw_finish_reason: The raw finish reason string from the provider.
-    \"\"\"
+    """
     started_at: float = field(default_factory=time.perf_counter)
     steps: list[AgenticStep] = field(default_factory=list)
     generated_parts: list[str] = field(default_factory=list)
@@ -317,7 +317,7 @@ class AgenticRunState:
     raw_finish_reason: str | None = None
 
     def record_output(self, content: str | None) -> AgenticStep | None:
-        \"\"\"
+        """
         Records a text output from the agent.
 
         Extracts any PlantUML diagrams from the content and adds them to candidates.
@@ -327,7 +327,7 @@ class AgenticRunState:
 
         Returns:
             The created AgenticStep, or None if the content was empty.
-        \"\"\"
+        """
         text = (content or "").strip()
         if not text:
             return None
@@ -347,7 +347,7 @@ class AgenticRunState:
         return step
 
     def record_thinking(self, thought: str | None) -> AgenticStep | None:
-        \"\"\"
+        """
         Records thinking/reasoning output from the agent.
 
         Extracts any PlantUML diagrams from the thinking block and adds them to candidates.
@@ -357,7 +357,7 @@ class AgenticRunState:
 
         Returns:
             The created AgenticStep, or None if the thought was empty.
-        \"\"\"
+        """
         if not thought:
             return None
 
@@ -380,7 +380,7 @@ class AgenticRunState:
         name: str,
         arguments: dict[str, Any],
     ) -> AgenticStep:
-        \"\"\"
+        """
         Records a tool call made by the agent.
 
         If the tool arguments contain a 'diagram', it is extracted and stored.
@@ -392,7 +392,7 @@ class AgenticRunState:
 
         Returns:
             The created AgenticStep.
-        \"\"\"
+        """
         diagram_arg = arguments.get("diagram")
         if isinstance(diagram_arg, str) and diagram_arg.strip():
             normalized_diagram = PlantUMLExtractor.extract(diagram_arg)
@@ -412,7 +412,7 @@ class AgenticRunState:
         return step
 
     def record_tool_result(self, result: ToolResult) -> AgenticStep:
-        \"\"\"
+        """
         Records the result of a tool call.
 
         If the tool is 'syntax_check' and it returns a valid diagram, the diagram is
@@ -423,7 +423,7 @@ class AgenticRunState:
 
         Returns:
             The created AgenticStep.
-        \"\"\"
+        """
         self.generated_parts.append(tool_result_text(result))
 
         if (
@@ -450,12 +450,12 @@ class AgenticRunState:
         return step
 
     def add_usage(self, usage: TokenUsage) -> None:
-        \"\"\"
+        """
         Adds token usage to the cumulative run total.
 
         Args:
             usage: The token usage to add.
-        \"\"\"
+        """
         self.token_usage = TokenUsage(
             input_tokens=self.token_usage.input_tokens + usage.input_tokens,
             output_tokens=self.token_usage.output_tokens + usage.output_tokens,
@@ -469,18 +469,18 @@ class AgenticRunState:
         *,
         raw_finish_reason: str | None = None,
     ) -> None:
-        \"\"\"
+        """
         Sets the reason why the agentic run stopped.
 
         Args:
             stop_reason: The normalized StopReason.
             raw_finish_reason: The raw reason string from the LLM provider.
-        \"\"\"
+        """
         self.stop_reason = stop_reason
         self.raw_finish_reason = raw_finish_reason
 
     def finish(self, *, final_text: str | None = None) -> AgenticOutput:
-        \"\"\"
+        """
         Finalizes the run and produces the final agentic output.
 
         Selects the best available output (diagram or text) based on the run state.
@@ -490,7 +490,7 @@ class AgenticRunState:
 
         Returns:
             The finalized AgenticOutput.
-        \"\"\"
+        """
         selected = select_generation_output(
             final_text=final_text,
             stop_reason=self.stop_reason,

@@ -1,8 +1,0 @@
-root ::= "@startuml" "\n" relation+ "@enduml"
-
-relation ::= "[" name "]" " " arrow " " name "\n"
-
-name ::= token+
-token ::= [A-Z] [a-z]*
-
-arrow ::= "-->" | "--(" | "--"

@@ -1,0 +1,23 @@
+@startuml
+[Meeting Manager] -- Meeting_Manager_I
+[Meeting Manager] --( Load_Balancer_I
+[Load Balancer] -- Load_Balancer_I
+[Web Client] -- Web_Client_I
+[Web Client] --( Meeting_Manager_I
+[Audio Conference] -- Audio_Conference_I
+[Audio Conference] --( Meeting_Manager_I
+[Video Streaming] -- Video_Streaming_I
+[Video Streaming] --( Meeting_Manager_I
+[Screen Sharing] -- Screen_Sharing_I
+[Screen Sharing] --( Meeting_Manager_I
+[Chat System] -- Chat_System_I
+[Chat System] --( Meeting_Manager_I
+[Whiteboard] -- Whiteboard_I
+[Whiteboard] --( Meeting_Manager_I
+[File Upload] -- File_Upload_I
+[File Upload] --( Meeting_Manager_I
+[Recording Engine] -- Recording_Engine_I
+[Recording Engine] --( Meeting_Manager_I
+[External API] -- External_API_I
+[External API] --( Meeting_Manager_I
+@enduml

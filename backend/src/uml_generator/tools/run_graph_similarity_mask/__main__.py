@@ -9,5 +9,4 @@ from uml_generator.presets.evaluation.graph_similarity_mask import (
     compute_graph_similarity_masks,
 )
 
-if __name__ == "__main__":
-    compute_graph_similarity_masks()
+compute_graph_similarity_masks()

@@ -2,14 +2,15 @@
 This module provides functionality for generating and comparing code embeddings
 using sentence-transformers, specifically optimized for 4-bit quantization.
 """
+
 import logging
-from typing import List
 
 import torch
 from sentence_transformers import SentenceTransformer, util
 from transformers import BitsAndBytesConfig
 
-from uml_generator.core.data_loader import Experiment
+from uml_generator.domains.models import Experiment
+from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
 
 
 class CodeEmbedding:
@@ -77,6 +78,8 @@ class CodeEmbedding:
             experiments: list[Experiment],
             references: list[str],
     ) -> list[list[float]]:
+        # embed only the diagram, like the other metrics: raw outputs may carry markdown fences,
+        # explanations or continued prompt text (e.g. an invented next example) around it
         """
         Computes a similarity matrix between reference embeddings and generated diagrams.
 
@@ -88,47 +91,23 @@ class CodeEmbedding:
             list[list[float]]: A 2D list representing the similarity matrix.
         """
         generated_diagrams = [
-            experiment.generated_diagram
+            PlantUMLExtractor.extract(experiment.generated_diagram)
             for experiment in experiments
         ]
 
-        E_ref = self.model.encode(
-            ref_descriptions,
+        reference_embeddings = self.model.encode(
+            references,
             convert_to_tensor=True,
             show_progress_bar=False,
             normalize_embeddings=True,
         )
 
-        E_gen = self.model.encode(
-            gen_diagrams,
+        generated_embeddings = self.model.encode(
+            generated_diagrams,
             convert_to_tensor=True,
             show_progress_bar=False,
             normalize_embeddings=True,
         )
 
-        S = E_ref @ E_gen.T
-
-        return S.float().cpu().numpy()
-
-    def compute_diag_diag_embedding_matrix(self, group: List[Experiment]):
-        ref_diagrams = [exp.reference_diagram for exp in group]
-        gen_diagrams = [exp.generated_diagram for exp in group]
-
-        # Encode in batches on GPU
-        E_ref = self.model.encode(
-            ref_diagrams,
-            convert_to_tensor=True,
-            show_progress_bar=False,
-            normalize_embeddings=True,
-        )
-        E_gen = self.model.encode(
-            gen_diagrams,
-            convert_to_tensor=True,
-            show_progress_bar=False,
-            normalize_embeddings=True,
-        )
-
-        # Since embeddings are normalized, cosine sim = dot product
-        S = E_ref @ E_gen.T  # shape [n, n]
-
-        return S.float().cpu().numpy()
+        similarity_matrix = reference_embeddings @ generated_embeddings.T
+        return similarity_matrix.float().cpu().numpy().tolist()

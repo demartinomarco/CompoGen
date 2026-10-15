@@ -1,0 +1,33 @@
+@startuml
+
+[Smart Agriculture UI] --( Camera_Control_I 
+[Smart Agriculture UI] --( Sensor_Control_I 
+[Smart Agriculture UI] --( Irrigation_Control_I 
+[Smart Agriculture UI] --( Notification_Interface_I 
+
+[Camera Control Module] -- Camera_Control_I 
+[Sensor Control Module] -- Sensor_Control_I 
+[Irrigation Control Module] -- Irrigation_Control_I 
+[Notification Manager] -- Notification_Interface_I 
+
+[Image Analysis Module] --( Image_Analysis_Interface_I 
+[Humidity Analysis Module] --( Humidity_Analysis_Interface_I 
+
+[Configuration Management Module] --( Configuration_Interface_I 
+
+[Data Aggregator] --( Data_Aggregation_Interface_I 
+
+[External Detection System] -- Image_Analysis_Interface_I 
+[Parasite Database] --( Parasite_Information_Interface_I 
+
+[Sensor Network] --( Sensor_Data_Interface_I 
+[Camera Network] --( Camera_Stream_Interface_I 
+
+[Central Server] --( Sensor_Data_Interface_I 
+[Central Server] --( Camera_Stream_Interface_I 
+[Central Server] --( Data_Aggregation_Interface_I 
+[Central Server] --( Humidity_Analysis_Interface_I 
+[Central Server] --( Image_Analysis_Interface_I 
+[Central Server] --( Configuration_Interface_I 
+[Central Server] --( Irrigation_Control_Interface_I 
+@enduml

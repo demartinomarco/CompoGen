@@ -1,0 +1,18 @@
+@startuml
+[Event Organizer App] --( Event_Data_I
+[Event Organizer App] --( User_Preferences_I
+[User Profile Manager] --( Authentication_I
+[User Profile Manager] --( User_Data_I
+[Live Events Recommender System] -- LiveEventsRecommender_I
+[Live Events Recommender System] --( Event_Data_I
+[Live Events Recommender System] --( User_Preferences_I
+[Storage] -- Event_Data_I
+[Storage] -- User_Preferences_I
+[Storage] -- User_Data_I
+[Search Engine] -- SearchEngine_I
+[Search Engine] --( Event_Data_I
+[Search Engine] --( Area_Data_I
+[Area Data Storage] -- Area_Data_I
+[Authentication Service] -- Authentication_I
+[Authentication Service] --( User_Data_I
+@enduml

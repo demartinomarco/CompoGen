@@ -76,4 +76,3 @@ class LLMBinaryResult:
 
 
 EvaluationPayload = SyntaxResult | MatrixResult | MaskResult | PairMaskResult | LLMBinaryResult
-"""

@@ -1,0 +1,24 @@
+@startuml
+[Request] -- Data_Handling_I
+[Authenticator Manager] -- Registration_I
+[Web Client] --( Profile_Handling_I
+[SMTP Server] -- Message_Handling_I
+[Profile Manager] --( Getter_Setter_I
+[Request Manager] -- Matching_Handling_I
+[Matcher] -- Matching_I
+[Data Handler] --( Data_Handling_I
+[Authenticator Manager] -- Login_I
+[Request Manager] --( Message_Handling_I
+[Data Handler] -- Getter_Setter_I
+[Request Manager] --( Matching_I
+[Request Manager] --( Getter_Setter_I
+[Web Client] --( Login_I
+[Request Manager] -- Request_Handling_I
+[Web Client] --( Matching_Handling_I
+[Matcher] --( Getter_Setter_I
+[Authenticator Manager] --( Getter_Setter_I
+[Profile Manager] -- Profile_Handling_I
+[Web Client] --( Registration_I
+[Web Client] --( Request_Handling_I
+[User Profile] -- Data_Handling_I
+@enduml

@@ -2,8 +2,6 @@ from __future__ import annotations
 
 """Calibration of embedding similarity thresholds for UML diagrams."""
 
-import math
-from collections.abc import Callable
 from dataclasses import dataclass
 
 from uml_generator.domains.evaluation_models import EvaluationConfig
@@ -18,12 +16,6 @@ from uml_generator.presets.evaluation.embedding_common import (
     make_embedding_matrix_preparator,
     make_matrix_result,
     require_group_unit,
-)
-from uml_generator.presets.evaluation.utils import (
-    CalibrationFoldResult,
-    LabeledScore,
-    evaluate_threshold,
-    find_optimal_threshold,
 )
 from uml_generator.runners.evaluation_runner import run_evaluation
 from uml_generator.storage.dataset_store import (
@@ -64,6 +56,24 @@ class CalibrationMatrixSpec:
             A string combining the left and right role names.
         """
         return f"{self.left.name}__{self.right.name}"
+
+
+TEXT_ROLE_NAME = "text"
+
+
+@dataclass(frozen=True)
+class IntrinsicCalibrationMatrixSpec:
+    """Specification text (references) vs. the diagrams at one role (generated side).
+
+    Mirrors the generation-time intrinsic evaluation (`text_diagram` in matrix_common.py),
+    where every generated diagram is compared with specification texts.
+    """
+
+    right: DiagramRole
+
+    @property
+    def name(self) -> str:
+        return f"{TEXT_ROLE_NAME}__{self.right.name}"
 
 
 def diagram_role_name(item: DatasetItem, diagram_index: int) -> str:
@@ -247,7 +257,7 @@ def make_matrix_preparator(embedding_model: str) -> GroupEvaluationPreparator:
 
 def make_calibration_evaluator(
     *,
-    spec: CalibrationMatrixSpec,
+    spec: CalibrationMatrixSpec | IntrinsicCalibrationMatrixSpec,
     dataset_name: str,
     embedder: CodeEmbedding,
 ) -> Evaluator:
@@ -261,6 +271,13 @@ def make_calibration_evaluator(
     Returns:
         An Evaluator function that produces a MatrixResult.
     """
+    if isinstance(spec, IntrinsicCalibrationMatrixSpec):
+        def reference_of(item: DatasetItem) -> str | None:
+            return item.specification_text
+    else:
+        def reference_of(item: DatasetItem) -> str | None:
+            return diagram_at_index(item, spec.left.index)
+
     def matrix_evaluator(
         _: EvaluationConfig,
         unit: EvaluationUnit,
@@ -281,12 +298,12 @@ def make_calibration_evaluator(
         if not gen_experiments:
             return MatrixResult(item_names=[], matrix=[])
 
-        # References: ALL items in dataset with spec.left.index, sorted by key
+        # References: ALL items in dataset providing the reference, sorted by key
         ref_entries = sorted(
             [
                 (key, item) for key, item in get_dataset_store().items()
                 if item.dataset_name == dataset_name
-                and diagram_at_index(item, spec.left.index) is not None
+                and reference_of(item) is not None
             ],
             key=lambda kv: kv[0],
         )
@@ -294,7 +311,7 @@ def make_calibration_evaluator(
         if not ref_entries:
             return MatrixResult(item_names=[], matrix=[])
 
-        references = [diagram_at_index(item, spec.left.index) for _, item in ref_entries]
+        references = [reference_of(item) for _, item in ref_entries]
         ref_names = [key for key, _ in ref_entries]
         gen_names = [e.model_config.dataset_item for e in gen_experiments]
 
@@ -340,7 +357,7 @@ def is_identity_experiment_for_dataset_and_role(
 def run_embedding_calibration_matrix(
     *,
     dataset_name: str,
-    spec: CalibrationMatrixSpec,
+    spec: CalibrationMatrixSpec | IntrinsicCalibrationMatrixSpec,
     embedding_model: str,
     embedder: CodeEmbedding,
 ) -> None:
@@ -366,120 +383,41 @@ def run_embedding_calibration_matrix(
     )
 
 
-def compute_embedding_calibration_matrices() -> None:
+def make_intrinsic_specs_for_dataset(dataset_name: str) -> list[IntrinsicCalibrationMatrixSpec]:
+    return [
+        IntrinsicCalibrationMatrixSpec(right=role)
+        for role in make_roles_for_dataset(dataset_name)
+        if dataset_has_diagram_index(dataset_name, role.index)
+    ]
+
+
+def make_embedding_specs_for_dataset(
+    dataset_name: str,
+) -> list[CalibrationMatrixSpec | IntrinsicCalibrationMatrixSpec]:
+    # Same-role diagram pairs are skipped: their diagonal compares a diagram with itself,
+    # which says nothing about either the intrinsic or the extrinsic evaluation.
+    extrinsic = [
+        spec for spec in make_unique_specs_for_dataset(dataset_name)
+        if spec.left != spec.right
+    ]
+    return make_intrinsic_specs_for_dataset(dataset_name) + extrinsic
+
+
+def compute_embedding_calibration_matrices(*, intrinsic_only: bool = False) -> None:
     """Computes calibration matrices for all supported models and datasets."""
     for embedding_model in EMBEDDING_MODELS_TO_TRY:
         embedder = CodeEmbedding(embedding_model)
 
         for dataset_name in dataset_names():
-            for spec in make_unique_specs_for_dataset(dataset_name):
+            specs = (
+                make_intrinsic_specs_for_dataset(dataset_name)
+                if intrinsic_only
+                else make_embedding_specs_for_dataset(dataset_name)
+            )
+            for spec in specs:
                 run_embedding_calibration_matrix(
                     dataset_name=dataset_name,
                     spec=spec,
                     embedding_model=embedding_model,
                     embedder=embedder,
                 )
-
-
-def _extract_embedding_labeled_scores(
-    items: list[DatasetItem],
-    *,
-    spec: CalibrationMatrixSpec,
-    embedder: CodeEmbedding,
-) -> list[LabeledScore]:
-    """Compute pairwise embedding similarity scores for *items* and label them.
-
-    Entry (i, j) of the n×n similarity matrix is labelled correct when i == j
-    (same dataset item on both sides) and incorrect otherwise.
-    Items missing either diagram role are silently skipped.
-
-    Args:
-        items: The list of dataset items to process.
-        spec: The role specification.
-        embedder: The embedding utility.
-
-    Returns:
-        A list of LabeledScore objects containing similarity scores and correctness.
-    """
-    left_diagrams: list[str] = []
-    right_diagrams: list[str] = []
-
-    for item in items:
-        left = diagram_at_index(item, spec.left.index)
-        right = diagram_at_index(item, spec.right.index)
-
-        if left is None or right is None:
-            continue
-
-        left_diagrams.append(left)
-        right_diagrams.append(right)
-
-    if not left_diagrams:
-        return []
-
-    # matrix[i][j] = cos_sim(left_i, right_j)
-    left_embeddings = embedder.model.encode(
-        left_diagrams,
-        convert_to_tensor=True,
-        show_progress_bar=False,
-        normalize_embeddings=True,
-    )
-    right_embeddings = embedder.model.encode(
-        right_diagrams,
-        convert_to_tensor=True,
-        show_progress_bar=False,
-        normalize_embeddings=True,
-    )
-    sim_matrix: list[list[float]] = (
-        (left_embeddings @ right_embeddings.T).float().cpu().numpy().tolist()
-    )
-
-    n = len(left_diagrams)
-    return [
-        LabeledScore(score=sim_matrix[i][j], is_correct=(i == j))
-        for i in range(n)
-        for j in range(n)
-        if not math.isnan(sim_matrix[i][j])
-    ]
-
-
-def make_embedding_calibration_fold_fn(
-    spec: CalibrationMatrixSpec,
-    embedder: CodeEmbedding,
-) -> Callable[[list[DatasetItem], list[DatasetItem]], CalibrationFoldResult]:
-    """Return a calibration fold function compatible with ``@k_fold_cross_validation``.
-
-    The returned function computes the accuracy-maximising embedding similarity
-    threshold from *train_data* and evaluates it on *test_data*.
-
-    Typical usage::
-
-        fold_fn = make_embedding_calibration_fold_fn(spec, embedder)
-        cv_calibrate = k_fold_cross_validation(k=5)(fold_fn)
-        result = cv_calibrate(dataset_items, return_fold_data=True)
-
-    Args:
-        spec: The role specification.
-        embedder: The embedding utility.
-
-    Returns:
-        A function that takes train and test data and returns a CalibrationFoldResult.
-    """
-
-    def calibration_fold(
-        train_data: list[DatasetItem],
-        test_data: list[DatasetItem],
-    ) -> CalibrationFoldResult:
-        train_scores = _extract_embedding_labeled_scores(
-            train_data, spec=spec, embedder=embedder
-        )
-        threshold = find_optimal_threshold(train_scores)
-
-        test_scores = _extract_embedding_labeled_scores(
-            test_data, spec=spec, embedder=embedder
-        )
-        test_result = evaluate_threshold(threshold, test_scores)
-
-        return CalibrationFoldResult(threshold=threshold, test_result=test_result)
-
-    return calibration_fold

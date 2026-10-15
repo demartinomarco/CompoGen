@@ -19,7 +19,6 @@ from uml_generator.inference.clients.rate_limiter import (
 
 class GeminiClient(InferenceClient):
     """Inference client for Google Gemini, handling prompt formatting and rate limiting."""
-
     def __init__(self, max_attempts: int = 8):
         """Initializes the GeminiClient.
 

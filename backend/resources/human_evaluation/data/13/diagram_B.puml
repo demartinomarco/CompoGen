@@ -1,0 +1,24 @@
+@startuml
+[User App] --( User_Data_I
+[User App] --( Kitchen_Design_I
+[Kitchen Designer Manager] --( Design_Storage_I
+[Kitchen Designer Manager] --( Furniture_Appliance_Manager_I
+[Furniture Appliance Manager] --( Furniture_Appliance_Data_I
+[Furniture Appliance Manager] --( Query_I
+[Delivery Service] -- Delivery_Service_I
+[Delivery Service] --( Order_I
+[Order Management System] -- Order_Management_System_I
+[Order Management System] --( Order_Data_I
+[Order Management System] --( Storage_I
+[Order Management System] --( Notification_I
+[Notification Gateway] -- Notification_I
+[Query Engine] -- Query_I
+[Query Engine] --( Data_Storage_I
+[Query Engine] --( Database_I
+[Database] --( Data_Storage_I
+[Database] --( Indexing_I
+[Indexer] -- Indexing_I
+[Indexing Algorithm] -- Indexing_Algorithm_I
+[Furniture/Appliance Catalog] -- Furniture_Appliance_Catalog_I
+[Furniture/Appliance Catalog] --( Furniture_Appliance_Data_I
+@enduml

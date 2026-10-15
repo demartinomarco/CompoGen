@@ -226,6 +226,7 @@ class GenerationService:
             return self.text_executor
         if config.prompt_format == PromptFormat.CHAT:
             return self.chat_executor
+
         raise ValueError(f"Unsupported prompt format: {config.prompt_format}")
 
     def _generation_context(self, config: ModelConfig) -> Any:
@@ -239,6 +240,7 @@ class GenerationService:
         """
         if config.model_host == ModelHost.LLAMACPP:
             return self._llamacpp_lock
+
         return nullcontext()
 
     def close(self) -> None:
@@ -257,8 +259,8 @@ class GenerationService:
             A list of message dictionaries.
         """
         messages = sent_prompt.get("messages", [])
-        if not messages:
-            prompt = sent_prompt.get("prompt")
-            if prompt:
-                messages = [{"role": "user", "content": prompt}]
+
+        if not isinstance(messages, list):
+            raise ValueError("Serialized prompt must contain a 'messages' list.")
+
         return messages

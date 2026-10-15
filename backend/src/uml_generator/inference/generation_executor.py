@@ -1,15 +1,13 @@
-# backend/src/uml_generator/inference/generation_executor.py
 """Module for executing LLM-based generation of UML diagrams."""
 
+# backend/src/uml_generator/inference/generation_executor.py
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from typing import Any, Iterator, Sequence
 
 from uml_generator.domains.inference import (
-    AgenticOutput,
     ChatMessage,
-    GenerationMetadata,
     GenerationStreamEvent,
     PromptRequest,
     ToolCall,
@@ -52,19 +50,26 @@ class GenerationExecutor:
     provider_registry: ProviderRegistry
     few_shot_selector: FewShotSelector
 
-    def __call__(
-        self,
-        config: ModelConfig,
-    ) -> tuple[str, dict[str, Any], GenerationMetadata, AgenticOutput | None]:
-        """Executes a synchronous generation request.
+    def __call__(self, config: ModelConfig) -> tuple[str, str, dict[str, Any] | None]:
+        """Runs a single generation for the experiment runner.
 
         Args:
-            config: Configuration for the model and generation task.
+            config: The model configuration for the generation run.
 
         Returns:
-            A tuple containing the generated text, raw response, metadata, and optional agentic output.
+            A tuple of the generated diagram, the serialized prompt that was sent,
+            and the inference client's generation info (if it reports any).
         """
-        return collect_generation_stream(self.stream(config))
+        request, _ = self._build_generation_request(config)
+
+        print("Initializing LLM")
+        client = self.provider_registry.get_client(config)
+        print("Starting generation")
+        result = client.generate(config, request)
+        print("Generation done")
+        sent_prompt = self._serialize_request(request)
+
+        return result.text, sent_prompt, client.generation_info()
 
     def stream(self, config: ModelConfig) -> Iterator[GenerationStreamEvent]:
         """Streams the generation process as a sequence of events.
@@ -153,6 +158,18 @@ class GenerationExecutor:
 
         return request, dataset_item
 
+    @staticmethod
+    def _serialize_request(request: PromptRequest) -> str:
+        if request.prompt_text is not None:
+            return request.prompt_text
+
+        if request.messages is not None:
+            return "\n\n".join(
+                f"[{message.role}]\n{message.content}" for message in request.messages
+            )
+
+        raise ValueError("Invalid PromptRequest.")
+
 
 @dataclass
 class AgenticGenerationExecutor(GenerationExecutor):
@@ -162,6 +179,31 @@ class AgenticGenerationExecutor(GenerationExecutor):
         tool_provider: Provider that handles the execution of diagram tools.
     """
     tool_provider: DiagramToolProvider = field(default_factory=DiagramToolProvider)
+
+    def __call__(self, config: ModelConfig) -> tuple[str, str, dict[str, Any] | None]:
+        """Runs a single (possibly tool-augmented) generation for the experiment runner.
+
+        Without an agentic mode this is a plain generation. Otherwise the agentic
+        stream is run to completion and collected.
+
+        Args:
+            config: The model configuration for the generation run.
+
+        Returns:
+            A tuple of the generated diagram, the serialized prompt that was sent,
+            and the inference client's generation info (if it reports any).
+        """
+        agentic_mode = config.agentic.mode if config.agentic else AgenticMode.OFF
+        if agentic_mode == AgenticMode.OFF:
+            return super().__call__(config)
+
+        result, sent_prompt, _ = collect_generation_stream(self.stream(config))
+        serialized_prompt = "\n\n".join(
+            f"[{message['role']}]\n{message['content']}" for message in sent_prompt["messages"]
+        )
+        client = self.provider_registry.get_client(config)
+
+        return result.text, serialized_prompt, client.generation_info()
 
     def stream(self, config: ModelConfig) -> Iterator[GenerationStreamEvent]:
         """Streams an agentic generation process.

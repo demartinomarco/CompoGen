@@ -1,0 +1,46 @@
+@startuml
+[User Mobile App] --( Authorization_I
+[User Mobile App] --( Event_Search_I
+[User Mobile App] --( Recommendation_I
+[User Mobile App] --( Preference_I
+[User Mobile App] --( Location_I
+[User Mobile App] -- Live_Update_I
+
+[Organizer Portal] --( Authorization_I
+[Organizer Portal] --( Event_Management_I
+
+[Authorization Service] -- Authorization_I
+[Authorization Service] --( User_Data_I
+
+[Event Catalog Service] -- Event_Search_I
+[Event Catalog Service] -- Event_Management_I
+[Event Catalog Service] --( Event_Data_I
+
+[Preference Service] -- Preference_I
+[Preference Service] --( User_Data_I
+[Preference Service] --( Preference_Data_I
+[Preference Service] --( Interaction_Log_I
+
+[Interaction Tracking Service] -- Interaction_Log_I
+[Interaction Tracking Service] --( Interaction_Data_I
+
+[Recommendation Service] -- Recommendation_I
+[Recommendation Service] --( Event_Data_I
+[Recommendation Service] --( Preference_Data_I
+[Recommendation Service] --( Interaction_Data_I
+[Recommendation Service] --( Location_Data_I
+[Recommendation Service] --( Notification_I
+
+[Location Service] -- Location_I
+[Location Service] --( Location_Data_I
+[Location Service] --( User_Data_I
+
+[Notification Gateway] -- Notification_I
+[Notification Gateway] --( Live_Update_I
+
+[Data Storage] -- User_Data_I
+[Data Storage] -- Event_Data_I
+[Data Storage] -- Preference_Data_I
+[Data Storage] -- Interaction_Data_I
+[Data Storage] -- Location_Data_I
+@enduml

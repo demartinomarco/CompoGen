@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-\"\"\"Module for performing LLM-based evaluation of UML diagrams.
+"""Module for performing LLM-based evaluation of UML diagrams.
 
 This module provides the LLMEvaluator class, which uses a Large Language Model (LLM)
 to assess whether a generated UML diagram matches a given specification,
 potentially using few-shot examples and reference diagrams.
-\"\"\"
+"""
 
 import json
 from dataclasses import dataclass
@@ -25,12 +25,12 @@ EVAL_FEW_SHOTS_PATH = Path("resources/prompt/evaluation/data.jsonl")
 
 @dataclass
 class LLMEvaluator:
-    \"\"\"Evaluator that uses an LLM to determine the correctness of a generated diagram.
+    """Evaluator that uses an LLM to determine the correctness of a generated diagram.
 
     Attributes:
         prompt_builder: The builder used to construct prompts for the LLM.
         provider_registry: The registry used to obtain the appropriate LLM client.
-    \"\"\"
+    """
     prompt_builder: PromptBuilder
     provider_registry: ProviderRegistry
 
@@ -39,7 +39,7 @@ class LLMEvaluator:
         eval_config: EvaluationConfig,
         unit: EvaluationUnit,
     ) -> LLMBinaryResult:
-        \"\"\"Evaluates a generated diagram using the configured LLM.
+        """Evaluates a generated diagram using the configured LLM.
 
         Args:
             eval_config: Configuration for the evaluation, including model settings.
@@ -51,7 +51,7 @@ class LLMEvaluator:
         Raises:
             TypeError: If the provided unit is not an LLMEvaluationUnit.
             ValueError: If the model configuration is missing or not set for evaluation.
-        \"\"\"
+        """
         if not isinstance(unit, LLMEvaluationUnit):
             raise TypeError("LLMEvaluator requires LLMEvaluationUnit")
 
@@ -84,7 +84,7 @@ class LLMEvaluator:
         )
 
         client = self.provider_registry.get_client(model_config)
-        raw_response = client.generate(model_config, request)
+        raw_response = client.generate(model_config, request).text
         print("Raw response: " + raw_response)
         prompt = self._serialize_request(request)
 
@@ -98,12 +98,12 @@ class LLMEvaluator:
 
     @staticmethod
     def _load_hardcoded_few_shots() -> list[dict]:
-        \"\"\"Loads few-shot examples from a JSONL file.
+        """Loads few-shot examples from a JSONL file.
 
         Returns:
             A list of dictionaries containing the few-shot examples. Returns an empty
             list if the file does not exist.
-        \"\"\"
+        """
         if not EVAL_FEW_SHOTS_PATH.exists():
             return []
 
@@ -121,7 +121,7 @@ class LLMEvaluator:
 
     @staticmethod
     def _serialize_request(request) -> str:
-        \"\"\"Serializes a PromptRequest into a human-readable string.
+        """Serializes a PromptRequest into a human-readable string.
 
         Args:
             request: The prompt request to serialize.
@@ -131,7 +131,7 @@ class LLMEvaluator:
 
         Raises:
             ValueError: If the request contains neither prompt_text nor messages.
-        \"\"\"
+        """
         if request.prompt_text is not None:
             return request.prompt_text
 
@@ -144,7 +144,7 @@ class LLMEvaluator:
 
     @staticmethod
     def _parse_bool(raw_response: str) -> bool | None:
-        \"\"\"Parses a boolean value from an LLM's raw text response.
+        """Parses a boolean value from an LLM's raw text response.
 
         Attempts to extract 'true' or 'false' from the response, handling common
         LLM formatting such as markdown code blocks or prefixes.
@@ -155,7 +155,7 @@ class LLMEvaluator:
         Returns:
             True if the response is parsed as true, False if parsed as false,
             and None if no boolean value could be determined.
-        \"\"\"
+        """
         cleaned = raw_response.strip()
 
         if cleaned.startswith("```"):

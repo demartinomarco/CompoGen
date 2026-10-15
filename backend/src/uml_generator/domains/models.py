@@ -6,6 +6,7 @@ LLM models, prompt formats, task types, and experimental runs.
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
+from typing import Any
 
 
 class ModelHost(str, Enum):
@@ -207,3 +208,6 @@ class Experiment:
     generated_diagram: str
     date: datetime
     model_config: ModelConfig
+    # what actually served the generation (e.g. the loaded llama.cpp model), as reported by
+    # the inference client; model_config only records what was requested
+    generation_info: dict[str, Any] | None = None

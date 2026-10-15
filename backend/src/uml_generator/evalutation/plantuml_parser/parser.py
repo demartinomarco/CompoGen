@@ -106,15 +106,9 @@ class Parser:
         """
         if idx is None:
             idx = self.index
-
-        line = 1
-        col = 1
-        for i in range(idx):
-            if self.content[i] == "\n":
-                line += 1
-                col = 1
-            else:
-                col += 1
+        line = self.content.count("\n", 0, idx) + 1
+        last_nl = self.content.rfind("\n", 0, idx)
+        col = idx - (last_nl + 1) + 1
         return line, col
 
     def _context_snippet(self, idx: Optional[int] = None, window: int = 60) -> str:
@@ -130,15 +124,27 @@ class Parser:
         if idx is None:
             idx = self.index
 
-        line, col = self._line_col(idx)
-        lines = self.content.splitlines()
-        if line > len(lines):
-            line = len(lines)
-        if line < 1:
-            line = 1
+        # If we're at EOF, show the last line but no caret line.
+        if idx >= len(self.content):
+            lines = self.content.splitlines()
+            if not lines:
+                return ""
+            last_line = (
+                lines[-1] if lines[-1] != "" else (lines[-2] if len(lines) > 1 else "")
+            )
+            return f"  {last_line}"
 
-        line_text = lines[line - 1] if line <= len(lines) else ""
-        caret_pos = col - 1
+        start = max(0, idx - window)
+        end = min(len(self.content), idx + window)
+
+        snippet = self.content[start:end]
+        line_start = snippet.rfind("\n", 0, idx - start) + 1
+        line_end = snippet.find("\n", idx - start)
+        if line_end == -1:
+            line_end = len(snippet)
+
+        line_text = snippet[line_start:line_end]
+        caret_pos = (idx - start) - line_start
 
         return f"  {line_text}\n  {' ' * max(0, caret_pos)}^"
 
@@ -165,18 +171,17 @@ class Parser:
         """
         if idx is None:
             idx = self.index
-
-        snippet = self._context_snippet(idx)
         line, col = self._line_col(idx)
-
+        context = self._context_snippet(idx)
         raise ParserError(
             code=code,
             message=message,
+            index=idx,
             line=line,
-            column=col,
+            col=col,
             expected=expected,
             found=found,
-            snippet=snippet,
+            context=context,
         )
 
     def raise_unexpected_token(self, *, expected: str):
@@ -204,9 +209,7 @@ class Parser:
         """
         while True:
             ch = self.peek_n()
-            if ch == "":
-                break
-            if ch.isspace():
+            if ch and ch.isspace():
                 self.consume_n()
             else:
                 break
@@ -230,12 +233,9 @@ class Parser:
         """
         got = self.peek_n(len(expected))
         if got != expected:
-            self.raise_error(
-                code,
-                message or f"Expected {expected!r} but found {got!r}.",
-                expected=expected,
-                found=got,
-            )
+            found_display = got if got != "" else "<EOF>"
+            msg = message or f"Expected {expected!r}."
+            self.raise_error(code, msg, expected=expected, found=found_display)
         self.consume_n(len(expected))
 
     def parse_relation(self):
@@ -313,6 +313,7 @@ class Parser:
                 expected="interface name (letters/digits/underscore)",
                 found=found_display,
             )
+
         while True:
             ch = self.peek_n()
             if ch and (ch.isalnum() or ch == "_"):
@@ -397,7 +398,6 @@ class Parser:
             ParserError: If the PlantUML code is malformed or missing required markers.
         """
         self.consume_whitespace()
-
         self.expect(
             "@startuml",
             message="Missing '@startuml' at beginning of code.",
@@ -424,4 +424,5 @@ class Parser:
             message="Missing '@enduml' at end of code.",
             code=ParserErrorCode.MISSING_ENDUML,
         )
+
         return ComponentDiagram(self.nodes, self.edges)

@@ -1,0 +1,24 @@
+@startuml
+[Frontend Interface] --( Account_Creation_I
+[Frontend Interface] --( Session_Authentication_I
+[Frontend Interface] --( Student_Metadata_I
+[Frontend Interface] --( Proposal_Management_I
+[Frontend Interface] --( Compatibility_Control_I
+[Identity Controller] -- Account_Creation_I
+[Identity Controller] -- Session_Authentication_I
+[Identity Controller] --( Entity_Access_I
+[Academic Profile Coordinator] -- Student_Metadata_I
+[Academic Profile Coordinator] --( Entity_Access_I
+[Collaboration Proposal Engine] --( Entity_Access_I
+[Collaboration Proposal Engine] -- Proposal_Management_I
+[Collaboration Proposal Engine] -- Compatibility_Control_I
+[Collaboration Proposal Engine] --( Notification_Dispatch_I
+[Collaboration Proposal Engine] --( Association_Logic_I
+[Email Gateway] -- Notification_Dispatch_I
+[Compatibility Engine] -- Association_Logic_I
+[Compatibility Engine] --( Entity_Access_I
+[Persistence Repository] -- Entity_Access_I
+[Persistence Repository] --( Database_Abstraction_I
+[Student Record] -- Database_Abstraction_I
+[Collaboration Inquiry] -- Database_Abstraction_I
+@enduml

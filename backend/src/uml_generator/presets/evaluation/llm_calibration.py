@@ -1,18 +1,16 @@
-# src/uml_generator/presets/evaluation/llm_calibration.py
-
 """Module for LLM calibration of UML diagram evaluations.
 
 Provides structures and utilities to generate calibration pairs (correct/incorrect)
 and evaluate them using an LLM judge to establish a baseline for performance.
 """
 
+# src/uml_generator/presets/evaluation/llm_calibration.py
+
 from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from typing import Literal
-
-from uml_generator.presets.evaluation.utils import CalibrationFoldResult
 
 from uml_generator.domains.evaluation_models import EvaluationConfig
 from uml_generator.domains.models import Experiment, ModelHost
@@ -38,11 +36,14 @@ EvalMode = Literal["intrinsic", "extrinsic"]
 
 @dataclass(frozen=True)
 class DiagramRole:
-    """Stable, aggregation-friendly diagram selector.
+    """
+    Stable, aggregation-friendly diagram selector.
 
-    Attributes:
-        tag: The identifier for the diagram role (e.g., 'base', 'shuffle').
-        version: The version of the diagram.
+    Examples:
+    - DiagramRole(tag="base", version=0)    -> base_0
+    - DiagramRole(tag="base", version=1)    -> base_1
+    - DiagramRole(tag="shuffle", version=0) -> base_0_shuffle
+    - DiagramRole(tag="shuffle", version=1) -> base_1_shuffle
     """
 
     tag: str
@@ -60,13 +61,12 @@ class DiagramRole:
 
 @dataclass(frozen=True)
 class CalibrationPairSpec:
-    """Describes one dataset-specific calibration pair template.
+    """
+    Describes one dataset-specific calibration pair template.
 
-    Attributes:
-        pair_kind: Whether the pair is expected to be 'correct' or 'incorrect'.
-        reference_role: The role of the reference diagram. Only used for extrinsic evaluation.
-        candidate_role: The role of the candidate diagram.
-        candidate_from_other_item: If True, the candidate diagram is selected from a different item.
+    reference_role is used only for extrinsic evaluation.
+    candidate_from_other_item=True means the candidate diagram is selected from
+    the compared item B while the specification/reference item remains A.
     """
 
     pair_kind: PairKind
@@ -88,18 +88,16 @@ class CalibrationPairSpec:
 
 @dataclass(frozen=True)
 class CalibrationCase:
-    """Fully materialized calibration case.
+    """
+    Fully materialized calibration case.
 
-    Attributes:
-        dataset_name: Name of the dataset.
-        expected_decision: The ground-truth decision (True for correct, False for incorrect).
-        pair_kind: The kind of the pair.
-        eval_mode: The evaluation mode ('intrinsic' or 'extrinsic').
-        reference_item_id: ID of the reference item.
-        candidate_item_id: ID of the candidate item.
-        reference_role: The role of the reference diagram.
-        candidate_role: The role of the candidate diagram.
-        pair_template_id: The ID of the template used for this case.
+    All important metadata is encoded into:
+    - group_id()
+    - run_id()
+    - reference_id
+
+    This makes the downstream CSV aggregator easy: it can split on "__" and
+    "key=value" without needing to parse prompts or inspect diagrams.
     """
 
     dataset_name: str
@@ -134,10 +132,17 @@ class CalibrationCase:
 
 @dataclass(frozen=True)
 class LLMCalibrationEvaluationUnit(LLMEvaluationUnit):
-    """Subclass of LLMEvaluationUnit for LLM calibration.
+    """
+    Subclass of LLMEvaluationUnit so the existing LLMEvaluator can consume it.
 
-    Attributes:
-        calibration_case: The materialized calibration case.
+    The evaluator only needs:
+    - experiment.generated_diagram
+    - specification
+    - eval_type
+    - reference_id
+    - reference_diagram
+
+    The overridden group_id/run_id make evaluation.json rows easy to aggregate.
     """
 
     calibration_case: CalibrationCase = field(kw_only=True)
@@ -159,7 +164,7 @@ class LLMCalibrationEvaluationUnit(LLMEvaluationUnit):
         return self.calibration_case.id
 
 
-POLIMI_CORRECT_EXTRINSIC_SPECS: tuple[CalibrationPairSpec, ...] = (
+SE2_EXAMS_CORRECT_EXTRINSIC_SPECS: tuple[CalibrationPairSpec, ...] = (
     # base 0 as reference and base 1 as candidate
     CalibrationPairSpec(
         pair_kind="correct",
@@ -210,7 +215,7 @@ POLIMI_CORRECT_EXTRINSIC_SPECS: tuple[CalibrationPairSpec, ...] = (
     ),
 )
 
-POLIMI_INCORRECT_EXTRINSIC_SPECS: tuple[CalibrationPairSpec, ...] = (
+SE2_EXAMS_INCORRECT_EXTRINSIC_SPECS: tuple[CalibrationPairSpec, ...] = (
     # base 0 as reference and base 0 of the other item as candidate (same role, different spec)
     CalibrationPairSpec(
         pair_kind="incorrect",
@@ -349,7 +354,7 @@ class LLMCalibrationPreparator:
 
             if dataset_key == "se2_exams":
                 pair_specs = (
-                    POLIMI_CORRECT_EXTRINSIC_SPECS + POLIMI_INCORRECT_EXTRINSIC_SPECS
+                    SE2_EXAMS_CORRECT_EXTRINSIC_SPECS + SE2_EXAMS_INCORRECT_EXTRINSIC_SPECS
                 )
             elif dataset_key == "lissa":
                 pair_specs = (
@@ -510,7 +515,8 @@ class LLMCalibrationPreparator:
 def run_llm_calibrations(
     model_hosts: Iterable[ModelHost | str] | None = None,
 ) -> None:
-    """Runs the calibration only over ModelHost.IDENTITY experiments.
+    """
+    Runs the calibration only over ModelHost.IDENTITY experiments.
 
     The LLM judge itself is still selected through EvaluatorSpec, exactly like
     the normal LLM evaluator preset.
@@ -522,9 +528,6 @@ def run_llm_calibrations(
     - result.eval_type is "intrinsic" or "extrinsic".
     - result.reference_id duplicates the full calibration case id.
     - expected label is encoded as "expected=true/false".
-
-    Args:
-        model_hosts: Optional iterable of model hosts to discover evaluator specs from.
     """
 
     for spec in discover_evaluator_specs(model_hosts=model_hosts):
@@ -570,16 +573,12 @@ def _items_by_dataset() -> dict[str, list[DatasetItem]]:
 def _index_identity_experiments(
     experiments: list[Experiment],
 ) -> dict[tuple[str, str], Experiment]:
-    """Maps identity experiments to a lookup table.
+    """
+    Maps identity experiments to:
+        (dataset_item_id, diagram_role_id) -> experiment
 
     Identity generation stores the selected source diagram index in
     model_config.seed. This mirrors the existing identity generation preset.
-
-    Args:
-        experiments: A list of experiments to index.
-
-    Returns:
-        A dictionary mapping (dataset_item_id, diagram_role_id) to the corresponding experiment.
     """
 
     indexed: dict[tuple[str, str], Experiment] = {}
@@ -656,57 +655,3 @@ def _safe_id(value: str) -> str:
         The escaped ID string.
     """
     return value.replace("/", "~")
-
-
-@dataclass(frozen=True)
-class LLMCalibrationPoint:
-    """A pre-evaluated LLM calibration data point.
-
-    Holds the LLM's binary decision alongside the ground-truth expected decision,
-    enabling accuracy computation without re-running the LLM.
-
-    Attributes:
-        decision: The binary decision made by the LLM.
-        expected: The ground-truth expected decision.
-    """
-
-    decision: bool
-    expected: bool
-
-
-def llm_calibration_fold(
-    train_data: list[LLMCalibrationPoint],
-    test_data: list[LLMCalibrationPoint],
-) -> CalibrationFoldResult:
-    """Calibration fold function for LLM binary evaluation results.
-
-    Because LLM decisions are already binary there is no continuous threshold to
-    optimise. The *threshold* field is defined as the training-set accuracy
-    (the expected correctness rate), which serves as a calibration baseline.
-    The *test_result* field is the accuracy on the test fold.
-
-    Compatible with ``@k_fold_cross_validation``.
-
-    Args:
-        train_data: List of calibration points for the training fold.
-        test_data: List of calibration points for the test fold.
-
-    Returns:
-        A CalibrationFoldResult containing the baseline threshold and test accuracy.
-
-    Typical usage::
-
-        cv_calibrate = k_fold_cross_validation(k=5)(llm_calibration_fold)
-        result = cv_calibrate(llm_points, return_fold_data=True)
-    """
-    if train_data:
-        threshold = sum(p.decision == p.expected for p in train_data) / len(train_data)
-    else:
-        threshold = 0.5
-
-    if test_data:
-        test_result = sum(p.decision == p.expected for p in test_data) / len(test_data)
-    else:
-        test_result = 0.0
-
-    return CalibrationFoldResult(threshold=threshold, test_result=test_result)

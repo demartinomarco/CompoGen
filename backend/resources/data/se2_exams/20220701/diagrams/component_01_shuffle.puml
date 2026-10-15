@@ -1,0 +1,40 @@
+@startuml
+[Participant App] --( User_I
+[Statistical Analysis Component] --( Video_Data_I
+[Lecturer App] --( Live_Data_I
+[Statistical Analysis Component] --( User_Data_I
+[Statistical Analysis Component] --( Stat_Data_I
+[Video Manager] --( Video_Data_I
+[Participant App] --( Authorization_I
+[User Manager] --( User_Data_I
+[Party Manager] --( Notification_I
+[Video Manager] --( External_API_I
+[Party Manager] --( Video_I
+[Authorization System] -- Authorization_I
+[Lecturer App] --( Video_I
+[Blackboard Service] -- Blackboard_I
+[Authorization System] --( User_Data_I
+[Party Manager] -- Party_I
+[Blackboard Service] --( Notification_I
+[Suggestion Engine] --( Stat_Data_I
+[Participant App] --( Party_I
+[External System] -- Configuration_I
+[Statistical Analysis Component] -- Live_Data_I
+[Party Manager] --( User_I
+[Storage] -- User_Data_I
+[External System] -- External_API_I
+[Participant App] --( Video_I
+[Participant App] --( Live_Data_I
+[Storage] -- Stat_Data_I
+[Statistical Analysis Component] --( Configuration_I
+[Video Manager] -- Video_I
+[Suggestion Engine] --( Video_I
+[Suggestion Engine] -- Suggestion_I
+[User Manager] -- User_I
+[Lecturer App] --( Authorization_I
+[Participant App] -- Notification_I
+[Participant App] --( Blackboard_I
+[Participant App] --( Suggestion_I
+[Storage] -- Video_Data_I
+[Lecturer App] --( User_I
+@enduml

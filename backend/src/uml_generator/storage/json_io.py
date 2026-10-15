@@ -45,6 +45,7 @@ def dump_json(path: Path, data: Any) -> None:
 
 
 def load_json(path: Path) -> dict[str, Any]:
+    # print(f"Loading JSON from: {path}")
     """Loads data from a JSON file.
 
     Args:
@@ -53,7 +54,6 @@ def load_json(path: Path) -> dict[str, Any]:
     Returns:
         The deserialized JSON data as a dictionary.
     """
-    # print(f"Loading JSON from: {path}")
     return json.loads(path.read_text(encoding="utf-8"))
 
 

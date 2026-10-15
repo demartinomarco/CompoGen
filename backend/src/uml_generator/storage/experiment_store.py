@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-\"\"\"
+"""
 Module for managing the storage and retrieval of UML generation experiments.
 
 This module provides functionality to organize experiments into groups based on
 model configurations, persist experiment results (including prompts and diagrams),
 and load the most recent complete experiments from the filesystem.
-\"\"\"
+"""
 
 import shutil
 from datetime import datetime
@@ -22,7 +22,7 @@ _MODEL_CONFIG_ADAPTER = TypeAdapter(ModelConfig)
 
 
 def model_config_from_dict(data: dict[str, Any]) -> ModelConfig:
-    \"\"\"
+    """
     Validates and converts a dictionary into a ModelConfig instance.
 
     Args:
@@ -30,7 +30,7 @@ def model_config_from_dict(data: dict[str, Any]) -> ModelConfig:
 
     Returns:
         A validated ModelConfig instance.
-    \"\"\"
+    """
     return _MODEL_CONFIG_ADAPTER.validate_python(data)
 
 
@@ -38,7 +38,7 @@ _EXPERIMENT_ADAPTER = TypeAdapter(Experiment)
 
 
 def experiment_from_dict(data: dict[str, Any]) -> Experiment:
-    \"\"\"
+    """
     Validates and converts a dictionary into an Experiment instance.
 
     Args:
@@ -46,20 +46,20 @@ def experiment_from_dict(data: dict[str, Any]) -> Experiment:
 
     Returns:
         A validated Experiment instance.
-    \"\"\"
+    """
     return _EXPERIMENT_ADAPTER.validate_python(data)
 
 
 def _copy_settings_dir(
     destination_dir: Path, settings_source: Path = Path("./settings")
 ) -> None:
-    \"\"\"
+    """
     Copies the settings directory to a destination directory.
 
     Args:
         destination_dir: The directory where settings should be copied.
         settings_source: The source directory of the settings. Defaults to "./settings".
-    \"\"\"
+    """
     if not settings_source.exists():
         return
     shutil.copytree(settings_source, destination_dir / "settings", dirs_exist_ok=True)
@@ -70,7 +70,7 @@ def create_experiment_group(
     config: ModelConfig,
     build_group_id: Callable[[ModelConfig], str],
 ) -> Path:
-    \"\"\"
+    """
     Creates a directory structure for an experiment group.
 
     Args:
@@ -80,7 +80,7 @@ def create_experiment_group(
 
     Returns:
         The path to the created group directory.
-    \"\"\"
+    """
     group_id = build_group_id(config)
     group_dir = root_dir / "groups" / group_id
     group_dir.mkdir(parents=True, exist_ok=True)
@@ -105,7 +105,7 @@ def write_experiment_result(
     experiment: Experiment,
     prompt: str,
 ) -> Path:
-    \"\"\"
+    """
     Persists the result of an experiment to the filesystem.
 
     Saves the experiment metadata, the prompt used, the generated PlantUML diagram,
@@ -118,7 +118,7 @@ def write_experiment_result(
 
     Returns:
         The path to the directory where the result was written.
-    \"\"\"
+    """
     run_attempt_dir = (
         root_dir
         / "groups"
@@ -152,8 +152,21 @@ def write_experiment_result(
     return run_attempt_dir
 
 
+def has_complete_experiment(root_dir: Path, group_id: str, run_id: str) -> bool:
+    run_dir = root_dir / "groups" / group_id / "runs" / run_id
+    if not run_dir.is_dir():
+        return False
+
+    for attempt_dir in run_dir.iterdir():
+        status_path = attempt_dir / "status.json"
+        if status_path.is_file() and load_json(status_path).get("state") == "complete":
+            return True
+
+    return False
+
+
 def _load_complete_experiment(attempt_dir: Path) -> Experiment | None:
-    \"\"\"
+    """
     Attempts to load the most recent complete experiment from a run attempt directory.
 
     Args:
@@ -161,7 +174,7 @@ def _load_complete_experiment(attempt_dir: Path) -> Experiment | None:
 
     Returns:
         An Experiment instance if a complete one is found, otherwise None.
-    \"\"\"
+    """
     timestamp_dirs = sorted(
         [p for p in attempt_dir.iterdir() if p.is_dir()],
         key=lambda p: p.name,
@@ -209,7 +222,7 @@ def _load_complete_experiment(attempt_dir: Path) -> Experiment | None:
 
 
 def load_all_experiments(root_dir: Path) -> list[Experiment]:
-    \"\"\"
+    """
     Loads the latest complete experiment for every run in every group.
 
     Args:
@@ -217,9 +230,8 @@ def load_all_experiments(root_dir: Path) -> list[Experiment]:
 
     Returns:
         A list of the most recent complete Experiment instances found.
-    \"\"\"
+    """
     groups_root = root_dir / "groups"
-
     if not groups_root.exists():
         print("No groups directory found at root. Returning empty experiment list.")
         return []

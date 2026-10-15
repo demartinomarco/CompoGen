@@ -58,7 +58,6 @@ class OpenAIClient(InferenceClient):
     Supports standard text generation and agentic tool-use loops with integrated
     rate limiting and retry logic.
     """
-
     def __init__(self, max_attempts: int = 8):
         """Initializes the OpenAIClient.
 
@@ -482,13 +481,27 @@ class OpenAIClient(InferenceClient):
 
     @staticmethod
     def _as_responses_tool(tool: ToolSpec) -> dict[str, Any]:
-        """Converts a ToolSpec to the format required by the OpenAI Responses API.
+        """
+        ToolSpec.as_openai_tool() is already used by llama-server for
+        Chat Completions-style tools:
 
-        Args:
-            tool: The tool specification to convert.
+            {
+              "type": "function",
+              "function": {
+                "name": "...",
+                "description": "...",
+                "parameters": {...}
+              }
+            }
 
-        Returns:
-            The converted tool definition as a dictionary.
+        The Responses API expects the function fields at the top level:
+
+            {
+              "type": "function",
+              "name": "...",
+              "description": "...",
+              "parameters": {...}
+            }
         """
         raw = tool.as_openai_tool()
 

@@ -7,8 +7,6 @@ generated and reference diagrams, supporting calibration against ground-truth
 masks to refine the similarity measurements.
 """
 
-import math
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,12 +23,6 @@ from uml_generator.evalutation.units import EvaluationUnit, GroupEvaluationUnit
 from uml_generator.presets.evaluation.graph_similarity_mask import (
     parse_graph,
     sanitize_matrix,
-)
-from uml_generator.presets.evaluation.utils import (
-    CalibrationFoldResult,
-    LabeledScore,
-    evaluate_threshold,
-    find_optimal_threshold,
 )
 from uml_generator.runners.evaluation_runner import run_evaluation
 from uml_generator.storage.dataset_store import (
@@ -88,7 +80,17 @@ def diagram_role_name(item: DatasetItem, diagram_index: int) -> str:
         A string identifier for the role.
     """
     diagram = item.diagrams[diagram_index]
-    tag = diagram.tag
+    tag = diagram.tag or "diagram"
+
+    if tag == "base":
+        base_indexes = [
+            idx
+            for idx, candidate in enumerate(item.diagrams)
+            if candidate.tag == "base"
+        ]
+        base_number = base_indexes.index(diagram_index)
+        return f"base_{base_number:02d}"
+
     return f"{tag}_{diagram.version:02d}"
 
 
@@ -104,6 +106,7 @@ def diagram_at_index(item: DatasetItem, diagram_index: int) -> str | None:
     """
     if diagram_index >= len(item.diagrams):
         return None
+
     return item.diagrams[diagram_index].content
 
 
@@ -179,7 +182,8 @@ def make_roles_for_dataset(dataset_name: str) -> list[DiagramRole]:
 def make_unique_specs_for_dataset(
     dataset_name: str,
 ) -> list[GraphSimilarityCalibrationMatrixSpec]:
-    """Build only canonical role-pair specs.
+    """
+    Build only canonical role-pair specs.
 
     For example, this includes:
 
@@ -191,12 +195,6 @@ def make_unique_specs_for_dataset(
 
     because the latter would be the transpose-equivalent calibration matrix.
     The individual matrix is still computed fully by GraphSimilarity.
-
-    Args:
-        dataset_name: The name of the dataset.
-
-    Returns:
-        A list of unique calibration matrix specifications.
     """
     roles = make_roles_for_dataset(dataset_name)
     specs: list[GraphSimilarityCalibrationMatrixSpec] = []
@@ -268,6 +266,7 @@ def make_graph_similarity_calibration_preparator(
 
 def is_identity_experiment_for_dataset_and_role(
     experiment: Experiment,
+    *,
     dataset_name: str,
     diagram_index: int,
 ) -> bool:
@@ -292,6 +291,7 @@ def is_identity_experiment_for_dataset_and_role(
 
 
 def load_pair_mask_result(
+    *,
     dataset_name: str,
     spec: GraphSimilarityCalibrationMatrixSpec,
     embedding_model: str,
@@ -353,10 +353,11 @@ def _pair_masks_from_result(
 
 
 def make_graph_similarity_calibration_evaluator(
+    *,
     spec: GraphSimilarityCalibrationMatrixSpec,
     similarity: GraphSimilarity,
-    pair_mask_result: PairMaskResult | None = None,
-    n_jobs: int = 1,
+    pair_mask_result: PairMaskResult | None,
+    n_jobs: int = -1,
 ) -> Evaluator:
     """Creates an evaluator that computes a graph similarity calibration matrix.
 
@@ -424,11 +425,12 @@ def make_graph_similarity_calibration_evaluator(
 
 
 def run_graph_similarity_calibration_matrix(
+    *,
     dataset_name: str,
     spec: GraphSimilarityCalibrationMatrixSpec,
     embedding_model: str,
     similarity: GraphSimilarity,
-    pair_mask_result: PairMaskResult | None = None,
+    pair_mask_result: PairMaskResult | None,
 ) -> None:
     """Runs the evaluation for a single calibration matrix.
 

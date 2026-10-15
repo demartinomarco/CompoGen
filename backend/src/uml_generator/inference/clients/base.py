@@ -9,6 +9,7 @@ standard generation and tool-augmented agentic generation.
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Sequence
+from typing import Any
 
 from uml_generator.domains.inference import (
     AgenticOutput,
@@ -161,3 +162,7 @@ class InferenceClient(ABC):
             duration=output.duration,
         )
         yield metadata_event(output.metadata)
+
+    def generation_info(self) -> dict[str, Any] | None:
+        """Details of what served the last generation (e.g. the loaded model), if known."""
+        return None

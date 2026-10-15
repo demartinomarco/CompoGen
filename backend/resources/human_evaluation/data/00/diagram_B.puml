@@ -1,0 +1,31 @@
+@startuml
+[Product Catalog] -- Product_Catalog_I
+[Product Catalog] --( Product_Storage_I
+[Product Catalog] --( Recommendation_I
+[Product Catalog] --( Session_Management_I
+[Image Server] -- Image_Server_I
+[Image Server] --( Image_Storage_I
+[Image Server] --( Image_Transformation_I
+[Image Transformation] -- Image_Transformation_I
+[Image Transformation] --( Image_Storage_I
+[Image Transformation] --( Cache_I
+[Cache] -- Cache_I
+[Cache] --( Image_Transformation_I
+[Recommendation Engine] -- Recommendation_I
+[Recommendation Engine] --( User_History_I
+[Recommendation Engine] --( Product_Popularity_I
+[User History] -- User_History_I
+[User History] --( DB_I
+[Product Popularity] -- Product_Popularity_I
+[Product Popularity] --( DB_I
+[Session Management] -- Session_Management_I
+[Session Management] --( DB_I
+[DB] -- DB_I
+[Authentication Service] -- Authentication_Service_I
+[Authentication Service] --( Session_Management_I
+[Authentication Service] --( DB_I
+[Load Balancer] -- Load_Balancer_I
+[Load Balancer] --( Product_Catalog_I
+[Load Balancer] --( Image_Server_I
+[Load Balancer] --( Recommendation_Engine_I
+@enduml

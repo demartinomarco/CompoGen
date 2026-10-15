@@ -58,7 +58,7 @@ class Graph:
         node_names: A sorted list of component names corresponding to matrix indices.
     """
     adjacency_matrix: List[List[int]]
-    component_names: List[str]
+    node_names: List[str]
 
 
 @dataclass(frozen=True)
@@ -73,22 +73,20 @@ class ComponentDiagram:
     edges: List[Edge]
 
     def print_graph_info(self) -> None:
-        """Prints information about the graph including components and connections.
-
-        Outputs the total number of components, the list of component names,
-        and the adjacency matrix to the console.
+        """
+        Prints information about the graph including components and connections.
         """
         graph = self.to_graph()
         matrix = graph.adjacency_matrix
-        component_names = graph.component_names
+        node_names = graph.node_names
 
         print("Component Graph Information")
         print("=" * 40)
-        print(f"Total Components: {len(component_names)}")
-        print(f"Components: {', '.join(component_names)}")
+        print(f"Total Components: {len(node_names)}")
+        print(f"Components: {', '.join(node_names)}")
         print("\nAdjacency Matrix:")
-        print("    " + " ".join([f"{name[:3]:>3}" for name in component_names]))
-        for i, name in enumerate(component_names):
+        print("    " + " ".join([f"{name[:3]:>3}" for name in node_names]))
+        for i, name in enumerate(node_names):
             row = " ".join([f"{val:>3}" for val in matrix[i]])
             print(f"{name[:3]:3} {row}")
 
@@ -97,6 +95,7 @@ class ComponentDiagram:
         print(f"\nTotal Connections: {total_connections}")
 
     def to_graph(self) -> Graph:
+        # 1. Extract components
         """Converts the component diagram into a Graph object.
 
         Filters for nodes of type COMPONENT and builds an undirected adjacency
@@ -105,7 +104,6 @@ class ComponentDiagram:
         Returns:
             A Graph object containing the adjacency matrix and sorted component names.
         """
-        # 1. Extract components
         components = [
             node.name for node in self.nodes.values() if node.type == NodeType.COMPONENT
         ]

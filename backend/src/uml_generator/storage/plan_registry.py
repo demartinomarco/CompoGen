@@ -122,24 +122,3 @@ def load_planned_job_keys(root_dir: Path) -> set[tuple[str, str]]:
 
     return planned
 
-
-def experiment_exists(root_dir: Path, group_id: str, run_id: str) -> bool:
-    """Check if an experiment has been marked as 'completed' in the plan storage.
-
-    Args:
-        root_dir: The root directory where the plan file is stored.
-        group_id: Identifier for the group of related runs.
-        run_id: Identifier for the specific run.
-
-    Returns:
-        True if a 'completed' event exists for the given IDs, False otherwise.
-    """
-    for event in load_plan_events(root_dir):
-        if event.get("group_id") != group_id:
-            continue
-        if event.get("run_id") != run_id:
-            continue
-        if event.get("event") == "completed":
-            return True
-
-    return False
