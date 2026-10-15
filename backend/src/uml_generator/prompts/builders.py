@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from uml_generator.domains.inference import ChatMessage, PromptRequest
-from uml_generator.domains.models import ModelConfig, PromptFormat, TaskType
+from uml_generator.domains.models import AgenticMode, ModelConfig, PromptFormat, TaskType
 from uml_generator.prompts.jinja_env import get_jinja_environment
 
 
@@ -101,6 +101,9 @@ class JinjaPromptBuilder(PromptBuilder, ABC):
         variables = dict(context.variables)
         variables["grammar"] = self._load_grammar() if config.grammar_prompting else None
         variables["supports_system_message"] = config.supports_system_prompt
+        variables["agentic"] = (
+            config.agentic is not None and config.agentic.mode != AgenticMode.OFF
+        )
         return variables
 
     def _render_string(self, context: PromptContext, config: ModelConfig) -> str:

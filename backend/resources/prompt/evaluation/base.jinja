@@ -1,0 +1,45 @@
+{% macro component_guidelines(extrinsic=false) %}The evaluation is based on the following:
+- The informal specification expressed in *natural language* describing a software system.{% if extrinsic  %}
+- A *reference* component diagram, created by experts and written in PlantUML, that represents a possible architecture described by the specification.{% endif %}
+- A *candidate* component diagram, written in PlantUML, that *should represent* the architecture described by the specification.
+- An evaluation question to assess the correctness and completeness of the candidate diagram.
+
+The expected outcome of the evaluation is:
+- `True`: meaning the diagram is correct and complete.
+- `False`: meaning the diagram is incorrect and/or incomplete.
+No explanation or extra text, labels, or formatting are required.
+
+The **evaluation policy** is the following:
+- Judge semantic architectural fidelity, not superficial textual similarity.
+- The diagram does not need to reproduce the specification literally.{% if extrinsic  %}
+- The *reference* component diagram is to be considered as an example of a possible architectural view, not as the only viable solution.{% endif %}
+
+The **evaluation criteria** are the following:
+1. **Components**:
+   - All *essential components* described or clearly implied by the specification must be present.
+   - Components must have coherent roles (e.g., service, storage, external system, controller).
+   - Accept renaming, merging, or splitting if the architectural meaning is preserved.
+   - A component in PlantUML is written as: `[Component Name]`
+2. **Interfaces**:
+   - Essential interfaces (e.g., APIs, provided/required interfaces, interaction points) must be correctly represented when relevant.
+   - Interfaces must be assigned to the correct components (provider vs consumer).
+   - Omit minor interfaces only if this does not change the architectural meaning.
+   - An interface in PlantUML is written as: `Interface_Name_I`
+3. **Relationships**:
+   - All essential relationships between components and interfaces must be present and semantically correct.
+   - Direction must be correct when it encodes responsibility (e.g., provider vs consumer).
+   - The relation `[Component Name] -- Interface_Name_I` means that the component is *exposing* the interface
+  - The relation `[Component Name] --( Interface_Name_I` means that the component is *requiring* the interface
+4. **Completeness**:
+   - The diagram must cover the core architecture described in the specification.
+   - Missing core components, interfaces, or interactions that significantly alter the architectural meaning imply `False`.
+   - Minor omissions that do not change the overall structure or responsibilities are acceptable.
+   - The diagram is complete if all essential architectural elements inferred from the specification are present, even if grouped or abstracted.
+5. **Correctness**:
+   - The diagram must not contradict the specification.
+   - Wrong responsibilities, wrong dependencies, or misleading structure → `False`.
+   - Additional components or relationships that are architecturally reasonable and directly implied by the specification are acceptable; only additions that contradict or substantially distort the specified architecture imply `False`.
+6. **Abstraction and Naming**:
+   - Different levels of abstraction are allowed.
+   - Semantic equivalence is key: if a candidate uses different names but preserves the identical topological structure and responsibilities, it should be considered `True`.
+   - Reject only if abstraction/renaming hides or distorts essential architectural meaning.{% endmacro %}
