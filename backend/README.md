@@ -83,22 +83,73 @@ Within a particular ecosystem, there may be a common way of installing things, s
 
 ## Running Benchmarks & Experiments
 
+### Diagram Generation
+
+Run generation with self-hosted models (via Llama.cpp):
+
+```bash
+uml-experiment
+```
+
+Run generation with remote API providers:
+
+```bash
+uml-remote-experiment          # Generic remote
+uml-remote-experiment-gemini   # Gemini
+uml-remote-experiment-mistral  # Mistral
+uml-remote-experiment-chatgpt  # OpenAI ChatGPT
+```
+
+Experiments are stored under `experiments/groups/{group_id}/runs/`. Execution is **resumable** — already-completed runs are skipped automatically.
+
+Each Llama.cpp run records which model file was actually loaded (`generation_info` in `experiment.json`, with the file's own metadata such as `general.name`). Check a finished generation before evaluating it:
+
+```bash
+python -m uml_generator.tools.check_generation_integrity   # uml-check-generations
+```
+
+It fails if a run was served by a different model file than requested, or if different models produce identical output for most configurations, and warns about runs without recorded model identity and outputs containing `<think>` traces.
+
+> **Local runs generated before 2026-05-04 are invalid.** Until then, the Llama.cpp client loaded the first requested model and reused it for every later configuration, so all self-hosted "models" were in fact the same model. Regenerate them (see below).
+
+#### Re-running the self-hosted generations
+
+A run counts as completed when a complete run folder exists on disk, so moving run folders away makes them run again. Evaluations are redone for runs whose diagram is newer than the evaluation, and result extraction keeps the most recent evaluation.
+
+1. **Smoke test first**, from a *separate checkout* (the runners use `./experiments` and `./evaluations` relative to the working directory; the tool refuses to run next to other experiments). It generates with 4 local models and Mistral on 3 items, 1 seed and part of the prompt settings (96 + 12 generations), checks the generations, runs every evaluation stage with local and Mistral judges only (Gemini and OpenAI are never called), and exports `smoke_eval.csv`:
+
+   ```bash
+   git clone <repo> smoke && cd smoke && pip install -e .
+   ln -s /path/to/models models && cp /path/to/.env .   # .env: Mistral API key
+   python -m uml_generator.tools.run_smoke_test                    # uml-smoke-test
+   python -m uml_generator.tools.run_smoke_test --skip-mistral     # no API calls at all
+   python -m uml_generator.tools.run_smoke_test --stages llm export  # resume from a stage
+   ```
+
+   Subset options: `--local-models`, `--items`, `--seeds`, `--few-shots`.
+
+2. **Full run**, in the main checkout: move the old local runs out, regenerate, check, then re-run the evaluations:
+
+   ```bash
+   mkdir -p experiments_archive && mv experiments/groups/llamacpp__* experiments_archive/
+   python -m uml_generator.tools.run_experiments
+   python -m uml_generator.tools.check_generation_integrity
+   ```
+
+   Then run the evaluation stages. For the LLM judges, re-judge only the new local diagrams: running the remote judges' usual tools would also re-judge (and pay again for) every remote generation in the folder.
+
+   ```bash
+   python -m uml_generator.tools.run_llm_eval                   # local judges (their own model families)
+   python -m uml_generator.tools.run_llm_eval_remote_on_local   # Gemini, OpenAI, Mistral on llama.cpp generations only
+   ```
+
 ## Support
 Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-Run standard generation with self-hosted models (via Llama.cpp):
 
 ## Contributing
 State if you are open to contributions and what your requirements are for accepting them.
 
 For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-```bash
-uml-remote-experiment          # Generic remote
-uml-remote-experiment-gemini   # Gemini
-uml-remote-experiment-mistral # Mistral
-uml-remote-experiment-chatgpt # OpenAI ChatGPT
-```
 
 ## Authors and acknowledgment
 Show your appreciation to those who have contributed to the project.
