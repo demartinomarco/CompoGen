@@ -165,6 +165,21 @@ uml-code-bleu-calibration
 uml-results   # Aggregate evaluation results into CSV files under results/
 ```
 
+### Human Evaluation Survey
+
+Turns the comparison triplets of `resources/human_evaluation/data/` (specification + two diagrams
+each, prepared by `notebooks/human_evaluation.ipynb`) into a LimeSurvey questionnaire: a survey
+structure file plus a resource archive with the diagram renderings, written to
+`resources/human_evaluation/limesurvey/`.
+
+```bash
+uml-build-survey                  # Structure file + resource archive, imports on any account
+uml-build-survey --images embed   # ... or one self-contained file, superadmin accounts only
+```
+
+See `resources/human_evaluation/limesurvey/README.md` for the import steps and for the mapping from
+exported responses back to `ground_truth.csv`.
+
 ---
 
 ## Evaluation Metrics
@@ -234,6 +249,9 @@ resources/
 ├── data/
 │   ├── se2_exams/          # SE II Exams specifications and diagrams
 │   └── lissa/              # LiSSA system specifications and diagrams
+├── human_evaluation/
+│   ├── data/               # Comparison triplets and ground truth (human_evaluation.ipynb)
+│   └── limesurvey/         # Survey built from the triplets (uml-build-survey)
 └── prompt/                 # Jinja2 prompt templates and GBNF grammar
 src/uml_generator/
 ├── domains/                # Data models (ModelConfig, Experiment, evaluation payloads)

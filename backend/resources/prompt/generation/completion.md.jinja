@@ -1,0 +1,22 @@
+{% import "base.jinja" as macros %}# Component Diagram Generation
+
+The following {% if data|length > 1 %}are examples{% else %}is an example{% endif %} of *component diagram{% if data|length > 1 %}s{% endif %}* written starting from *informal specifications* expressed in *natural language*.
+The diagram{% if data|length > 1 %}s{% endif %}, written using the *PlantUML* standard, should represent the architectural view of the software system{% if data|length > 1 %}s{% endif %} described in the specifications.
+
+{{ macros.component_guidelines() }}
+{{ macros.grammar_prompt(grammar) }}
+---
+
+{% for sample in data %}## System ID {{ sample.id }}
+
+### Specifications
+
+{{ sample.specifications }}
+
+### Diagram
+
+```plantuml
+{% if sample.component %}{{ sample.component }}
+```
+
+{% endif %}{% endfor %}
