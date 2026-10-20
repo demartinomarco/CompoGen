@@ -18,3 +18,6 @@ tree-sitter==0.22.3
 tree-sitter-python==0.21.0
 codebleu==0.7.0
 isographs @ git+https://github.com/vincenzo-scotti/graphs_alignment.git@3704c4c32c08214d41cf076a632976318f6521ed
+nltk~=3.9.4
+textstat~=0.7.13
+networkx~=3.4.2
