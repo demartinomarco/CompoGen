@@ -3,5 +3,3 @@ A high-tech farmer has deployed in her fields a number of sensors measuring the 
     - For cameras: the frequency of image collection, the zoom percentage, the angle of the camera with respect to the nominal position. By changing the zoom percentage and the angle it is possible to collect images from different positions.
 Starting from this situation, the farmer asks you to develop a software system that will be called SmartAgriculture. The system must analyse the humidity data and, based on this, automatically activate/deactivate the irrigation system. Moreover, it must oversee the field using the cameras and alert the farmer when 1) someone or a large animal is in the field, or 2) parasites are present on the leaves.
 The system must be configurable so that it can work properly depending on the specific types of plants, in particular their watering requirements and the type of parasites that attack them.
-
-Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.
