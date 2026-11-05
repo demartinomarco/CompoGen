@@ -534,6 +534,35 @@ acc.to_csv(OUT_DIR / 'rq4_heuristics_by_acceptance.csv')
 print(acc.round(3))
 
 # %% [markdown]
+# ### Elements vs. connections
+#
+# Do generators recover the architectural elements more reliably than their connections? Share of parseable
+# diagrams whose number of components / interfaces / dependencies is within ±25% of the expert diagram of the
+# same specification (mean over expert versions). Then: acceptance of diagrams with and without orphan
+# components by the uniform judge and by the embedding variants (do similarity metrics notice missing wiring?).
+
+# %%
+TOL = 0.25
+close = pd.DataFrame({c: (rel[c + '_ratio'] - 1).abs() <= TOL
+                      for c in ['num_components', 'num_interfaces', 'num_connectors']})
+close['family'] = rel['family']
+close_tab = close.groupby('family').mean()
+close_tab.loc['All'] = close.drop(columns='family').mean()
+close_tab.to_csv(OUT_DIR / 'rq4_elements_vs_connections.csv')
+print(close_tab.round(3))
+
+heur = heur.merge(diagrams[KEY + ['emb_intr_4B', 'emb_intr_8B', 'emb_extr_4B']], on=KEY, how='left')
+heur['has_orphans'] = heur['orphan_components'] > 0
+ACC_COLS = ['llm_intr_gemini', 'llm_extr_gemini', 'emb_intr_4B', 'emb_intr_8B', 'emb_extr_4B']
+orph_tab = heur.groupby('has_orphans')[ACC_COLS].mean()
+orph_tab['n'] = heur.groupby('has_orphans').size()
+orph_tab.to_csv(OUT_DIR / 'rq4_acceptance_by_orphans.csv')
+print(orph_tab.round(3))
+orph_fam = heur.groupby(['family', 'has_orphans'])[ACC_COLS].mean()
+orph_fam.to_csv(OUT_DIR / 'rq4_acceptance_by_orphans_family.csv')
+print(orph_fam.round(3))
+
+# %% [markdown]
 # ## Data: text and diagram complexity
 
 # %%
@@ -632,6 +661,86 @@ ax.set_xticks(pos)
 ax.set_xticklabels([MODEL_LABEL[m] for m in MODEL_ORDER])
 fig.tight_layout()
 fig.savefig(OUT_DIR / 'rq3_time_speed.pdf', bbox_inches='tight')
+plt.show()
+
+# Fig. RQ3 (paper version): time per diagram only, full width (two columns)
+fig, ax = plt.subplots(figsize=(7.16, 1.6))
+bars(ax, pos, rq3['time_median'].values, rq3['time_q1'].values, rq3['time_q3'].values)
+ax.set_ylabel('Time per\ndiagram (s)')
+ax.grid(axis='y', color=GRID, linewidth=0.5, zorder=0)
+top = rq3['time_q3'].max() * 1.02
+ax.set_ylim(0, top)
+family_axis(ax, pos, top)
+fig.tight_layout()
+fig.savefig(OUT_DIR / 'rq3_time.pdf', bbox_inches='tight')
+plt.show()
+
+# %% [markdown]
+# ### Single-column versions of Fig. RQ1 and Fig. RQ3
+#
+# Column width (3.5 in), same heights as the full-width versions above (2.3 in and 1.6 in), which are kept.
+# Cloud model names are abbreviated (Gem FL = Gemini 3.1 Flash-Lite, GPT 5.2 = GPT-5.2, Mis L3 = Mistral Large 3);
+# family names are printed above the bars as in the full-width figures.
+
+# %%
+COL_W = 3.5
+MODEL_LABEL_SHORT = {**MODEL_LABEL, 'gemini-3.1-flash-lite': 'Gem\nFL', 'gpt-5.2-2025-12-11': 'GPT\n5.2',
+                     'mistral-large-2512': 'Mis\nL3'}
+FAM_LABEL_SHORT = {'Cloud': 'Cloud', 'Qwen3': 'Qwen3', 'Gemma3-IT': 'G3-IT', 'Gemma3-PT': 'G3-PT'}
+
+
+def family_axis_column(ax, pos, top):
+    ax.set_xticks(pos)
+    ax.set_xticklabels([MODEL_LABEL_SHORT[m] for m in MODEL_ORDER], fontsize=6, linespacing=0.95)
+    ax.tick_params(axis='x', length=0, pad=2)
+    ax.tick_params(axis='y', labelsize=6.5)
+    for f in FAMILIES:
+        xs = pos[[MODEL_FAMILY[m] == f for m in MODEL_ORDER]]
+        ax.text(xs.mean(), top, FAM_LABEL_SHORT[f], ha='center', va='bottom', color=MUTED, fontsize=6.5,
+                fontweight='bold')
+    seps = [(pos[i] + pos[i + 1]) / 2 for i in range(len(pos) - 1)
+            if MODEL_FAMILY[MODEL_ORDER[i]] != MODEL_FAMILY[MODEL_ORDER[i + 1]]]
+    for s_ in seps:
+        ax.axvline(s_, color=GRID, linewidth=0.8, linestyle='--', zorder=0)
+    ax.set_xlim(pos[0] - 0.55, pos[-1] + 0.55)
+
+
+pos_c = model_positions(gap=0.4)
+
+# Fig. RQ1, single column
+fig, ax = plt.subplots(figsize=(COL_W, 2.3))
+bars(ax, pos_c, rq1['pi_valid'].values, rq1['pi_valid_lo'].values, rq1['pi_valid_hi'].values, width=0.7)
+ax.scatter(pos_c, rq1['pi_llm'], marker='D', s=9, facecolor='white', edgecolor=INK, linewidth=0.7, zorder=4)
+ax.scatter(pos_c, rq1['parse'], marker='_', s=55, color=INK, linewidth=1.5, zorder=4)
+ax.set_ylim(0, 1.04)
+ax.set_yticks([0, .2, .4, .6, .8, 1])
+ax.yaxis.set_major_formatter(mtick.PercentFormatter(1.0, decimals=0))
+ax.set_ylabel('Share of diagrams', fontsize=7)
+ax.grid(axis='y', color=GRID, linewidth=0.5, zorder=0)
+family_axis_column(ax, pos_c, 1.05)
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
+handles = [Patch(facecolor='#8a8984', label='π$_{valid}$ (95% CI)'),
+           Line2D([], [], marker='D', markersize=3.5, markerfacecolor='white', markeredgecolor=INK,
+                  markeredgewidth=0.7, linestyle='none', label='π$_{LLM}$'),
+           Line2D([], [], marker='_', markersize=7, markeredgewidth=1.5, color=INK, linestyle='none',
+                  label='Parse rate')]
+ax.legend(handles=handles, loc='upper center', bbox_to_anchor=(0.5, -0.2), ncol=3, frameon=False, fontsize=6.5,
+          handlelength=1.4, columnspacing=1.2, handletextpad=0.5)
+fig.tight_layout()
+fig.savefig(OUT_DIR / 'rq1_effectiveness_column.pdf', bbox_inches='tight')
+plt.show()
+
+# Fig. RQ3, single column
+fig, ax = plt.subplots(figsize=(COL_W, 1.6))
+bars(ax, pos_c, rq3['time_median'].values, rq3['time_q1'].values, rq3['time_q3'].values, width=0.7)
+ax.set_ylabel('Time per\ndiagram (s)', fontsize=7)
+ax.grid(axis='y', color=GRID, linewidth=0.5, zorder=0)
+top = rq3['time_q3'].max() * 1.02
+ax.set_ylim(0, top)
+family_axis_column(ax, pos_c, top)
+fig.tight_layout()
+fig.savefig(OUT_DIR / 'rq3_time_column.pdf', bbox_inches='tight')
 plt.show()
 
 # Fig. RQ2: configuration effects (π and parse rate per dimension value) + time

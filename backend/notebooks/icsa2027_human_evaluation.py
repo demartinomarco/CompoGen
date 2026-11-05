@@ -241,3 +241,35 @@ for c in [c for c in judges.columns if c.startswith(('gpt', 'gemini'))]:
 
 pd.Series(summary).to_csv(OUT_DIR / 'human_eval_summary.csv', header=['value'])
 print(pd.Series(summary))
+# %% [markdown]
+# ## Connectivity of the surveyed diagrams
+#
+# Architecture heuristics of the 12 surveyed generated diagrams (from `eval_heuristics.csv`) next to those of
+# the expert diagram they were compared with: do the comparisons lost by the generated diagram differ in how
+# components are connected? Qualitative only (12 diagrams).
+
+# %%
+heur = pd.read_csv('../results/generation/eval_heuristics.csv', low_memory=False)
+heur['model'] = heur['generator model name'].str.replace(r'-q4_0$', '', regex=True)
+gt_heur = pd.read_csv('../results/generation/eval_heuristics_groundtruth.csv')
+gt_heur = gt_heur[gt_heur['tag'] == 'base']
+H = ['num_components', 'num_interfaces', 'num_connectors', 'orphan_components', 'unresolved_dependencies']
+rows_ = []
+for _, r in gt[gt['group'] == 'main'].iterrows():
+    src = r['diagram_A_source'] if r['generated_side'] == 'A' else r['diagram_B_source']
+    model, fs, gp, gcd, ds, item, seed = key_of(src)
+    sel = heur[(heur['model'] == model) & (heur['few shot numbers'] == fs) &
+               (heur['grammar prompting'].astype(str) == str(gp)) & (heur['seed'] == seed) &
+               (heur['dataset name'] == ds) & (heur['item name'].astype(str) == item)]
+    if gcd is not None:
+        sel = sel[sel['grammar constrained decoding'].astype(str) == str(gcd)]
+    assert len(sel) == 1, (r['qid'], len(sel))
+    ex = gt_heur[(gt_heur['dataset name'] == ds) & (gt_heur['item name'].astype(str) == item)][H].mean()
+    rows_.append({'qid': r['qid'], **{f'gen_{h}': sel.iloc[0][h] for h in H},
+                  **{f'expert_{h}': ex[h] for h in H}})
+surv_heur = pd.DataFrame(rows_).merge(per_cmp[['qid', 'family', 'generated', 'expert', 'majority']], on='qid')
+surv_heur['dep_ratio'] = surv_heur['gen_num_connectors'] / surv_heur['expert_num_connectors']
+surv_heur.to_csv(OUT_DIR / 'human_eval_connectivity.csv', index=False)
+print(surv_heur[['qid', 'family', 'gen_num_components', 'expert_num_components', 'gen_num_connectors',
+                 'expert_num_connectors', 'dep_ratio', 'gen_orphan_components', 'gen_unresolved_dependencies',
+                 'generated', 'expert', 'majority']].to_string())
