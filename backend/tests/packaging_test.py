@@ -25,7 +25,7 @@ ICSA_PINS = {
     "transformers": "~=4.56.2",
     "accelerate": "~=1.13.0",
     "bitsandbytes": "~=0.49.2",
-    "llama-cpp-python": "~=0.3.20",
+    "llama-cpp-python": "==0.3.20",
     "sentence-transformers": "~=5.4.1",
     "openai": "~=2.33.0",
     "mistralai": "~=1.11.1",
@@ -85,7 +85,7 @@ def test_service_groups_have_no_replication_dependencies(name: str) -> None:
 
 def test_replication_group_holds_the_in_process_dependencies() -> None:
     assert REPLICATION_ONLY <= set(group("replication"))
-    assert group("replication")["llama-cpp-python"] == "~=0.3.20"
+    assert group("replication")["llama-cpp-python"] == "==0.3.20"
 
 
 def test_every_extra_points_to_a_requirements_file() -> None:
