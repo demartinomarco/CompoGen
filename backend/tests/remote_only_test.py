@@ -35,6 +35,12 @@ REMOTE_MODULES = (
     "uml_generator.evalutation.code_embedding",
     "uml_generator.evalutation.graph_similarity_pair",
     "uml_generator.inference.diagram_tools",
+    # the service apps (PLAN M0.6: importable without the replication extra)
+    "uml_generator.services.api.app",
+    "uml_generator.services.generation.app",
+    "uml_generator.services.evaluation.app",
+    "uml_generator.services.search.app",
+    "uml_generator.services.mcp.app",
 )
 
 
