@@ -9,7 +9,8 @@ Capability fields are optional in the catalog. When missing they default as foll
 - ``supports_thinking`` / ``supports_tools``: false (must be declared explicitly).
 - ``supports_gcd``: true iff ``model_host == "llamacpp"``.
 - ``context_size``: unknown (None).
-- ``embedding``: false. Embedding models are listed in the catalog but cannot generate.
+- ``embedding``: false. Embedding models are listed in the catalog but cannot generate, so their
+  ``prompt_formats`` default to (and may be) ``[]``; generation models need at least one format.
 
 This module only parses JSON; it never imports inference code.
 """
@@ -53,14 +54,16 @@ class ModelCapabilities(ContractModel):
     @model_validator(mode="after")
     def _apply_defaults(self) -> "ModelCapabilities":
         if self.prompt_formats is None:
-            if _PRETRAINED_RE.search(self.model):
+            if self.embedding:
+                self.prompt_formats = []
+            elif _PRETRAINED_RE.search(self.model):
                 self.prompt_formats = [PromptFormat.TEXT]
             elif self.model_host == ModelHost.LLAMACPP:
                 self.prompt_formats = [PromptFormat.CHAT, PromptFormat.TEXT]
             else:
                 self.prompt_formats = [PromptFormat.CHAT]
-        if not self.prompt_formats:
-            raise ValueError("prompt_formats must not be empty.")
+        if not self.prompt_formats and not self.embedding:
+            raise ValueError("prompt_formats must not be empty for a generation model.")
         if self.supports_system_prompt is None:
             self.supports_system_prompt = PromptFormat.CHAT in self.prompt_formats
         if self.supports_gcd is None:

@@ -44,7 +44,7 @@ CATALOG_JSON: list[dict[str, Any]] = [
     },
     {  # embedding model
         "location": "local", "model_host": "llamacpp", "group": "qwen", "name": "Qwen3 Embedding 4B",
-        "model": "Qwen3-Embedding-4B", "embedding": True, "prompt_formats": ["text"],
+        "model": "Qwen3-Embedding-4B", "embedding": True, "prompt_formats": [],
         "unknown_future_key": 1,
     },
 ]
@@ -107,8 +107,11 @@ def test_catalog_defaults(catalog: ModelCatalog) -> None:
 def test_real_catalog_loads() -> None:
     catalog = load_model_catalog()
     assert catalog.models
-    for model in catalog.models:
+    assert catalog.generation_models() and catalog.embedding_models()
+    for model in catalog.generation_models():
         assert model.prompt_formats
+    for model in catalog.embedding_models():
+        assert model.prompt_formats == []
 
 
 def test_catalog_rejects_bad_entries(tmp_path) -> None:
