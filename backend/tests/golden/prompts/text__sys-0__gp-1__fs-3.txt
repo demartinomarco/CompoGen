@@ -1,0 +1,151 @@
+# Component Diagram Generation
+
+The following are examples of *component diagrams* written starting from *informal specifications* expressed in *natural language*.
+The diagrams, written using the *PlantUML* standard, should represent the architectural view of the software systems described in the specifications.
+
+Each UML component diagram must follow these guidelines:
+1. **Scope:** Produce a set of *component to interface* relationships.
+2. **Completeness:** The generated set of components and interfaces must cover all the aspect detailed in the given specification.
+3. **Correctness:** Each component must expose and require the interfaces to adhere with the given specification.
+4. **Cohesion & Abstraction:** Prefer a smaller number of broad, highly cohesive interfaces over many "one-method" or "micro" interfaces. Avoid introducing extra architectural layers unless strictly required by the specifications.
+5. **Syntax:** Components are specified within square brackets and written in Title Case (e.g., [Component Name]). Interfaces are written in Pascal_Snake_Case followed by "_I" (e.g., Interface_Name_I). 
+6. **Relations:** There are only two possible types of relationship from a component: expose an interface (expressed with "--") and require an interface (expressed with "--("). Exposing an interface means that the component provides some functionalities, while requiring an interface meaning that you use the functionalities provided by the interface.
+7. **Avoid additional details:** Do not detail internal methods, properties, state within the components, or packages.
+8. **Avoid disconnections:** Ensure no floating or disconnected elements exist; every component must be connected to the overall architecture. Every required interface (marked with "--(") must be explicitly exposed (using "--") by at least another component within the diagram (unless it represents an out-of-scope external system). No floating or unresolved interfaces are allowed.
+9. **Uniqueness:** Ensure that each relationship *must be unique*.
+10. **Naming convention:** Names should be broad and intention-revealing.
+11. **Good practices:** Follow the typical software architectural guidelines, like Client components must never connect directly to Data Storage or Persistence interfaces; all data access must be mediated by backend business/logic components.
+12. **Formatting constraints:** The diagram must be formatted inside a Markdown fenced code block using triple backticks ("```"). After the opening backticks, the 'plantuml' language tag must be specified. The resulting code should be wrapped like this "```plantuml\n...\n```". 
+
+The PlantUML syntax used to generate the diagrams is based on the following generative grammar expressed in *Backus-Naur Form* (BNF):
+
+```
+root ::= ("```plantuml" "\n")? code "\n" "```"
+
+code ::= "@startuml" "\n" relation+ "@enduml"
+
+relation ::= "[" componentname "]" " " arrow " " interfacename "\n"
+
+componentname ::= token (" " token)*
+interfacename ::= token ("_" token)* "_I"
+token ::= [A-Z] [A-Z]* [a-z0-9]*
+
+arrow ::= "--" | "--("
+```
+
+---
+
+## System ID 1
+
+### Specifications
+
+The private security and event organisation company “HSG” from The Netherlands wants to build an application---PaasPopCoin---that handles the coin emission and transactions in the scope of a medium-size music festival they are organizing. The goal of the system is to allow festival-goers and operators to spend an allotted amount of money in relative safety and without the need to bring wallets and other assets around the event. The software in question needs to handle at least three scenarios:
+    1. Emission of coins in exchange of money through appropriate cashier desks and Automated Teller Machines (ATMs).
+    2. Cash-back, that is, exchange of coins with cash in the same locations (we assume that people at the festival may be willing to receive back the money corresponding to the coins they have not used).
+    3. Tracking of coin expenditure transactions at the various festival shops.
+In the scope of the above scenarios, there are several special conditions to be considered.
+First, in the scope of coin emissions, there exist four classes of coin “buyers”, namely: (a) VIPs (e.g., event artists, shop-owners) who receive a 30% discount on the coins they buy; (b) event organisation people (e.g., security guards, event managers) who receive a 50% discount; (c) event ticket holders class A, who receive a 20% discount; (d) finally, regular ticket holders who receive no discount. When buying coins, users first need to authenticate themselves by inserting their own ID card in the ATM or by giving it to the cashier; this allows the system to determine the class to which each coin buyer belongs. After authentication, buyers get the coins upon inserting into the ATM or giving to the cashier the corresponding amount of money.
+Second, also in the context of cash-back users need to authenticate with their ID card to make sure the appropriate amount of money is given back, considering their role and privileges.
+Third, during the event, every shop clerk keeps track through the PaasPopCoin system of the sales of products and the coins received.
+PaasPopCoin relies on a third-party analytics service to periodically check whether the festival is earning money or not (cost-benefit analysis). Such check is performed with respect to costs of products being sold during the event, as well as the overhead to cover all event organisation and management expenses. Note that reasoning and evaluating these aspects is beyond the scope of the exercise.
+
+### Diagram
+
+```plantuml
+@startuml
+[ATM App] --( Authentication_I
+[ATM App] --( Coin_Transaction_I
+[Cashier App] --( Authentication_I
+[Cashier App] --( Coin_Transaction_I
+[Authentication Service] -- Authentication_I
+[Authentication Service] --( User_Data_I
+[Transaction Engine] -- Coin_Transaction_I
+[Transaction Engine] --( User_Data_I
+[Transaction Engine] --( Transaction_Data_I
+[Shop Clerks App] --( Shop_Sale_I
+[Shop Handler] -- Shop_Sale_I
+[Shop Handler] --( Shop_Data_I
+[Shop Handler] --( Transaction_Data_I
+[Data Storage] -- User_Data_I
+[Data Storage] -- Shop_Data_I
+[Data Storage] -- Transaction_Data_I
+[Analytics Gateway] -- Analytics_Data_I
+[Analytics Gateway] --( Shop_Data_I
+[Analytics Gateway] --( Transaction_Data_I
+[Third Party Analytics] --( Analytics_Data_I
+@enduml
+```
+
+## System ID 2
+
+### Specifications
+
+We have been tasked with developing a system, AuctionManager, for the management of auctions of items (e.g., paintings, pieces of art, memorabilia, etc.).
+Each auction involves a batch of items, which are bid upon one by one. For each successive item, the auction director opens the bidding; then, participants in the auction can bid on the item; if no new bid arrives within 4 minutes since the last one, the bidding closes, and the highest bid wins the right to buy the item (notice that each new bid must be higher than the previous one).
+AuctionManager must handle two types of participants to the auction: people who bid remotely (who do not physically attend the auction), and people who bid in person, by physically attending the auction. In the case of people who bid in person, the bidder raises a panel with an id of the bidder and the amount bid; in this case the bidding is tracked by an auction assistant (possibly the auction director her/himself), who records the bid in the application. Whenever a new bid arrives (either in person, or remotely), within 1 second the new highest bid is shown both to remote bidders and on a panel, physically, in the auction room.
+The system allows auction organizers to set up the auction, by inserting/modifying the information about the auctioned items and the order in which the items are going to be shown in the auction.
+The system also allows third-party applications to access the information about future and past auctions, to allow interested stakeholders to build statistics regarding auctions (e.g., determine which items are most likely to draw interests from bidders), and to advertise auctions.
+
+### Diagram
+
+```plantuml
+@startuml
+[Notification Manager] --( Notifications_I
+[Notification Manager] -- Notif_Manager_I
+[Remote Part App] -- Notifications_I
+[Remote Part App] -- Participant_I
+[Remote Part App] --( Bid_Manager_I
+[Bid Manager] --( Notif_Manager_I
+[Bid Manager] -- Bid_Manager_I
+[Bid Manager] --( Panel_I
+[Bid Manager] --( Storage_I
+[Room Panel App] -- Panel_I
+[Auction Organizer App] --( Bid_Manager_I
+[Auction Organizer App] -- Organizer_I
+[Auction Organizer App] --( Auction_Manager_I
+[Auction Manager] -- Auction_Manager_I
+[Auction Manager] --( Storage_I
+[Storage Manager] -- Storage_I
+[Storage Manager] -- Info2_External_App_I
+@enduml
+```
+
+## System ID 3
+
+### Specifications
+
+Your company has been tasked to develop a system that handles the admission applications that parents send, on behalf of their children, to the high schools of a metropolitan area. Parents can send admission applications to multiple schools. Before sending an application, they must register their child in the system; the registration includes login credentials (username and password), the personal data of the child (first name, last name, birth date, etc.), the name of at least one parent, contact information (which must include an email address and a phone number), the name of the last school they attended, and the list of grades (which includes the obtained score, from 1 to 10, for each subject). Each application is assigned an identifier by the system, to allow parents to check its status after sending it (which can be “accepted”, “rejected”, or “not evaluated”). Parents can withdraw applications previously sent. They can also ask the system to be notified by email when the outcome of the evaluation of an application is available.
+School administrators use the system to check the applications sent to their schools and to approve/reject them. In particular, they can retrieve the list of applications sent to their schools that have yet to be evaluated; they can also leave comments on the applications, and they can decide to accept or reject the applications. Administrators can also set a preference to receive a notification, in the form of an email, when a new application is sent to their school.
+
+### Diagram
+
+```plantuml
+@startuml
+[System Admin UI] --( System_Admin_Ops_I
+[System Admin UI] --( User_Manager_I
+[User Manager] --( User_Manager_I
+[Parent UI] --( User_Manager_I
+[Parent UI] --( Parent_Ops_I
+[Parent UI] --( Application_Manager2_Parent_I
+[School Admin UI] --( School_Admin_Ops_I
+[School Admin UI] --( Application_Manager2_School_Amin_I
+[School Admin UI] --( User_Manager_I
+[Application Manager] -- Application_Manager2_Parent_I
+[Application Manager] -- Application_Manager2_School_Amin_I
+[Application Manager] --( Notification_Manager_I
+[Application Manager] --( Storage_I
+[Notification Manager] --( SMTP_Server_I
+[Notification Manager] -- Notification_Manager_I
+[Storage] -- Storage_I
+@enduml
+```
+
+## System ID 4
+
+### Specifications
+
+Consider the following problem: in several courses, students are looking for other peers to create study groups or project development teams. Students have specific characteristics (e.g., the study course they are taking, the classes they are attending, a set of time slots they can dedicate to collaborate with others as part of a study group/project) and issue requests concerning study groups or projects related to specific courses or topics (e.g., a student may want to collaborate with others to take the Software Engineering II research project on quantum computing). We aim to develop a software system that supports students in defining their profile and in formulating their requests. The system then performs a matching between issued requests and sends to all interested users those requests that constitute a best match.
+
+### Diagram
+
+```plantuml

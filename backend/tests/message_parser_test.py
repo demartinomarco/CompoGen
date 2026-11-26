@@ -1,141 +1,104 @@
-import unittest
+"""Tests of the parser that turns a rendered chat template into chat messages.
 
-from pydantic import ValidationError
+These tests used to cover `uml_generator.utils.chat_message.Message.parse_rendered_template`,
+which parsed `<system>/<user>/<assistant>` tags. That module no longer exists: chat templates
+now render one JSON object per line (`chat.jsonl.jinja`), parsed by
+`JinjaChatPromptBuilder._parse_jsonl_messages` into `ChatMessage`s. The tests below cover the
+same concerns (roles, order, whitespace, markdown content, invalid input) for the current parser.
+"""
+from __future__ import annotations
 
-from uml_generator.utils.chat_message import Message
+import json
+from pathlib import Path
+
+import pytest
+
+from uml_generator.domains.inference import ChatMessage
+from uml_generator.prompts.builders import JinjaChatPromptBuilder
 
 
-class TestParseRenderedTemplate(unittest.TestCase):
-    def test_parses_single_each_role(self):
-        text = """
-        <system>sys</system>
-        <user>hello</user>
-        <assistant>true</assistant>
-        """
-        msgs = Message.parse_rendered_template(text)
-        self.assertEqual([m.role for m in msgs], ["system", "user", "assistant"])
-        self.assertEqual([m.content for m in msgs], ["sys", "hello", "true"])
+@pytest.fixture
+def builder() -> JinjaChatPromptBuilder:
+    return JinjaChatPromptBuilder(template_path=Path("unused.jsonl.jinja"))
 
-    def test_preserves_order_multiple_turns(self):
-        text = """
-        <system>instructions</system>
-        <user>q1</user>
-        <assistant>false</assistant>
-        <user>q2</user>
-        <assistant>true</assistant>
-        """
-        msgs = Message.parse_rendered_template(text)
-        self.assertEqual(
-            [m.role for m in msgs], ["system", "user", "assistant", "user", "assistant"]
+
+def jsonl(*messages: tuple[str, str]) -> str:
+    return "\n".join(json.dumps({"role": role, "content": content}) for role, content in messages)
+
+
+def test_parses_each_role(builder: JinjaChatPromptBuilder) -> None:
+    messages = builder._parse_jsonl_messages(
+        jsonl(("system", "sys"), ("user", "hello"), ("assistant", "true"))
+    )
+
+    assert messages == [
+        ChatMessage(role="system", content="sys"),
+        ChatMessage(role="user", content="hello"),
+        ChatMessage(role="assistant", content="true"),
+    ]
+
+
+def test_preserves_order_of_multiple_turns(builder: JinjaChatPromptBuilder) -> None:
+    messages = builder._parse_jsonl_messages(
+        jsonl(
+            ("system", "instructions"),
+            ("user", "q1"),
+            ("assistant", "false"),
+            ("user", "q2"),
+            ("assistant", "true"),
         )
-        self.assertEqual(
-            [m.content for m in msgs], ["instructions", "q1", "false", "q2", "true"]
-        )
+    )
 
-    def test_strips_outer_whitespace_only(self):
-        text = """
-        <user>
-            hello
-        </user>
-        """
-        msgs = Message.parse_rendered_template(text)
-        self.assertEqual(len(msgs), 1)
-        self.assertEqual(msgs[0].role, "user")
-        self.assertEqual(msgs[0].content, "hello")
-
-    def test_keeps_inner_newlines_and_markdown(self):
-        text = """
-        <user>
-        ## Title
-
-        Line 1
-        Line 2
-
-        ```plantuml
-        @startuml
-        [A] -- I
-        @enduml
-        ```
-        </user>
-        """
-        msgs = Message.parse_rendered_template(text)
-        self.assertEqual(len(msgs), 1)
-        c = msgs[0].content
-        self.assertIn("## Title", c)
-        self.assertIn("Line 1\n        Line 2", c)  # inner whitespace/newlines retained
-        self.assertIn("```plantuml", c)
-        self.assertIn("@startuml", c)
-        self.assertIn("@enduml", c)
-
-    def test_case_insensitive_tags(self):
-        text = """
-        <SYSTEM>sys</SYSTEM>
-        <User>hi</User>
-        <AsSiStAnT>false</AsSiStAnT>
-        """
-        msgs = Message.parse_rendered_template(text)
-        self.assertEqual([m.role for m in msgs], ["system", "user", "assistant"])
-        self.assertEqual([m.content for m in msgs], ["sys", "hi", "false"])
-
-    def test_ignores_non_tag_text(self):
-        text = """
-        garbage before
-        <user>hello</user>
-        garbage between
-        <assistant>true</assistant>
-        garbage after
-        """
-        msgs = Message.parse_rendered_template(text)
-        self.assertEqual([m.role for m in msgs], ["user", "assistant"])
-        self.assertEqual([m.content for m in msgs], ["hello", "true"])
-
-    def test_skips_empty_blocks(self):
-        text = """
-        <user>   </user>
-        <assistant>
-
-        </assistant>
-        <user>ok</user>
-        """
-        msgs = Message.parse_rendered_template(text)
-        self.assertEqual(len(msgs), 1)
-        self.assertEqual(msgs[0].role, "user")
-        self.assertEqual(msgs[0].content, "ok")
-
-    def test_unclosed_tag_not_parsed(self):
-        text = """
-        <user>hello</user>
-        <assistant>true
-        """
-        msgs = Message.parse_rendered_template(text)
-        self.assertEqual(len(msgs), 1)
-        self.assertEqual(msgs[0].role, "user")
-        self.assertEqual(msgs[0].content, "hello")
-
-    def test_nested_tags_are_treated_as_literal_content(self):
-        # The regex is non-greedy, so it should stop at </user> and keep inner "<assistant>..</assistant>" as text.
-        text = """
-        <user>
-          outer
-          <assistant>inner</assistant>
-        </user>
-        """
-        msgs = Message.parse_rendered_template(text)
-        self.assertEqual(len(msgs), 1)
-        self.assertEqual(msgs[0].role, "user")
-        self.assertIn("outer", msgs[0].content)
-        self.assertIn("<assistant>inner</assistant>", msgs[0].content)
-
-    def test_pydantic_validation_still_applies_on_manual_construction(self):
-        # parse_rendered_template skips empty content, so test the model itself still rejects empty content
-        with self.assertRaises(ValidationError):
-            Message(role="user", content="")  # min_length=1
-
-    def test_no_tags_returns_empty_list(self):
-        text = "no tags here"
-        msgs = Message.parse_rendered_template(text)
-        self.assertEqual(msgs, [])
+    assert [m.role for m in messages] == ["system", "user", "assistant", "user", "assistant"]
+    assert [m.content for m in messages] == ["instructions", "q1", "false", "q2", "true"]
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_skips_blank_lines_and_surrounding_whitespace(builder: JinjaChatPromptBuilder) -> None:
+    rendered = "\n\n   " + jsonl(("user", "hello")) + "   \n\n" + jsonl(("assistant", "ok")) + "\n"
+
+    messages = builder._parse_jsonl_messages(rendered)
+
+    assert [(m.role, m.content) for m in messages] == [("user", "hello"), ("assistant", "ok")]
+
+
+def test_keeps_inner_newlines_and_markdown(builder: JinjaChatPromptBuilder) -> None:
+    content = (
+        "## Title\n\nLine 1\n        Line 2\n\n"
+        "```plantuml\n@startuml\n[A] -- I\n@enduml\n```"
+    )
+
+    (message,) = builder._parse_jsonl_messages(jsonl(("user", content)))
+
+    assert message.content == content
+
+
+def test_content_is_not_stripped(builder: JinjaChatPromptBuilder) -> None:
+    (message,) = builder._parse_jsonl_messages(jsonl(("user", "  padded  ")))
+
+    assert message.content == "  padded  "
+
+
+@pytest.mark.parametrize(
+    "rendered, error",
+    [
+        ('{"role": "user", "content": "unterminated}', "Invalid chat template output at line 1"),
+        ('{"content": "no role"}', "Invalid chat message role at line 1"),
+        ('{"role": "user", "content": 3}', "Invalid chat message content at line 1"),
+        ('{"role": "user"}', "Invalid chat message content at line 1"),
+    ],
+)
+def test_rejects_invalid_lines(builder: JinjaChatPromptBuilder, rendered: str, error: str) -> None:
+    with pytest.raises(ValueError, match=error):
+        builder._parse_jsonl_messages(rendered)
+
+
+def test_reports_the_line_number(builder: JinjaChatPromptBuilder) -> None:
+    rendered = jsonl(("user", "ok")) + "\nnot json"
+
+    with pytest.raises(ValueError, match="line 2"):
+        builder._parse_jsonl_messages(rendered)
+
+
+def test_no_messages_is_an_error(builder: JinjaChatPromptBuilder) -> None:
+    with pytest.raises(ValueError, match="produced no messages"):
+        builder._parse_jsonl_messages("\n  \n")

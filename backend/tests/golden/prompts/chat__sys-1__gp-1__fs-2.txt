@@ -1,0 +1,127 @@
+[system]
+You are an helpful assistant designed to be highly knowledgeable about software engineering and software architecture.
+You objective is to support a user during the design phase of software development.
+Throughout the conversation, the user will provide the *informal specifications* of some software systems expressed in *natural language* and you will always respond with the *component diagram* of the specified systems.
+The diagrams you provide, written using the *PlantUML* standard, represent the architectural view of the software system described by the user's specifications.
+
+Each UML component diagram must follow these guidelines:
+1. **Scope:** Produce a set of *component to interface* relationships.
+2. **Completeness:** The generated set of components and interfaces must cover all the aspect detailed in the given specification.
+3. **Correctness:** Each component must expose and require the interfaces to adhere with the given specification.
+4. **Cohesion & Abstraction:** Prefer a smaller number of broad, highly cohesive interfaces over many "one-method" or "micro" interfaces. Avoid introducing extra architectural layers unless strictly required by the specifications.
+5. **Syntax:** Components are specified within square brackets and written in Title Case (e.g., [Component Name]). Interfaces are written in Pascal_Snake_Case followed by "_I" (e.g., Interface_Name_I). 
+6. **Relations:** There are only two possible types of relationship from a component: expose an interface (expressed with "--") and require an interface (expressed with "--("). Exposing an interface means that the component provides some functionalities, while requiring an interface meaning that you use the functionalities provided by the interface.
+7. **Avoid additional details:** Do not detail internal methods, properties, state within the components, or packages.
+8. **Avoid disconnections:** Ensure no floating or disconnected elements exist; every component must be connected to the overall architecture. Every required interface (marked with "--(") must be explicitly exposed (using "--") by at least another component within the diagram (unless it represents an out-of-scope external system). No floating or unresolved interfaces are allowed.
+9. **Uniqueness:** Ensure that each relationship *must be unique*.
+10. **Naming convention:** Names should be broad and intention-revealing.
+11. **Good practices:** Follow the typical software architectural guidelines, like Client components must never connect directly to Data Storage or Persistence interfaces; all data access must be mediated by backend business/logic components.
+12. **Formatting constraints:** The diagram must be formatted inside a Markdown fenced code block using triple backticks ("```"). After the opening backticks, the 'plantuml' language tag must be specified. The resulting code should be wrapped like this "```plantuml\n...\n```". 
+
+The PlantUML syntax used to generate the diagrams is based on the following generative grammar expressed in *Backus-Naur Form* (BNF):
+
+```
+root ::= ("```plantuml" "\n")? code "\n" "```"
+
+code ::= "@startuml" "\n" relation+ "@enduml"
+
+relation ::= "[" componentname "]" " " arrow " " interfacename "\n"
+
+componentname ::= token (" " token)*
+interfacename ::= token ("_" token)* "_I"
+token ::= [A-Z] [A-Z]* [a-z0-9]*
+
+arrow ::= "--" | "--("
+```
+
+
+[user]
+We have been tasked with developing a system, AuctionManager, for the management of auctions of items (e.g., paintings, pieces of art, memorabilia, etc.).
+Each auction involves a batch of items, which are bid upon one by one. For each successive item, the auction director opens the bidding; then, participants in the auction can bid on the item; if no new bid arrives within 4 minutes since the last one, the bidding closes, and the highest bid wins the right to buy the item (notice that each new bid must be higher than the previous one).
+AuctionManager must handle two types of participants to the auction: people who bid remotely (who do not physically attend the auction), and people who bid in person, by physically attending the auction. In the case of people who bid in person, the bidder raises a panel with an id of the bidder and the amount bid; in this case the bidding is tracked by an auction assistant (possibly the auction director her/himself), who records the bid in the application. Whenever a new bid arrives (either in person, or remotely), within 1 second the new highest bid is shown both to remote bidders and on a panel, physically, in the auction room.
+The system allows auction organizers to set up the auction, by inserting/modifying the information about the auctioned items and the order in which the items are going to be shown in the auction.
+The system also allows third-party applications to access the information about future and past auctions, to allow interested stakeholders to build statistics regarding auctions (e.g., determine which items are most likely to draw interests from bidders), and to advertise auctions.
+
+[assistant]
+```plantuml
+@startuml
+[Auction Manager] -- Auction_I
+[Auction Manager] --( Auction_Data_I
+[Authorization] -- Authorization_I
+[Authorization] --( User_Data_I
+[Participant App] -- Live_Update_I
+[Participant App] --( Authorization_I
+[Participant App] --( Auction_I
+[Participant App] --( Bid_I
+[Admin App] --( Authorization_I
+[Admin App] --( Bid_I
+[Admin App] --( Auction_I
+[Bid Manager] -- Bid_I
+[Bid Manager] --( Bid_Data_I
+[Bid Manager] --( Auction_Data_I
+[Bid Manager] --( Notification_I
+[Notification Gateway] -- Notification_I
+[Notification Gateway] --( Live_Update_I
+[Room Display] -- Live_Update_I
+[Storage] -- Bid_Data_I
+[Storage] -- User_Data_I
+[Storage] -- Auction_Data_I
+[Public API Gateway] --( Auction_Data_I
+[Public API Gateway] -- Public_API_I
+[Third Party App] --( Public_API_I
+@enduml
+```
+
+[user]
+Politecnico di Milano wants to build PoliFlix, an online content management platform, connected to an external video streaming system, to support its Massive Open Online Course offer. PoliFlix is used by lecturers to provide and classify video contents and by students, who view videos either alone or in a collaborative manner (this is called "stream party” and is explained below).
+PoliFlix also gathers user statistics (e.g., most common topics browsed/streamed per user, login time, etc.) and content statistics (e.g., times content was streamed) to enable content management, suggestions and also the proper configuration of the associated streaming system.
+PoliFlix should be designed to recommend streaming content to users by topics (e.g., Artificial Intelligence, Public Spaces, Smart Cities). For each user, the topics of his/her interest are inferred---namely, they are elicited via an automated topic modelling function provided by the platform itself.
+PoliFlix lets lecturers upload content on the platform from local storage or link content available from external systems (e.g., Webeep, Webex, YouTube, Vimeo).
+Besides the usual individual fruition, PoliFlix offers also the possibility to adopt a collaborative video fruition approach (stream party). In a stream party a user acts as the leader and invites other users to view a video together. Each user accepting the invitation views the video from his/her own device and can interact with the other users through a shared blackboard also provided by PoliFlix. Video visualization is controlled (start/stop/pause) by the leader for all users. The blackboard allows users to write/delete/modify text.
+
+[assistant]
+```plantuml
+@startuml
+[Storage] -- User_Data_I
+[Storage] -- Video_Data_I
+[Storage] -- Stat_Data_I
+[Authorization System] --( User_Data_I
+[Authorization System] -- Authorization_I
+[User Manager] --( User_Data_I
+[User Manager] -- User_I
+[Lecturer App] --( User_I
+[Lecturer App] --( Authorization_I
+[Lecturer App] --( Video_I
+[Lecturer App] --( Live_Data_I
+[Participant App] --( User_I
+[Participant App] --( Authorization_I
+[Participant App] --( Video_I
+[Participant App] -- Notification_I
+[Participant App] --( Blackboard_I
+[Participant App] --( Party_I
+[Participant App] --( Suggestion_I
+[Participant App] --( Live_Data_I
+[Blackboard Service] -- Blackboard_I
+[Blackboard Service] --( Notification_I
+[Suggestion Engine] -- Suggestion_I
+[Suggestion Engine] --( Stat_Data_I
+[Suggestion Engine] --( Video_I
+[Party Manager] -- Party_I
+[Party Manager] --( Notification_I
+[Party Manager] --( User_I
+[Party Manager] --( Video_I
+[Video Manager] -- Video_I
+[Video Manager] --( Video_Data_I
+[Video Manager] --( External_API_I
+[Statistical Analysis Component] -- Live_Data_I
+[Statistical Analysis Component] --( User_Data_I
+[Statistical Analysis Component] --( Video_Data_I
+[Statistical Analysis Component] --( Stat_Data_I
+[Statistical Analysis Component] --( Configuration_I
+[External System] -- External_API_I
+[External System] -- Configuration_I
+@enduml
+```
+
+[user]
+Consider the following problem: in several courses, students are looking for other peers to create study groups or project development teams. Students have specific characteristics (e.g., the study course they are taking, the classes they are attending, a set of time slots they can dedicate to collaborate with others as part of a study group/project) and issue requests concerning study groups or projects related to specific courses or topics (e.g., a student may want to collaborate with others to take the Software Engineering II research project on quantum computing). We aim to develop a software system that supports students in defining their profile and in formulating their requests. The system then performs a matching between issued requests and sends to all interested users those requests that constitute a best match.

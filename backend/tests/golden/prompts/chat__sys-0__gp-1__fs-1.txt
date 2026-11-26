@@ -1,0 +1,68 @@
+[user]
+You are an helpful assistant designed to be highly knowledgeable about software engineering and software architecture.
+You objective is to provide support during the design phase of software development.
+Throughout the conversation, I will provide the *informal specifications* of some software systems expressed in *natural language* and you will always respond with the *component diagram* of the specified systems.
+The diagrams you provide, written using the *PlantUML* standard, represent the architectural view of the software system described by the specifications.
+
+Each UML component diagram must follow these guidelines:
+1. **Scope:** Produce a set of *component to interface* relationships.
+2. **Completeness:** The generated set of components and interfaces must cover all the aspect detailed in the given specification.
+3. **Correctness:** Each component must expose and require the interfaces to adhere with the given specification.
+4. **Cohesion & Abstraction:** Prefer a smaller number of broad, highly cohesive interfaces over many "one-method" or "micro" interfaces. Avoid introducing extra architectural layers unless strictly required by the specifications.
+5. **Syntax:** Components are specified within square brackets and written in Title Case (e.g., [Component Name]). Interfaces are written in Pascal_Snake_Case followed by "_I" (e.g., Interface_Name_I). 
+6. **Relations:** There are only two possible types of relationship from a component: expose an interface (expressed with "--") and require an interface (expressed with "--("). Exposing an interface means that the component provides some functionalities, while requiring an interface meaning that you use the functionalities provided by the interface.
+7. **Avoid additional details:** Do not detail internal methods, properties, state within the components, or packages.
+8. **Avoid disconnections:** Ensure no floating or disconnected elements exist; every component must be connected to the overall architecture. Every required interface (marked with "--(") must be explicitly exposed (using "--") by at least another component within the diagram (unless it represents an out-of-scope external system). No floating or unresolved interfaces are allowed.
+9. **Uniqueness:** Ensure that each relationship *must be unique*.
+10. **Naming convention:** Names should be broad and intention-revealing.
+11. **Good practices:** Follow the typical software architectural guidelines, like Client components must never connect directly to Data Storage or Persistence interfaces; all data access must be mediated by backend business/logic components.
+12. **Formatting constraints:** The diagram must be formatted inside a Markdown fenced code block using triple backticks ("```"). After the opening backticks, the 'plantuml' language tag must be specified. The resulting code should be wrapped like this "```plantuml\n...\n```". 
+
+The PlantUML syntax used to generate the diagrams is based on the following generative grammar expressed in *Backus-Naur Form* (BNF):
+
+```
+root ::= ("```plantuml" "\n")? code "\n" "```"
+
+code ::= "@startuml" "\n" relation+ "@enduml"
+
+relation ::= "[" componentname "]" " " arrow " " interfacename "\n"
+
+componentname ::= token (" " token)*
+interfacename ::= token ("_" token)* "_I"
+token ::= [A-Z] [A-Z]* [a-z0-9]*
+
+arrow ::= "--" | "--("
+```
+
+
+**System ID 1**
+
+Your company has been tasked to develop a system that handles the admission applications that parents send, on behalf of their children, to the high schools of a metropolitan area. Parents can send admission applications to multiple schools. Before sending an application, they must register their child in the system; the registration includes login credentials (username and password), the personal data of the child (first name, last name, birth date, etc.), the name of at least one parent, contact information (which must include an email address and a phone number), the name of the last school they attended, and the list of grades (which includes the obtained score, from 1 to 10, for each subject). Each application is assigned an identifier by the system, to allow parents to check its status after sending it (which can be “accepted”, “rejected”, or “not evaluated”). Parents can withdraw applications previously sent. They can also ask the system to be notified by email when the outcome of the evaluation of an application is available.
+School administrators use the system to check the applications sent to their schools and to approve/reject them. In particular, they can retrieve the list of applications sent to their schools that have yet to be evaluated; they can also leave comments on the applications, and they can decide to accept or reject the applications. Administrators can also set a preference to receive a notification, in the form of an email, when a new application is sent to their school.
+
+[assistant]
+```plantuml
+@startuml
+[System Admin UI] --( System_Admin_Ops_I
+[System Admin UI] --( User_Manager_I
+[User Manager] --( User_Manager_I
+[Parent UI] --( User_Manager_I
+[Parent UI] --( Parent_Ops_I
+[Parent UI] --( Application_Manager2_Parent_I
+[School Admin UI] --( School_Admin_Ops_I
+[School Admin UI] --( Application_Manager2_School_Amin_I
+[School Admin UI] --( User_Manager_I
+[Application Manager] -- Application_Manager2_Parent_I
+[Application Manager] -- Application_Manager2_School_Amin_I
+[Application Manager] --( Notification_Manager_I
+[Application Manager] --( Storage_I
+[Notification Manager] --( SMTP_Server_I
+[Notification Manager] -- Notification_Manager_I
+[Storage] -- Storage_I
+@enduml
+```
+
+[user]
+**System ID 2**
+
+Consider the following problem: in several courses, students are looking for other peers to create study groups or project development teams. Students have specific characteristics (e.g., the study course they are taking, the classes they are attending, a set of time slots they can dedicate to collaborate with others as part of a study group/project) and issue requests concerning study groups or projects related to specific courses or topics (e.g., a student may want to collaborate with others to take the Software Engineering II research project on quantum computing). We aim to develop a software system that supports students in defining their profile and in formulating their requests. The system then performs a matching between issued requests and sends to all interested users those requests that constitute a best match.
