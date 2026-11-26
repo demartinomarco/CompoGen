@@ -1,25 +1,7 @@
-setuptools>=61.0.0
-requests~=2.32.5
-dynaconf~=3.2.13
-jinja2~=3.1.6
-pydantic~=2.12.5
-numpy~=2.2.6
-python-dotenv~=1.2.2
-torch~=2.9.1
-transformers~=4.56.2
-accelerate~=1.13.0
-bitsandbytes~=0.49.2
-llama-cpp-python~=0.3.20
-sentence-transformers~=5.4.1
-openai~=2.33.0
-mistralai~=1.11.1
-google-genai~=1.73.1
-tree-sitter==0.22.3
-tree-sitter-python==0.21.0
-codebleu==0.7.0
-isographs @ git+https://github.com/vincenzo-scotti/graphs_alignment.git@3704c4c32c08214d41cf076a632976318f6521ed
-fastapi~=0.115.0
-uvicorn[standard]~=0.34.0
-nltk~=3.9.4
-textstat~=0.7.13
-networkx~=3.4.2
+# Full ICSA dependency set, kept for `pip install -r src/requirements.txt`.
+# The dependency groups live in ../requirements/*.txt and pyproject.toml reads them from there.
+-r ../requirements/core.txt
+-r ../requirements/generation.txt
+-r ../requirements/evaluation.txt
+-r ../requirements/api.txt
+-r ../requirements/replication.txt

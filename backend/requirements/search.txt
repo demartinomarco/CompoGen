@@ -1,0 +1,1 @@
+# Search service (M2 adds the Elasticsearch client here).

@@ -1,0 +1,12 @@
+# Evaluation metrics: CodeBLEU, graph similarity (isographs, CPU torch), heuristics.
+# No model weights: embeddings and LLM judges go through the remote endpoints.
+torch~=2.9.1
+tree-sitter==0.22.3
+tree-sitter-python==0.21.0
+codebleu==0.7.0
+isographs @ git+https://github.com/vincenzo-scotti/graphs_alignment.git@3704c4c32c08214d41cf076a632976318f6521ed
+networkx~=3.4.2
+# heuristics.py (networkx pagerank) needs scipy, which used to arrive only transitively
+scipy~=1.18.1
+# graph similarity and the evaluation runner; used to arrive only transitively
+joblib~=1.6.0

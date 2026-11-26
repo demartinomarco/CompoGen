@@ -1,0 +1,99 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "uml-generator"
+version = "0.1.0"
+description = "A tool for generating UML diagrams from natural language descriptions using LLMs"
+readme = "README.md"
+authors = [{ name = "Marco Demartino", email = "marco.demartino@student.kit.edu.com" }]
+keywords = ["uml", "llm", "code-generation", "plantuml"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Code Generators",
+    "License :: OSI Approved :: BSD License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+]
+# numpy~=2.2.6 needs Python >= 3.10; the project venv and the Docker images use 3.12.
+requires-python = ">=3.10"
+dynamic = ["dependencies", "optional-dependencies"]
+
+# Dependency groups live in requirements/<group>.txt (one source of truth for pip, the
+# Docker images and this file). See README.md, "Setup", for how they are installed.
+#
+# `pip install -e .` installs the full ICSA replication set, as it always did: core,
+# generation, evaluation, api and replication (llama-cpp-python, sentence-transformers, ...).
+# Service images must not pull llama-cpp-python / sentence-transformers / transformers, so they
+# install the package with `--no-deps` and then only the requirement files they need:
+#   pip install --no-deps . && pip install -r requirements/core.txt -r requirements/api.txt \
+#       -r requirements/evaluation.txt
+# The extras below name the same groups (`pip install -e .[dev]` adds the test tools).
+[tool.setuptools.dynamic]
+dependencies = { file = [
+    "requirements/core.txt",
+    "requirements/generation.txt",
+    "requirements/evaluation.txt",
+    "requirements/api.txt",
+    "requirements/replication.txt",
+] }
+
+[tool.setuptools.dynamic.optional-dependencies]
+generation = { file = ["requirements/generation.txt"] }
+evaluation = { file = ["requirements/evaluation.txt"] }
+search = { file = ["requirements/search.txt"] }
+api = { file = ["requirements/api.txt"] }
+mcp = { file = ["requirements/mcp.txt"] }
+replication = { file = ["requirements/replication.txt"] }
+dev = { file = ["requirements/dev.txt"] }
+
+[tool.setuptools.packages.find]
+# uml_generator and most sub-packages have no __init__.py (implicit namespace packages),
+# so namespace discovery is required; setup.py's find_packages() only found api/ and evalutation/.
+where = ["src"]
+include = ["uml_generator*"]
+namespaces = true
+
+[project.scripts]
+# Generation
+uml-experiment = "uml_generator.tools.run_experiments.__main__:main"
+uml-remote-experiment = "uml_generator.tools.run_remote_experiments.__main__:main"
+uml-remote-experiment-gemini = "uml_generator.tools.run_gemini_experiments.__main__:main"
+uml-remote-experiment-mistral = "uml_generator.tools.run_mistral_experiments.__main__:main"
+uml-remote-experiment-chatgpt = "uml_generator.tools.run_chatgpt_experiments.__main__:main"
+uml-check-generations = "uml_generator.tools.check_generation_integrity.__main__:main"
+uml-smoke-test = "uml_generator.tools.run_smoke_test.__main__:main"
+# Evaluation
+uml-syntax-check = "uml_generator.tools.run_syntax_check.__main__:main"
+uml-code-bleu = "uml_generator.tools.run_code_bleu.__main__:main"
+uml-code-bleu-mistral = "uml_generator.tools.run_code_bleu.__main__:main"  # historical name of uml-code-bleu
+uml-embeddings = "uml_generator.tools.run_embeddings.__main__:main"
+uml-graph-similarity = "uml_generator.tools.run_graph_similarity.__main__:main"
+uml-similarity = "uml_generator.tools.run_graph_similarity.__main__:main"  # historical name of uml-graph-similarity
+uml-graph-similarity-mask = "uml_generator.tools.run_graph_similarity_mask.__main__:main"
+uml-similarity-mask = "uml_generator.tools.run_graph_similarity_mask.__main__:main"  # historical name
+uml-llm-eval = "uml_generator.tools.run_llm_eval.__main__:main"
+uml-llm-eval-gemini = "uml_generator.tools.run_llm_eval_gemini.__main__:main"
+uml-llm-eval-chatgpt = "uml_generator.tools.run_llm_eval_chatgpt.__main__:main"
+uml-llm-eval-mistral = "uml_generator.tools.run_llm_eval_mistral.__main__:main"
+uml-llm-eval-remote-on-local = "uml_generator.tools.run_llm_eval_remote_on_local.__main__:main"
+# Calibration
+uml-similarity-calibration = "uml_generator.tools.run_graph_similarity_calibration.__main__:main"
+uml-similarity-calibration-mask = "uml_generator.tools.run_graph_similarity_calibration_mask.__main__:main"
+uml-embeddings-calibration = "uml_generator.tools.run_embedding_calibration.__main__:main"
+uml-code-bleu-calibration = "uml_generator.tools.run_codebleu_calibration.__main__:main"
+uml-llm-eval-calibration = "uml_generator.tools.run_llm_eval_calibration.__main__:main"
+uml-llm-eval-calibration-gemini = "uml_generator.tools.run_llm_eval_calibration_gemini.__main__:main"
+uml-llm-eval-calibration-openai = "uml_generator.tools.run_llm_eval_calibration_openai.__main__:main"
+uml-llm-eval-calibration-mistral = "uml_generator.tools.run_llm_eval_calibration_mistral.__main__:main"
+# Results, survey and API
+uml-results = "uml_generator.tools.extract_eval.__main__:main"
+uml-build-survey = "uml_generator.tools.build_survey.__main__:main"
+uml-api = "uml_generator.tools.serve_api.__main__:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["*_test.py", "test_*.py"]
+pythonpath = ["src"]
