@@ -1,0 +1,259 @@
+"""Generation contracts: the unified request (PLAN §3.3) and the persisted record.
+
+``GenerationRequest`` is what clients send (through the gateway) to the generation service. Fields
+left as ``None`` are resolved server-side by ``domains.constraints.resolve_and_validate``, which also
+applies the configuration constraints of PLAN §3.5. The **resolved** request is what gets persisted in
+``GenerationRecord.config``.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from enum import Enum
+from typing import Annotated, Any, Literal, Union
+
+from pydantic import Field
+
+from uml_generator.domains.contracts.common import ContractModel, ModelLocation
+from uml_generator.domains.contracts.evaluation import MetricId
+from uml_generator.domains.contracts.issues import Adjustment
+from uml_generator.domains.models import ModelHost, PromptFormat
+
+FEW_SHOT_K_MIN = 0
+FEW_SHOT_K_MAX = 3
+RAG_K_MIN = 1
+RAG_K_MAX = 5
+AGENTIC_MAX_ITERATIONS_MAX = 16
+
+
+class FewShotSelection(str, Enum):
+    """How few-shot examples are chosen.
+
+    ``random`` is the ICSA ``StaticFewShotSelector``; the similarity-based ones are only used together
+    with RAG (selection = RAG mode, PLAN §3.4/§3.5).
+    """
+
+    RANDOM = "random"
+    LEXICAL = "lexical"
+    SEMANTIC = "semantic"
+
+
+class RagMode(str, Enum):
+    """Retrieval mode for RAG examples."""
+
+    LEXICAL = "lexical"
+    SEMANTIC = "semantic"
+
+
+class RagTarget(str, Enum):
+    """What the RAG query is matched against."""
+
+    SPEC = "spec"
+    DIAGRAM = "diagram"
+
+
+class ModelRef(ContractModel):
+    """Reference to a catalog model (``resources/models.json``)."""
+
+    host: ModelHost
+    model: str = Field(min_length=1, description="Catalog `model` id, also sent as `model` to the endpoint.")
+    location: ModelLocation | None = Field(
+        default=None, description="Filled from the catalog when omitted."
+    )
+
+
+class FewShotConfig(ContractModel):
+    enabled: bool = False
+    k: int = Field(default=0, ge=FEW_SHOT_K_MIN, le=FEW_SHOT_K_MAX)
+    selection: FewShotSelection | None = Field(
+        default=None,
+        description="Resolved server-side: `random` without RAG, the RAG mode with RAG.",
+    )
+    datasets: list[str] | None = Field(
+        default=None,
+        description="Datasets to draw examples from. None = same dataset as the source item (ICSA) "
+        "or all datasets for free-text specifications.",
+    )
+
+
+class RagConfig(ContractModel):
+    enabled: bool = False
+    k: int = Field(default=3, ge=RAG_K_MIN, le=RAG_K_MAX)
+    mode: RagMode = RagMode.LEXICAL
+    datasets: list[str] | None = Field(default=None, description="None = all datasets.")
+    target: RagTarget = RagTarget.SPEC
+
+
+class CotConfig(ContractModel):
+    enabled: bool = Field(default=False, description="Native model thinking (no prompt-level fallback).")
+
+
+class PromptingConfig(ContractModel):
+    few_shot: FewShotConfig = Field(default_factory=FewShotConfig)
+    rag: RagConfig = Field(default_factory=RagConfig)
+    cot: CotConfig = Field(default_factory=CotConfig)
+    grammar_prompting: bool = False
+    gcd: bool = Field(default=False, description="Grammar-constrained decoding (llama.cpp only).")
+    format: PromptFormat | None = Field(
+        default=None,
+        description="Prompt format. Resolved from the model capabilities when omitted (chat preferred).",
+    )
+    system_prompt: bool | None = Field(
+        default=None,
+        description="Use a system message. Resolved from `supports_system_prompt` when omitted.",
+    )
+
+
+class AgenticSettings(ContractModel):
+    enabled: bool = False
+    max_iterations: int = Field(default=4, ge=1, le=AGENTIC_MAX_ITERATIONS_MAX)
+    tools: list[str] | None = Field(default=None, description="Tool names; None = all available tools.")
+    metrics: list[MetricId] | None = Field(
+        default=None, description="Metrics the evaluation tool may use; None = default suite."
+    )
+
+
+class DecodingConfig(ContractModel):
+    temperature: float | None = Field(default=None, ge=0.0, le=2.0)
+    top_k: int | None = Field(default=None, ge=1)
+    max_tokens: int | None = Field(default=None, ge=1)
+    seed: int = 0
+
+
+class GenerationRequest(ContractModel):
+    """Unified generation configuration (PLAN §3.3)."""
+
+    specification: str = Field(min_length=1)
+    source_item_id: str | None = Field(
+        default=None, description="Dataset item the specification came from (leak filter)."
+    )
+    model: ModelRef
+    prompting: PromptingConfig = Field(default_factory=PromptingConfig)
+    agentic: AgenticSettings = Field(default_factory=AgenticSettings)
+    decoding: DecodingConfig = Field(default_factory=DecodingConfig)
+    exclude_item_ids: list[str] = Field(
+        default_factory=list,
+        description="Completed server-side with the source item (and near-duplicates, M1). Client "
+        "values are kept: they can only shrink the example pool.",
+    )
+
+
+# --------------------------------------------------------------------------------------------------
+# Record
+# --------------------------------------------------------------------------------------------------
+
+
+class ExampleSelector(str, Enum):
+    RANDOM = "random"
+    LEXICAL = "lexical"
+    SEMANTIC = "semantic"
+    STRUCTURAL = "structural"
+
+
+class ExampleUsed(ContractModel):
+    """An example placed in the prompt (few-shot turn or RAG reference)."""
+
+    item_id: str
+    diagram_id: str | None = None
+    score: float | None = None
+    selector: ExampleSelector
+    role: Literal["few_shot", "rag"] = "few_shot"
+    rank: int | None = None
+    seed: int | None = None
+
+
+class RenderedPrompt(ContractModel):
+    """The prompt exactly as sent: ``messages`` for chat, ``text`` for completion."""
+
+    format: PromptFormat
+    messages: list[dict[str, Any]] | None = None
+    text: str | None = None
+    grammar: str | None = Field(default=None, description="GBNF grammar sent with the request, if any.")
+
+
+class ThinkingStep(ContractModel):
+    type: Literal["thinking"] = "thinking"
+    content: str
+    timestamp: datetime | None = None
+
+
+class ToolCallStep(ContractModel):
+    type: Literal["tool_call"] = "tool_call"
+    id: str
+    name: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    timestamp: datetime | None = None
+
+
+class ToolResultStep(ContractModel):
+    type: Literal["tool_result"] = "tool_result"
+    call_id: str
+    name: str
+    success: bool = True
+    result: dict[str, Any] = Field(default_factory=dict)
+    timestamp: datetime | None = None
+
+
+class OutputStep(ContractModel):
+    """Intermediate model output (e.g. a draft diagram between tool calls)."""
+
+    type: Literal["output"] = "output"
+    content: str
+    timestamp: datetime | None = None
+
+
+TraceStep = Annotated[
+    Union[ThinkingStep, ToolCallStep, ToolResultStep, OutputStep], Field(discriminator="type")
+]
+
+
+class Timings(ContractModel):
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    total_ms: int | None = None
+    time_to_first_token_ms: int | None = None
+    retrieval_ms: int | None = None
+
+
+class TokenUsageInfo(ContractModel):
+    """Mirrors ``domains.inference.TokenUsage``."""
+
+    input_tokens: int = 0
+    output_tokens: int = 0
+    total_tokens: int = 0
+    reasoning_tokens: int = 0
+
+
+class GenerationRecord(ContractModel):
+    """Everything needed to reproduce and display one generation (PLAN M0.4, M5 `generations`)."""
+
+    id: str | None = None
+    created_at: datetime | None = None
+    config: GenerationRequest = Field(description="The resolved request (after constraints).")
+    adjustments: list[Adjustment] = Field(
+        default_factory=list, description="Coercions applied by the constraint resolver."
+    )
+    rendered_prompt: RenderedPrompt | None = None
+    examples: list[ExampleUsed] = Field(default_factory=list)
+    excluded_item_ids: list[str] = Field(default_factory=list)
+    trace: list[TraceStep] = Field(default_factory=list)
+    diagram: str | None = Field(default=None, description="Final extracted PlantUML diagram.")
+    raw_output: str | None = None
+    best_effort: bool = False
+    stop_reason: str | None = None
+    generation_info: dict[str, Any] | None = Field(
+        default=None, description="What actually served the request (endpoint, model, server metadata)."
+    )
+    timings: Timings = Field(default_factory=Timings)
+    token_usage: TokenUsageInfo = Field(default_factory=TokenUsageInfo)
+    code_version: str | None = Field(default=None, description="git sha of the backend.")
+    template_hashes: dict[str, str] = Field(default_factory=dict)
+    index_version: str | None = Field(default=None, description="Search index version used for RAG.")
+
+
+class SuggestNameRequest(ContractModel):
+    specification: str = Field(min_length=1)
+    model: ModelRef | None = None
+
+
+class SuggestNameResponse(ContractModel):
+    name: str
