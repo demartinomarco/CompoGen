@@ -49,31 +49,13 @@ if TYPE_CHECKING:
     # Only the replication CLI passes a manager; services use the external mode.
     from uml_generator.inference.llama_server_process import LlamaServerManager
 
-LLAMA_CPP_BASE_URL_VARIABLE = "LLAMA_CPP_BASE_URL"
-LLAMA_CPP_API_KEY_VARIABLE = "LLAMA_CPP_API_KEY"
+# Re-exported for existing callers; defined in `uml_generator.env`.
+from uml_generator.env import (  # noqa: E402
+    LLAMA_CPP_API_KEY_VARIABLE,
+    LLAMA_CPP_BASE_URL_VARIABLE,
+    normalize_openai_base_url,
+)
 
-
-def normalize_openai_base_url(base_url: str) -> str:
-    """Returns the OpenAI-compatible API root (ending in `/v1`) of a llama.cpp endpoint.
-
-    `LLAMA_CPP_BASE_URL` may be given either as the server root (`http://host:8080`) or as
-    the API root (`http://host:8080/v1`); both point to the same endpoint.
-
-    Args:
-        base_url: The configured endpoint URL.
-
-    Returns:
-        The URL without a trailing slash, ending in `/v1`.
-
-    Raises:
-        ValueError: If the URL is empty.
-    """
-    url = (base_url or "").strip().rstrip("/")
-    if not url:
-        raise ValueError("The llama.cpp endpoint URL must not be empty.")
-    if not url.endswith("/v1"):
-        url += "/v1"
-    return url
 
 
 class LlamaServerClient(InferenceClient):

@@ -1,6 +1,6 @@
 """Evaluation service (PLAN §3.1, M3): full suite and per-metric endpoints, calibration registry.
 
-Skeleton: ``/health``, the static ``GET /v1/metrics`` catalog and typed placeholders.
+Skeleton: ``/health``, ``GET /v1/metrics`` (registry + calibration status of the default models) and typed placeholders.
 
 Run: ``uvicorn uml_generator.services.evaluation.app:app``.
 """
@@ -14,7 +14,10 @@ from uml_generator.domains.contracts.evaluation import (
     MetricsCatalog,
     metrics_catalog,
 )
-from uml_generator.services.common import NOT_IMPLEMENTED, create_service_app, not_implemented
+from fastapi import Depends
+
+from uml_generator.domains.capabilities import ModelCatalog, ModelRole
+from uml_generator.services.common import NOT_IMPLEMENTED, create_service_app, get_model_catalog, not_implemented
 
 app = create_service_app(
     "evaluation",
@@ -24,8 +27,14 @@ app = create_service_app(
 
 
 @app.get("/v1/metrics", response_model=MetricsCatalog, tags=["evaluation"], summary="List the metrics")
-def list_metrics() -> MetricsCatalog:
-    return metrics_catalog()
+def list_metrics(catalog: ModelCatalog = Depends(get_model_catalog)) -> MetricsCatalog:
+    """The metrics, with calibration statuses for the catalog's default judge and embedding models."""
+    judge = catalog.default(ModelRole.JUDGE)
+    embedding = catalog.default(ModelRole.EMBEDDING)
+    return metrics_catalog(
+        judge_model=judge.model if judge else None,
+        embedding_model=embedding.model if embedding else None,
+    )
 
 
 @app.post(

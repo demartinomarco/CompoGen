@@ -10,11 +10,12 @@ from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import TypeAdapter
 from uml_generator.api.catalog import dataset_item_summaries, load_available_models
 from uml_generator.api.generation_service import GenerationService
 from uml_generator.api.streaming import encode_stream_with_errors
+from uml_generator.domains.capabilities import ModelsFileError
 from uml_generator.domains.models import ModelConfig, TaskType
 from uml_generator.storage.dataset_store import get_dataset_store
 
@@ -51,6 +52,12 @@ app = FastAPI(
 )
 
 
+@app.exception_handler(ModelsFileError)
+async def models_file_error(_request: Request, exc: ModelsFileError) -> JSONResponse:
+    """A missing or invalid models.json is a configuration error, reported as 503 with its reason."""
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+
 @app.get("/health")
 def health(request: Request) -> dict[str, Any]:
     """Check the health status of the API and its registered model hosts.
@@ -71,10 +78,11 @@ def health(request: Request) -> dict[str, Any]:
 
 @app.get("/v1/models")
 def available_models() -> list[dict[str, Any]]:
-    """Retrieve a list of available models for diagram generation.
+    """Retrieve the generation models of the dynamic catalog (PLAN §3.6).
 
     Returns:
-        A list of dictionaries, each describing an available model.
+        A list of dictionaries, each describing a model with its capability flags, `available`
+        (served right now) and `unverified` (capabilities not tested against the endpoint).
     """
     return load_available_models()
 

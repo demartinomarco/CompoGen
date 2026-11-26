@@ -104,6 +104,35 @@ def test_vectors_are_cached_by_model_and_text() -> None:
     assert [r["json"]["input"] for r in session.requests] == [["alpha", "beta"], ["gamma"]]
 
 
+def test_cache_key_includes_the_endpoint_but_not_the_token() -> None:
+    cache = EmbeddingVectorCache()
+    sessions = [FakeSession(), FakeSession(), FakeSession()]
+    clients = [
+        RemoteEmbeddingClient("m", base_url=url, api_key=key, session=session, cache=cache)
+        for url, key, session in zip(
+            ("http://llm:8080/v1", "https://LLM:8080/", "http://other:8080"),
+            ("token-a", "token-b", "token-a"),
+            sessions,
+        )
+    ]
+    assert clients[0].cache_key == clients[1].cache_key == "llm:8080/v1|m"
+    assert clients[2].cache_key == "other:8080/v1|m"
+    assert "token" not in clients[0].cache_key
+
+    for client in clients:
+        client.encode("alpha")
+
+    # same endpoint (scheme, case and /v1 normalised): shared; other endpoint: separate entry
+    assert [len(s.requests) for s in sessions] == [1, 0, 1]
+
+
+def test_endpoint_identity_drops_credentials_and_query() -> None:
+    from uml_generator.env import endpoint_identity
+
+    assert endpoint_identity("http://user:pw@Host.example/llm/?k=v") == "host.example/llm/v1"
+    assert endpoint_identity("http://host") == "host/v1"
+
+
 def test_batches_requests() -> None:
     session = FakeSession()
     client = make_client(session, batch_size=2)

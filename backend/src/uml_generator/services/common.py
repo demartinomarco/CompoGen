@@ -4,15 +4,15 @@ Service modules must stay light: no torch, llama_cpp or sentence-transformers im
 """
 from __future__ import annotations
 
-from functools import lru_cache
 from typing import Any, NoReturn
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 
-from uml_generator.domains.capabilities import ModelCatalog, default_models_path, load_model_catalog
+from uml_generator.domains.capabilities import ModelCatalog, ModelsFileError, get_catalog
 from uml_generator.domains.constraints import ConstraintViolationError
 from uml_generator.domains.contracts.common import ErrorDetail, ServiceHealth
+from uml_generator.env import load_project_env
 
 SERVICE_VERSION = "0.1.0"
 
@@ -38,18 +38,24 @@ def create_service_app(name: str, title: str, description: str) -> FastAPI:
     async def _constraint_violation(_request: Any, exc: ConstraintViolationError) -> JSONResponse:
         return JSONResponse(status_code=422, content=exc.to_response().model_dump(mode="json"))
 
+    @app.exception_handler(ModelsFileError)
+    async def _models_file_error(_request: Any, exc: ModelsFileError) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"detail": str(exc)})
+
     return app
 
 
-@lru_cache(maxsize=4)
-def _cached_catalog(path: str, mtime_ns: int) -> ModelCatalog:
-    return load_model_catalog(path)
+_ENV_LOADED = False
 
 
 def get_model_catalog() -> ModelCatalog:
-    """FastAPI dependency: the model catalog, reloaded when ``models.json`` changes."""
-    path = default_models_path()
-    return _cached_catalog(str(path), path.stat().st_mtime_ns)
+    """FastAPI dependency: the dynamic model catalog (endpoint discovery + ``models.json`` overlay, TTL
+    cache; rebuilt when ``models.json`` changes). Loads the project ``.env`` on first use."""
+    global _ENV_LOADED
+    if not _ENV_LOADED:
+        load_project_env()
+        _ENV_LOADED = True
+    return get_catalog()
 
 
 def not_implemented(step: str) -> NoReturn:

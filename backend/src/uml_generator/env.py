@@ -56,3 +56,57 @@ def load_project_env() -> Path | None:
 
     load_dotenv(path, override=False)
     return path
+
+
+# --- llama.cpp endpoint (llama-swap / llama-server) ------------------------------------------------
+
+LLAMA_CPP_BASE_URL_VARIABLE = "LLAMA_CPP_BASE_URL"
+LLAMA_CPP_API_KEY_VARIABLE = "LLAMA_CPP_API_KEY"
+
+
+def normalize_openai_base_url(base_url: str) -> str:
+    """Returns the OpenAI-compatible API root (ending in `/v1`) of a llama.cpp endpoint.
+
+    `LLAMA_CPP_BASE_URL` may be given either as the server root (`http://host:8080`) or as
+    the API root (`http://host:8080/v1`); both point to the same endpoint.
+
+    Args:
+        base_url: The configured endpoint URL.
+
+    Returns:
+        The URL without a trailing slash, ending in `/v1`.
+
+    Raises:
+        ValueError: If the URL is empty.
+    """
+    url = (base_url or "").strip().rstrip("/")
+    if not url:
+        raise ValueError("The llama.cpp endpoint URL must not be empty.")
+    if not url.endswith("/v1"):
+        url += "/v1"
+    return url
+
+
+def endpoint_identity(base_url: str) -> str:
+    """Returns a stable, secret-free identity of an OpenAI-compatible endpoint.
+
+    The identity is the lower-cased host (with port, if any) plus the normalized API path
+    (ending in `/v1`). Scheme, credentials embedded in the URL, query and fragment are dropped,
+    so the identity can be used as a cache key without leaking tokens.
+
+    Args:
+        base_url: The configured endpoint URL (server root or `/v1` API root).
+
+    Returns:
+        For example `llm:8080/v1`.
+    """
+    from urllib.parse import urlsplit
+
+    parts = urlsplit((base_url or "").strip())
+    host = (parts.hostname or "").lower()
+    if parts.port is not None:
+        host = f"{host}:{parts.port}"
+    path = parts.path.rstrip("/")
+    if not path.endswith("/v1"):
+        path += "/v1"
+    return f"{host}{path}"

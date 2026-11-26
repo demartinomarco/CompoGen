@@ -41,6 +41,16 @@ class CalibrationBackend(str, Enum):
     """Remote llama-server ``/v1/embeddings`` with a GGUF build (new calibrations)."""
 
 
+class CalibrationStatus(str, Enum):
+    """Whether a metric's threshold is calibrated for the model (and embedding backend) in use."""
+
+    CALIBRATED = "calibrated"
+    PROVISIONAL = "provisional"
+    """The metric needs a calibration that does not exist yet for this model/backend (M3 recalibrates)."""
+    NOT_APPLICABLE = "not_applicable"
+    """The metric has no calibrated threshold (e.g. syntax check, heuristics) or is not a metric role."""
+
+
 class ServiceHealth(ContractModel):
     """Response of ``GET /health`` for every service."""
 

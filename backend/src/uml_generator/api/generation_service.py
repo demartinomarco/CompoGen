@@ -9,10 +9,16 @@ either as streaming events or a final combined result.
 
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
+from uml_generator.domains.capabilities import (
+    PROVIDER_KEY_VARIABLES,
+    ModelCatalog,
+    ModelRole,
+    get_catalog,
+)
 from uml_generator.domains.inference import (
     GenerationMetadata,
     GenerationStreamEvent,
@@ -77,6 +83,7 @@ class GenerationService:
     text_executor: AgenticGenerationExecutor
     chat_executor: AgenticGenerationExecutor
     provider_registry: ProviderRegistry
+    catalog: Callable[[], ModelCatalog] = get_catalog
 
     @classmethod
     def create_default(cls) -> GenerationService:
@@ -152,11 +159,15 @@ class GenerationService:
 
         return ProviderRegistry(
             llamacpp_client=llamacpp_client,
-            openai_client=_optional_client("OpenAI", OpenAIClient, "OPENAI_API_KEY"),
-            gemini_client=_optional_client(
-                "Gemini", GeminiClient, "GEMINI_API_KEY", "GOOGLE_API_KEY"
+            openai_client=_optional_client(
+                "OpenAI", OpenAIClient, *PROVIDER_KEY_VARIABLES[ModelHost.OPENAI]
             ),
-            mistral_client=_optional_client("Mistral", MistralClient, "MISTRAL_API_KEY"),
+            gemini_client=_optional_client(
+                "Gemini", GeminiClient, *PROVIDER_KEY_VARIABLES[ModelHost.GEMINI]
+            ),
+            mistral_client=_optional_client(
+                "Mistral", MistralClient, *PROVIDER_KEY_VARIABLES[ModelHost.MISTRAL]
+            ),
         )
 
     def stream_generate(self, config: ModelConfig) -> Iterator[GenerationStreamEvent]:
@@ -168,7 +179,28 @@ class GenerationService:
         Yields:
             Events representing the progress of the generation.
         """
+        config = self._with_catalog_defaults(config)
         yield from self._executor(config).stream(config)
+
+    def _with_catalog_defaults(self, config: ModelConfig) -> ModelConfig:
+        """Fills the agentic embedding model from the catalog default when the config has none.
+
+        Args:
+            config: The requested configuration.
+
+        Returns:
+            The configuration to run.
+        """
+        if config.agentic is None or config.agentic.embedding_model:
+            return config
+        try:
+            default = self.catalog().default(ModelRole.EMBEDDING)
+        except Exception as exc:  # noqa: BLE001 - the tools report the missing model themselves
+            logger.warning("Model catalog unavailable: %s", type(exc).__name__)
+            return config
+        if default is None or default.model is None:
+            return config
+        return replace(config, agentic=replace(config.agentic, embedding_model=default.model))
 
     def generate(self, config: ModelConfig) -> GenerationServiceResult:
         """Performs a synchronous generation and returns a combined result.

@@ -13,7 +13,7 @@ from typing import Iterable, Union
 
 from pydantic import Field
 
-from uml_generator.domains.capabilities import ModelCapabilities, ModelCatalog
+from uml_generator.domains.capabilities import CatalogDefaults, CatalogStatus, ModelCapabilities, ModelCatalog
 from uml_generator.domains.contracts.common import ContractModel
 from uml_generator.domains.contracts.generation import (
     AGENTIC_MAX_ITERATIONS_MAX,
@@ -45,7 +45,8 @@ _V, _C, _S = RuleKind.VIOLATION, RuleKind.COERCION, RuleKind.SCHEMA
 RULES: tuple[ConstraintRule, ...] = (
     ConstraintRule(
         id="model_known", kind=_V, fields=["model.host", "model.model", "model.location"],
-        description="The model must be in the catalog (resources/models.json) with the same host and location.",
+        description="The model must be in the catalog (discovered from the endpoint, or an API model whose key is set) "
+        "with the same host and location.",
     ),
     ConstraintRule(
         id="model_can_generate", kind=_V, fields=["model.model"], requires=["!embedding"],
@@ -352,6 +353,13 @@ class CapabilitiesResponse(ContractModel):
     """Response of ``GET /v1/capabilities``."""
 
     models: list[ModelCapabilities]
+    defaults: CatalogDefaults | None = Field(
+        default=None,
+        description="Default generation, judge and embedding models (with fallback and calibration status).",
+    )
+    catalog_status: CatalogStatus | None = Field(
+        default=None, description="Where the model list came from (endpoint discovery or static overlay)."
+    )
     rules: list[ConstraintRule]
     limits: Limits = Field(default_factory=Limits)
     search_modes: list[SearchModesRule]
@@ -360,6 +368,8 @@ class CapabilitiesResponse(ContractModel):
 def capabilities_response(catalog: ModelCatalog) -> CapabilitiesResponse:
     return CapabilitiesResponse(
         models=catalog.models,
+        defaults=catalog.defaults,
+        catalog_status=catalog.status,
         rules=list(RULES),
         search_modes=search_modes_rules(),
     )

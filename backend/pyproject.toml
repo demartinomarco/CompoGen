@@ -56,6 +56,10 @@ where = ["src"]
 include = ["uml_generator*"]
 namespaces = true
 
+[tool.setuptools.package-data]
+# The model catalog overlay (PLAN §3.6). backend/resources/models.json is a symlink to it.
+"uml_generator.data" = ["*.json"]
+
 [project.scripts]
 # Generation
 uml-experiment = "uml_generator.tools.run_experiments.__main__:main"

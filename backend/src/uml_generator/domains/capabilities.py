@@ -1,39 +1,100 @@
-"""Model capabilities loaded from ``resources/models.json`` (PLAN §3.5).
+"""Dynamic model catalog: the one source of truth for models and their capabilities (PLAN §3.5, §3.6).
 
-Capability fields are optional in the catalog. When missing they default as follows:
+The catalog is built from two inputs:
 
-- ``prompt_formats``: ``["text"]`` for pre-trained models (model id ending in ``-pt`` or containing
-  ``-pt-``), ``["chat", "text"]`` for other llama.cpp models (llama-server serves both
-  ``/v1/chat/completions`` and ``/v1/completions``), ``["chat"]`` for API models.
+- **Discovery**: ``GET {LLAMA_CPP_BASE_URL}/v1/models`` lists the llama.cpp models served by llama-swap /
+  llama-server. API models (OpenAI, Gemini, Mistral) are not discovered: they come from the overlay's
+  static allow-list and are listed only when the provider key is set.
+- **Overlay** (``models.json``, see ``default_models_path``): ``models`` entries matched by exact id and
+  ``families`` entries matched by glob pattern (first match wins) give the display name, group and
+  capability flags. ``discovery.exclude_patterns`` hide non-text models (ASR, TTS, OCR, ...) and
+  ``discovery.embedding_patterns`` (default ``*embed*``) route ids to the embedding list. Discovered ids
+  without an entry get conservative defaults (``prompt_formats: ["chat"]``, no thinking, no tools, GCD on)
+  and ``unverified: true``.
+
+If the endpoint is not configured or unreachable, the catalog falls back to the overlay's exact llama.cpp
+entries, marked ``available: false``. ``CatalogProvider`` caches the result with a TTL (default 300 s,
+``COMPOGEN_MODELS_TTL_SECONDS`` or ``discovery.ttl_seconds``) and refreshes it in the background.
+
+Defaults (``generation``, ``judge``, ``embedding``) come from the env (``DEFAULT_GENERATION_MODEL``,
+``DEFAULT_JUDGE_MODEL``, ``DEFAULT_EMBEDDING_MODEL``) or the overlay's ``defaults``. A default that is not
+served is replaced by the first available compatible model, and ``DefaultModel.fallback`` / ``message``
+say so.
+
+Capability defaults for overlay entries that omit a field:
+
+- ``prompt_formats``: ``["text"]`` for pre-trained models (id ending in ``-pt`` or containing ``-pt-``),
+  ``["chat", "text"]`` for other llama.cpp models, ``["chat"]`` for API models, ``[]`` for embeddings.
 - ``supports_system_prompt``: true iff ``"chat"`` is in ``prompt_formats``.
-- ``supports_thinking`` / ``supports_tools``: false (must be declared explicitly).
-- ``supports_gcd``: true iff ``model_host == "llamacpp"``.
-- ``context_size``: unknown (None).
-- ``embedding``: false. Embedding models are listed in the catalog but cannot generate, so their
-  ``prompt_formats`` default to (and may be) ``[]``; generation models need at least one format.
+- ``supports_thinking`` / ``supports_tools``: false.
+- ``supports_gcd``: true iff llama.cpp and not an embedding model.
+- ``context_size``: the endpoint's ``context_length`` when discovered, else unknown (None).
 
-This module only parses JSON; it never imports inference code.
+This module never imports inference code; HTTP goes through ``requests``.
 """
 from __future__ import annotations
 
+import fnmatch
 import json
+import logging
 import os
 import re
+import threading
+import time
+from collections.abc import Callable, Mapping
+from datetime import datetime, timezone
+from enum import Enum
+from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, StrictBool, StrictInt, ValidationError, model_validator
 
-from uml_generator.domains.contracts.common import ContractModel, ModelLocation
+from uml_generator.domains.contracts.common import CalibrationStatus, ContractModel, ModelLocation
+from uml_generator.domains.contracts.evaluation import MetricId, calibration_status
 from uml_generator.domains.models import ModelHost, PromptFormat
+from uml_generator.env import (
+    LLAMA_CPP_API_KEY_VARIABLE,
+    LLAMA_CPP_BASE_URL_VARIABLE,
+    normalize_openai_base_url,
+)
+
+logger = logging.getLogger(__name__)
 
 MODELS_PATH_ENV = "COMPOGEN_MODELS_PATH"
+MODELS_TTL_ENV = "COMPOGEN_MODELS_TTL_SECONDS"
+MODEL_DISCOVERY_ENV = "COMPOGEN_MODEL_DISCOVERY"
+"""Set to ``0`` / ``false`` / ``off`` to skip endpoint discovery (overlay only, ``available: false``)."""
+
+DEFAULT_TTL_SECONDS = 300.0
+FAILURE_TTL_SECONDS = 30.0
+"""Maximum time an offline fallback is cached before discovery is retried."""
+DISCOVERY_TIMEOUT_SECONDS = 5.0
+
+PROVIDER_KEY_VARIABLES: dict[ModelHost, tuple[str, ...]] = {
+    ModelHost.OPENAI: ("OPENAI_API_KEY",),
+    ModelHost.GEMINI: ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
+    ModelHost.MISTRAL: ("MISTRAL_API_KEY",),
+}
+"""API providers and the env variables holding their key (any one is enough)."""
+
 _DEFAULT_RELATIVE_PATH = Path("resources/models.json")
+_PACKAGE_DATA = ("uml_generator.data", "models.json")
 _PRETRAINED_RE = re.compile(r"-pt($|[-_.])", re.IGNORECASE)
+_GROUP_RE = re.compile(r"[a-z]+")
+
+
+class ModelsFileError(RuntimeError):
+    """The overlay file (``models.json``) is missing or invalid."""
+
+
+# --------------------------------------------------------------------------------------------------
+# Catalog entries
+# --------------------------------------------------------------------------------------------------
 
 
 class ModelCapabilities(ContractModel):
-    """One catalog entry with resolved capability flags (unknown catalog keys are ignored)."""
+    """One catalog model with resolved capability flags (unknown keys are ignored)."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -41,7 +102,7 @@ class ModelCapabilities(ContractModel):
     model_host: ModelHost
     group: str = Field(min_length=1)
     name: str = Field(min_length=1)
-    model: str = Field(min_length=1)
+    model: str = Field(min_length=1, description="Model id sent to the endpoint (llama-swap routes on it).")
 
     supports_system_prompt: bool | None = None
     supports_thinking: bool = False
@@ -50,6 +111,21 @@ class ModelCapabilities(ContractModel):
     prompt_formats: list[PromptFormat] | None = None
     context_size: int | None = Field(default=None, ge=1)
     embedding: bool = False
+
+    available: bool = Field(
+        default=True,
+        description="Served right now: false when the endpoint is unreachable (offline fallback) or the "
+        "model is not checked against it.",
+    )
+    unverified: bool = Field(
+        default=False,
+        description="Capability flags were not tested against the endpoint (conservative defaults for "
+        "unknown models, or values taken from the endpoint metadata).",
+    )
+    thinking_off_alias: str | None = Field(
+        default=None, description="llama-swap alias of the same model with thinking disabled (e.g. :instant)."
+    )
+    notes: str | None = None
 
     @model_validator(mode="after")
     def _apply_defaults(self) -> "ModelCapabilities":
@@ -67,7 +143,9 @@ class ModelCapabilities(ContractModel):
         if self.supports_system_prompt is None:
             self.supports_system_prompt = PromptFormat.CHAT in self.prompt_formats
         if self.supports_gcd is None:
-            self.supports_gcd = self.model_host == ModelHost.LLAMACPP
+            self.supports_gcd = self.model_host == ModelHost.LLAMACPP and not self.embedding
+        if self.supports_gcd and self.model_host != ModelHost.LLAMACPP:
+            raise ValueError(f"{self.model!r}: supports_gcd is only valid for llamacpp models.")
         return self
 
     @property
@@ -79,8 +157,75 @@ class ModelCapabilities(ContractModel):
         return not self.embedding
 
 
+# --------------------------------------------------------------------------------------------------
+# Defaults and status
+# --------------------------------------------------------------------------------------------------
+
+
+class ModelRole(str, Enum):
+    GENERATION = "generation"
+    JUDGE = "judge"
+    EMBEDDING = "embedding"
+
+
+DEFAULT_MODEL_ENV: dict[ModelRole, str] = {
+    ModelRole.GENERATION: "DEFAULT_GENERATION_MODEL",
+    ModelRole.JUDGE: "DEFAULT_JUDGE_MODEL",
+    ModelRole.EMBEDDING: "DEFAULT_EMBEDDING_MODEL",
+}
+
+_ROLE_METRICS: dict[ModelRole, tuple[MetricId, ...]] = {
+    ModelRole.JUDGE: (MetricId.LLM_JUDGE_SPEC, MetricId.LLM_JUDGE_REFERENCE),
+    ModelRole.EMBEDDING: (MetricId.EMBEDDING_SPEC, MetricId.EMBEDDING_REFERENCE, MetricId.GRAPH_SIMILARITY),
+}
+
+
+class DefaultModel(ContractModel):
+    """The resolved default model of a role."""
+
+    role: ModelRole
+    model: str | None = Field(description="The model to use (None when no compatible model exists).")
+    model_host: ModelHost | None = None
+    requested: str | None = Field(default=None, description="The configured default.")
+    source: str | None = Field(default=None, description="Where the configured default came from: env or models.json.")
+    fallback: bool = Field(default=False, description="The configured default is not served; another model is used.")
+    available: bool = False
+    calibration_status: CalibrationStatus = Field(
+        default=CalibrationStatus.NOT_APPLICABLE,
+        description="For the judge and embedding roles: whether the metrics using this model are calibrated. "
+        "`provisional` until M3 recalibrates them for the remote backend.",
+    )
+    provisional_metrics: list[MetricId] = Field(default_factory=list)
+    message: str | None = None
+
+
+class CatalogDefaults(ContractModel):
+    generation: DefaultModel
+    judge: DefaultModel
+    embedding: DefaultModel
+
+
+class CatalogSource(str, Enum):
+    ENDPOINT = "endpoint"
+    """llama.cpp models discovered from the endpoint."""
+    OVERLAY = "overlay"
+    """Offline fallback: the overlay's static entries (``available: false``)."""
+
+
+class CatalogStatus(ContractModel):
+    source: CatalogSource
+    endpoint_configured: bool
+    endpoint_reachable: bool | None = Field(default=None, description="None when discovery was not attempted.")
+    fetched_at: datetime | None = None
+    ttl_seconds: float = DEFAULT_TTL_SECONDS
+    excluded_models: list[str] = Field(default_factory=list, description="Discovered ids hidden as non-text models.")
+    message: str | None = None
+
+
 class ModelCatalog(ContractModel):
     models: list[ModelCapabilities]
+    defaults: CatalogDefaults | None = None
+    status: CatalogStatus | None = None
 
     def find(self, host: ModelHost | str, model: str) -> ModelCapabilities | None:
         host = ModelHost(host)
@@ -95,26 +240,628 @@ class ModelCatalog(ContractModel):
     def embedding_models(self) -> list[ModelCapabilities]:
         return [m for m in self.models if m.embedding]
 
+    def default(self, role: ModelRole | str) -> DefaultModel | None:
+        if self.defaults is None:
+            return None
+        return getattr(self.defaults, ModelRole(role).value)
+
+
+# --------------------------------------------------------------------------------------------------
+# Overlay (models.json)
+# --------------------------------------------------------------------------------------------------
+
+
+class _OverlayEntry(ContractModel):
+    # Unknown keys are ignored (forward compatibility, as before); known keys are strictly typed.
+    model_config = ConfigDict(extra="ignore")
+
+    model_host: ModelHost = ModelHost.LLAMACPP
+    location: ModelLocation | None = None
+    group: str | None = Field(default=None, min_length=1)
+    name: str | None = Field(default=None, min_length=1)
+    supports_system_prompt: StrictBool | None = None
+    supports_thinking: StrictBool | None = None
+    supports_tools: StrictBool | None = None
+    supports_gcd: StrictBool | None = None
+    prompt_formats: list[PromptFormat] | None = None
+    context_size: StrictInt | None = Field(default=None, ge=1)
+    embedding: StrictBool | None = None
+    unverified: StrictBool | None = None
+    thinking_off_alias: str | None = None
+    notes: str | None = None
+
+    def capability_fields(self) -> dict[str, Any]:
+        """The fields set in the overlay, without matching keys (``model`` / ``pattern``)."""
+        return self.model_dump(exclude_none=True, exclude={"model", "pattern"})
+
+
+class OverlayModel(_OverlayEntry):
+    """Exact-id entry. Also the offline fallback for llama.cpp, and the allow-list for API models."""
+
+    model: str = Field(min_length=1)
+    group: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+
+
+class OverlayFamily(_OverlayEntry):
+    """Glob-pattern entry (``fnmatch``, case-insensitive), applied to discovered ids without an exact entry."""
+
+    pattern: str = Field(min_length=1)
+
+
+class OverlayDefaults(ContractModel):
+    generation_model: str | None = None
+    judge_model: str | None = None
+    embedding_model: str | None = None
+
+
+class OverlayDiscovery(ContractModel):
+    ttl_seconds: float = Field(default=DEFAULT_TTL_SECONDS, ge=0)
+    embedding_patterns: list[str] = Field(default_factory=lambda: ["*embed*"])
+    exclude_patterns: list[str] = Field(default_factory=list)
+
+
+class ModelOverlay(ContractModel):
+    """Parsed ``models.json``. Keys starting with ``$`` (comments) are ignored."""
+
+    version: int = 2
+    defaults: OverlayDefaults = Field(default_factory=OverlayDefaults)
+    discovery: OverlayDiscovery = Field(default_factory=OverlayDiscovery)
+    models: list[OverlayModel] = Field(default_factory=list)
+    families: list[OverlayFamily] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_comments(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items() if not str(k).startswith("$")}
+        return data
+
+    @model_validator(mode="after")
+    def _validate_entries(self) -> "ModelOverlay":
+        # Exact entries must resolve to valid catalog models (e.g. GCD only for llama.cpp).
+        for entry in self.models:
+            _from_overlay(entry, entry.model)
+        return self
+
+    def exact(self, host: ModelHost, model_id: str) -> OverlayModel | None:
+        for entry in self.models:
+            if entry.model_host == host and entry.model == model_id:
+                return entry
+        return None
+
+    def family(self, model_id: str) -> OverlayFamily | None:
+        for entry in self.families:
+            if _glob(model_id, entry.pattern):
+                return entry
+        return None
+
+
+def _glob(value: str, pattern: str) -> bool:
+    return fnmatch.fnmatchcase(value.lower(), pattern.lower())
+
 
 def default_models_path() -> Path:
-    """``$COMPOGEN_MODELS_PATH``, else ``./resources/models.json`` (cwd = ``backend/``), else the file
-    next to the source tree (``backend/resources/models.json``)."""
+    """Path of the overlay file.
+
+    Lookup order: ``$COMPOGEN_MODELS_PATH``; ``./resources/models.json`` (cwd = ``backend/``, where it is a
+    symlink to the packaged file, or a file mounted by a deployment); the copy packaged with
+    ``uml_generator`` (``uml_generator/data/models.json``), which also works for non-editable installs.
+    """
     env = os.environ.get(MODELS_PATH_ENV)
     if env:
-        return Path(env)
+        return Path(env).expanduser()
     cwd_path = Path.cwd() / _DEFAULT_RELATIVE_PATH
     if cwd_path.is_file():
         return cwd_path
-    return Path(__file__).resolve().parents[3] / _DEFAULT_RELATIVE_PATH
+    package, name = _PACKAGE_DATA
+    try:
+        return Path(str(resources.files(package).joinpath(name)))
+    except (ModuleNotFoundError, TypeError):  # pragma: no cover - broken install
+        return Path(__file__).resolve().parents[1] / "data" / name
 
 
-def parse_catalog(raw: Any) -> ModelCatalog:
-    if not isinstance(raw, list):
-        raise ValueError("Model catalog must be a JSON array.")
-    return ModelCatalog(models=[ModelCapabilities.model_validate(entry) for entry in raw])
+def parse_overlay(raw: Any) -> ModelOverlay:
+    """Parse ``models.json`` content: the overlay object, or a legacy list of model entries."""
+    if isinstance(raw, list):
+        raw = {"models": raw}
+    if not isinstance(raw, dict):
+        raise ValueError("Model catalog must be a JSON object (overlay) or a JSON array of models.")
+    return ModelOverlay.model_validate(raw)
 
 
-def load_model_catalog(path: Path | str | None = None) -> ModelCatalog:
-    """Load and validate the catalog with capability defaults applied."""
+def load_overlay(path: Path | str | None = None) -> ModelOverlay:
+    """Load and validate the overlay file.
+
+    Raises:
+        ModelsFileError: If the file is missing, not JSON, or invalid.
+    """
     path = Path(path) if path is not None else default_models_path()
-    return parse_catalog(json.loads(path.read_text(encoding="utf-8")))
+    if not path.is_file():
+        raise ModelsFileError(
+            f"Model catalog file not found: {path}. Set {MODELS_PATH_ENV} to the models.json overlay "
+            "(the packaged copy is uml_generator/data/models.json)."
+        )
+    try:
+        return parse_overlay(json.loads(path.read_text(encoding="utf-8")))
+    except (json.JSONDecodeError, ValidationError, ValueError) as exc:
+        raise ModelsFileError(f"Invalid model catalog file {path}: {exc}") from exc
+
+
+# --------------------------------------------------------------------------------------------------
+# Building the catalog
+# --------------------------------------------------------------------------------------------------
+
+
+def _location(host: ModelHost) -> ModelLocation:
+    return ModelLocation.LOCAL if host == ModelHost.LLAMACPP else ModelLocation.REMOTE
+
+
+def _from_overlay(entry: _OverlayEntry, model_id: str, **extra: Any) -> ModelCapabilities:
+    fields = {**extra, **entry.capability_fields()}
+    fields.setdefault("location", _location(entry.model_host))
+    fields["model"] = model_id
+    return ModelCapabilities.model_validate(fields)
+
+
+def provider_has_key(host: ModelHost, environ: Mapping[str, str]) -> bool:
+    return any(environ.get(variable) for variable in PROVIDER_KEY_VARIABLES.get(host, ()))
+
+
+def _endpoint_context(meta: Mapping[str, Any]) -> int | None:
+    for value in (meta.get("context_length"), (meta.get("meta") or {}).get("n_ctx")):
+        if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+            return value
+    return None
+
+
+def _endpoint_says_embedding(meta: Mapping[str, Any]) -> bool:
+    return bool((meta.get("capabilities") or {}).get("embeddings"))
+
+
+def _endpoint_says_non_text(meta: Mapping[str, Any]) -> bool:
+    """True when the endpoint metadata says the model neither reads nor writes text (audio, decisions, ...)."""
+    architecture = meta.get("architecture") or {}
+    inputs = architecture.get("input_modalities")
+    outputs = architecture.get("output_modalities")
+    if isinstance(inputs, list) and inputs and "text" not in inputs:
+        return True
+    if isinstance(outputs, list) and outputs and "text" not in outputs and not _endpoint_says_embedding(meta):
+        return True
+    return False
+
+
+def classify_discovered(
+    overlay: ModelOverlay, discovered: list[Mapping[str, Any]]
+) -> tuple[list[ModelCapabilities], list[str]]:
+    """Turn the endpoint's ``/v1/models`` entries into catalog models.
+
+    Returns:
+        ``(models, excluded_ids)``, in endpoint order.
+    """
+    models: list[ModelCapabilities] = []
+    excluded: list[str] = []
+    seen: set[str] = set()
+    for meta in discovered:
+        model_id = meta.get("id")
+        if not isinstance(model_id, str) or not model_id or model_id in seen:
+            continue
+        seen.add(model_id)
+        endpoint_fields: dict[str, Any] = {}
+        context = _endpoint_context(meta)
+        if context is not None:
+            endpoint_fields["context_size"] = context
+
+        exact = overlay.exact(ModelHost.LLAMACPP, model_id)
+        if exact is not None:
+            models.append(_from_overlay(exact, model_id, **endpoint_fields))
+            continue
+
+        if any(_glob(model_id, p) for p in overlay.discovery.exclude_patterns) or _endpoint_says_non_text(meta):
+            excluded.append(model_id)
+            continue
+
+        display = meta.get("name") if isinstance(meta.get("name"), str) and meta.get("name") else model_id
+        family = overlay.family(model_id)
+        embedding = (
+            any(_glob(model_id, p) for p in overlay.discovery.embedding_patterns)
+            or _endpoint_says_embedding(meta)
+        )
+        if family is not None:
+            fields: dict[str, Any] = {"name": display, "unverified": True, **endpoint_fields}
+            if embedding and family.embedding is None:
+                fields["embedding"] = True
+            if family.group is None:
+                fields["group"] = _derive_group(model_id)
+            models.append(_from_overlay(family, model_id, **fields))
+            continue
+
+        # Unknown model: conservative defaults.
+        models.append(ModelCapabilities(
+            location=ModelLocation.LOCAL,
+            model_host=ModelHost.LLAMACPP,
+            group=_derive_group(model_id),
+            name=display,
+            model=model_id,
+            supports_system_prompt=not embedding,
+            supports_thinking=False,
+            supports_tools=False,
+            supports_gcd=not embedding,
+            prompt_formats=[] if embedding else [PromptFormat.CHAT],
+            embedding=embedding,
+            unverified=True,
+            **endpoint_fields,
+        ))
+    return models, excluded
+
+
+def _derive_group(model_id: str) -> str:
+    match = _GROUP_RE.match(model_id.lower())
+    return match.group(0) if match else "other"
+
+
+def resolve_defaults(
+    models: list[ModelCapabilities], overlay: ModelOverlay, environ: Mapping[str, str]
+) -> CatalogDefaults:
+    """Resolve the default model of each role (see the module docstring)."""
+    configured = {
+        ModelRole.GENERATION: overlay.defaults.generation_model,
+        ModelRole.JUDGE: overlay.defaults.judge_model,
+        ModelRole.EMBEDDING: overlay.defaults.embedding_model,
+    }
+    return CatalogDefaults(**{
+        role.value: _resolve_default(role, configured[role], models, environ) for role in ModelRole
+    })
+
+
+def _compatible(role: ModelRole, model: ModelCapabilities) -> bool:
+    if role == ModelRole.EMBEDDING:
+        return model.embedding
+    return model.can_generate and model.supports_chat
+
+
+def _resolve_default(
+    role: ModelRole, configured: str | None, models: list[ModelCapabilities], environ: Mapping[str, str]
+) -> DefaultModel:
+    env_value = environ.get(DEFAULT_MODEL_ENV[role]) or None
+    requested = env_value or configured
+    source = "env" if env_value else ("models.json" if configured else None)
+    compatible = [m for m in models if _compatible(role, m)]
+    candidate = next((m for m in compatible if m.model == requested), None)
+
+    chosen, fallback, message = candidate, False, None
+    if candidate is None or not candidate.available:
+        # Verified models first, then the rest, in catalog order.
+        served = sorted((m for m in compatible if m.available), key=lambda m: m.unverified)
+        if served:
+            chosen, fallback = served[0], True
+            reason = "is not served" if candidate is None else "is not available"
+            message = (
+                f"Default {role.value} model {requested!r} {reason}; using {chosen.model!r} instead."
+                if requested else f"No default {role.value} model configured; using {chosen.model!r}."
+            )
+        elif candidate is not None:
+            message = f"Default {role.value} model {requested!r} is not available (endpoint unreachable?)."
+        else:
+            message = f"No {role.value} model is available."
+
+    status = CalibrationStatus.NOT_APPLICABLE
+    provisional: list[MetricId] = []
+    if role in _ROLE_METRICS and chosen is not None:
+        statuses = {
+            metric: calibration_status(
+                metric,
+                judge_model=chosen.model if role == ModelRole.JUDGE else None,
+                embedding_model=chosen.model if role == ModelRole.EMBEDDING else None,
+            )
+            for metric in _ROLE_METRICS[role]
+        }
+        provisional = [m for m, s in statuses.items() if s == CalibrationStatus.PROVISIONAL]
+        status = CalibrationStatus.PROVISIONAL if provisional else CalibrationStatus.CALIBRATED
+
+    return DefaultModel(
+        role=role,
+        model=chosen.model if chosen else None,
+        model_host=chosen.model_host if chosen else None,
+        requested=requested,
+        source=source,
+        fallback=fallback,
+        available=bool(chosen and chosen.available),
+        calibration_status=status,
+        provisional_metrics=provisional,
+        message=message,
+    )
+
+
+def build_catalog(
+    overlay: ModelOverlay,
+    discovered: list[Mapping[str, Any]] | None,
+    *,
+    environ: Mapping[str, str] | None = None,
+    endpoint_configured: bool = True,
+    message: str | None = None,
+    ttl_seconds: float = DEFAULT_TTL_SECONDS,
+) -> ModelCatalog:
+    """Merge discovery and overlay into a catalog (pure function).
+
+    Args:
+        overlay: The parsed ``models.json``.
+        discovered: The endpoint's ``/v1/models`` ``data`` entries, or None when discovery was not possible
+            (offline fallback to the overlay's exact llama.cpp entries, ``available: false``).
+        environ: Environment for provider keys and default overrides (default ``os.environ``).
+        endpoint_configured: Whether ``LLAMA_CPP_BASE_URL`` is set (reported in the status).
+        message: Status message (e.g. why discovery failed).
+        ttl_seconds: Reported cache TTL.
+    """
+    environ = os.environ if environ is None else environ
+    excluded: list[str] = []
+    if discovered is not None:
+        models, excluded = classify_discovered(overlay, discovered)
+        source = CatalogSource.ENDPOINT
+    else:
+        models = [
+            _from_overlay(entry, entry.model, available=False)
+            for entry in overlay.models
+            if entry.model_host == ModelHost.LLAMACPP
+        ]
+        source = CatalogSource.OVERLAY
+
+    for entry in overlay.models:
+        if entry.model_host in (ModelHost.LLAMACPP, ModelHost.IDENTITY):
+            continue
+        if provider_has_key(entry.model_host, environ):
+            models.append(_from_overlay(entry, entry.model))
+
+    return ModelCatalog(
+        models=models,
+        defaults=resolve_defaults(models, overlay, environ),
+        status=CatalogStatus(
+            source=source,
+            endpoint_configured=endpoint_configured,
+            endpoint_reachable=(discovered is not None) if endpoint_configured and message != _DISABLED else None,
+            fetched_at=datetime.now(timezone.utc),
+            ttl_seconds=ttl_seconds,
+            excluded_models=excluded,
+            message=message,
+        ),
+    )
+
+
+_DISABLED = f"Endpoint discovery is disabled ({MODEL_DISCOVERY_ENV})."
+
+
+def fetch_endpoint_models(
+    base_url: str,
+    api_key: str | None = None,
+    *,
+    timeout: float = DISCOVERY_TIMEOUT_SECONDS,
+    session: Any = None,
+) -> list[dict[str, Any]]:
+    """``GET {base_url}/v1/models`` (``base_url`` with or without ``/v1``).
+
+    Raises:
+        RuntimeError: On HTTP errors or an unexpected payload. The message never contains the URL or key.
+    """
+    import requests
+
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    http = session or requests
+    try:
+        response = http.get(f"{normalize_openai_base_url(base_url)}/models", headers=headers, timeout=timeout)
+    except Exception as exc:  # noqa: BLE001 - network errors carry the URL; report the type only
+        raise RuntimeError(f"model discovery failed: {type(exc).__name__}") from None
+    if response.status_code != 200:
+        raise RuntimeError(f"model discovery failed with HTTP {response.status_code}")
+    try:
+        data = response.json().get("data")
+    except Exception:  # noqa: BLE001
+        data = None
+    if not isinstance(data, list):
+        raise RuntimeError("model discovery returned an unexpected payload")
+    return [item for item in data if isinstance(item, dict)]
+
+
+def _discovery_enabled(environ: Mapping[str, str]) -> bool:
+    return environ.get(MODEL_DISCOVERY_ENV, "1").strip().lower() not in {"0", "false", "off", "no"}
+
+
+def _ttl(overlay: ModelOverlay, environ: Mapping[str, str]) -> float:
+    value = environ.get(MODELS_TTL_ENV)
+    if value:
+        try:
+            return max(0.0, float(value))
+        except ValueError:
+            logger.warning("Ignoring invalid %s.", MODELS_TTL_ENV)
+    return overlay.discovery.ttl_seconds
+
+
+Fetcher = Callable[[str, str | None], list[dict[str, Any]]]
+
+
+def discover_catalog(
+    overlay: ModelOverlay,
+    *,
+    environ: Mapping[str, str] | None = None,
+    fetcher: Fetcher | None = None,
+) -> ModelCatalog:
+    """Discover the endpoint's models (if configured and reachable) and build the catalog."""
+    environ = os.environ if environ is None else environ
+    ttl = _ttl(overlay, environ)
+    base_url = environ.get(LLAMA_CPP_BASE_URL_VARIABLE)
+    if not base_url:
+        return build_catalog(overlay, None, environ=environ, endpoint_configured=False, ttl_seconds=ttl,
+                             message=f"{LLAMA_CPP_BASE_URL_VARIABLE} is not set: llama.cpp models are unavailable.")
+    if not _discovery_enabled(environ):
+        return build_catalog(overlay, None, environ=environ, ttl_seconds=ttl, message=_DISABLED)
+    fetch = fetcher or fetch_endpoint_models
+    try:
+        discovered = fetch(base_url, environ.get(LLAMA_CPP_API_KEY_VARIABLE) or None)
+    except Exception as exc:  # noqa: BLE001 - any failure means offline fallback
+        text = str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__
+        logger.warning("Model discovery failed (%s); using the static overlay.", text)
+        return build_catalog(overlay, None, environ=environ, ttl_seconds=ttl,
+                             message=f"The llama.cpp endpoint is unreachable ({text}); showing the static catalog.")
+    return build_catalog(overlay, discovered, environ=environ, ttl_seconds=ttl)
+
+
+# --------------------------------------------------------------------------------------------------
+# Cached provider
+# --------------------------------------------------------------------------------------------------
+
+
+class CatalogProvider:
+    """TTL cache of the discovered catalog with background refresh (stale-while-revalidate).
+
+    The first call discovers synchronously. Later calls return the cached catalog; once it is older than
+    the TTL, a background thread refreshes it (``background_refresh=False`` refreshes inline). Offline
+    fallbacks are retried after at most ``FAILURE_TTL_SECONDS``. A changed overlay file invalidates the cache.
+    """
+
+    def __init__(
+        self,
+        path: Path | str | None = None,
+        *,
+        environ: Mapping[str, str] | None = None,
+        fetcher: Fetcher | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        background_refresh: bool = True,
+    ) -> None:
+        self._path = Path(path) if path is not None else None
+        self._environ = environ
+        self._fetcher = fetcher
+        self._clock = clock
+        self._background = background_refresh
+        self._lock = threading.Lock()
+        self._catalog: ModelCatalog | None = None
+        self._expires_at = 0.0
+        self._overlay_key: tuple[str, int] | None = None
+        self._refreshing: threading.Thread | None = None
+
+    @property
+    def path(self) -> Path:
+        return self._path if self._path is not None else default_models_path()
+
+    def _overlay_signature(self) -> tuple[str, int]:
+        path = self.path
+        try:
+            return str(path), path.stat().st_mtime_ns
+        except OSError:
+            return str(path), -1
+
+    def get(self) -> ModelCatalog:
+        """The current catalog (raises ``ModelsFileError`` if the overlay is missing or invalid)."""
+        with self._lock:
+            catalog = self._catalog
+            fresh = self._clock() < self._expires_at and self._overlay_key == self._overlay_signature()
+            if catalog is not None and fresh:
+                return catalog
+            if catalog is not None and self._background and self._overlay_key == self._overlay_signature():
+                if self._refreshing is None or not self._refreshing.is_alive():
+                    self._refreshing = threading.Thread(target=self._refresh_quietly, daemon=True,
+                                                        name="model-catalog-refresh")
+                    self._refreshing.start()
+                return catalog
+        return self.refresh()
+
+    def refresh(self) -> ModelCatalog:
+        """Rebuild the catalog now."""
+        signature = self._overlay_signature()
+        overlay = load_overlay(self.path)
+        catalog = discover_catalog(overlay, environ=self._environ, fetcher=self._fetcher)
+        ttl = catalog.status.ttl_seconds if catalog.status else DEFAULT_TTL_SECONDS
+        if catalog.status and catalog.status.source == CatalogSource.OVERLAY and catalog.status.endpoint_configured:
+            ttl = min(ttl, FAILURE_TTL_SECONDS)
+        with self._lock:
+            self._catalog = catalog
+            self._expires_at = self._clock() + ttl
+            self._overlay_key = signature
+        return catalog
+
+    def wait_for_refresh(self, timeout: float | None = None) -> None:
+        """Wait for a running background refresh (tests)."""
+        thread = self._refreshing
+        if thread is not None:
+            thread.join(timeout)
+
+    def invalidate(self) -> None:
+        with self._lock:
+            self._catalog = None
+            self._expires_at = 0.0
+
+    def _refresh_quietly(self) -> None:
+        try:
+            self.refresh()
+        except Exception:  # noqa: BLE001 - keep serving the cached catalog
+            logger.exception("Background model catalog refresh failed.")
+
+
+_PROVIDER: CatalogProvider | None = None
+_PROVIDER_LOCK = threading.Lock()
+
+
+def get_catalog_provider() -> CatalogProvider:
+    """The process-wide provider (reads ``os.environ`` at each refresh)."""
+    global _PROVIDER
+    with _PROVIDER_LOCK:
+        if _PROVIDER is None:
+            _PROVIDER = CatalogProvider()
+        return _PROVIDER
+
+
+def set_catalog_provider(provider: CatalogProvider | None) -> None:
+    """Replace (or reset with None) the process-wide provider (tests, app wiring)."""
+    global _PROVIDER
+    with _PROVIDER_LOCK:
+        _PROVIDER = provider
+
+
+def get_catalog() -> ModelCatalog:
+    """The current dynamic catalog (cached)."""
+    return get_catalog_provider().get()
+
+
+# --------------------------------------------------------------------------------------------------
+# Static helpers (no network)
+# --------------------------------------------------------------------------------------------------
+
+
+def parse_catalog(raw: Any, *, environ: Mapping[str, str] | None = None) -> ModelCatalog:
+    """Static catalog from ``models.json`` content (no discovery).
+
+    A legacy JSON array lists every entry as is (``available: true``, API models included regardless of
+    keys): it is used by tests and fixtures. An overlay object gives the offline view (``build_catalog``
+    with no discovered models).
+    """
+    if isinstance(raw, list):
+        overlay = parse_overlay(raw)
+        models = [_from_overlay(entry, entry.model) for entry in overlay.models]
+        return ModelCatalog(models=models, defaults=resolve_defaults(models, overlay, environ or {}))
+    if not isinstance(raw, dict):
+        raise ValueError("Model catalog must be a JSON array.")
+    return build_catalog(parse_overlay(raw), None, environ=environ, endpoint_configured=False,
+                         message="Static catalog (no discovery).")
+
+
+def load_model_catalog(path: Path | str | None = None, *, environ: Mapping[str, str] | None = None) -> ModelCatalog:
+    """Static catalog of the overlay file (no discovery; see ``parse_catalog``). Use ``get_catalog`` for the
+    dynamic one."""
+    path = Path(path) if path is not None else default_models_path()
+    if not path.is_file():
+        raise ModelsFileError(f"Model catalog file not found: {path}. Set {MODELS_PATH_ENV}.")
+    return parse_catalog(json.loads(path.read_text(encoding="utf-8")), environ=environ)
+
+
+def configured_default(role: ModelRole | str, *, path: Path | str | None = None,
+                       environ: Mapping[str, str] | None = None) -> str | None:
+    """The configured default of a role (env, else ``models.json``), without discovery or fallback."""
+    role = ModelRole(role)
+    environ = os.environ if environ is None else environ
+    env_value = environ.get(DEFAULT_MODEL_ENV[role])
+    if env_value:
+        return env_value
+    defaults = load_overlay(path).defaults
+    return {
+        ModelRole.GENERATION: defaults.generation_model,
+        ModelRole.JUDGE: defaults.judge_model,
+        ModelRole.EMBEDDING: defaults.embedding_model,
+    }[role]

@@ -123,8 +123,18 @@ another file), and variables already set in the environment win.
 The API and the new services access LLMs remotely only: llama.cpp models through the llama-server / llama-swap
 endpoint in `LLAMA_CPP_BASE_URL` (bearer token `LLAMA_CPP_API_KEY`), with grammar-constrained decoding through
 the request `grammar` field on both `/v1/chat/completions` and `/v1/completions`, and embeddings through
-`/v1/embeddings` (`RemoteEmbeddingClient`). The model name sent to the endpoint is the `model` of
-`resources/models.json`. API models are offered only when their key is set. The in-process clients
+`/v1/embeddings` (`RemoteEmbeddingClient`).
+
+The model catalog is dynamic (`uml_generator.domains.capabilities`): llama.cpp models are discovered from
+the endpoint's `GET /v1/models` (cached, 300 s TTL), and `resources/models.json` (a symlink to the packaged
+`src/uml_generator/data/models.json`; `COMPOGEN_MODELS_PATH` overrides it) is a capability overlay with
+exact-id `models`, glob `families`, exclude patterns for non-text models (ASR, TTS, OCR, ...) and the default
+models (generation and judge `qwen3.5-9b`, embeddings `embeddinggemma-2`; env `DEFAULT_*_MODEL`). Unknown
+served models get conservative capabilities and `unverified: true`; if the endpoint is unreachable the overlay
+entries are listed with `available: false`. The judge, embedding and structural-similarity metrics are
+**provisional** with these defaults (the ICSA calibrations cover Qwen3-Embedding-4B with sentence-transformers
+and the ICSA judges only). API models are offered only when their key is set (static allow-list in
+`models.json`). The in-process clients
 (`LlamaCPPClient`, `LlamaServerManager`, sentence-transformers `CodeEmbedding`) remain for the ICSA replication CLI.
 
 Check an endpoint with the smoke test (it never prints secrets or the endpoint URL):

@@ -8,7 +8,8 @@ Two backends implement the `TextEmbedder` interface (`evalutation/code_embedding
   services and new code.
 
 `EmbeddingVectorCache` stores the vectors computed through the remote endpoint, keyed by
-(endpoint model, text sent to the endpoint). It is in memory, and also on disk (SQLite) when
+(endpoint identity + model, text sent to the endpoint); `RemoteEmbeddingClient.cache_key` builds the
+first part from the endpoint host and API path (never the token). It is in memory, and also on disk (SQLite) when
 `EMBEDDING_CACHE_PATH` is set.
 """
 
@@ -102,7 +103,9 @@ def get_embedder(model_name: str, backend: str = BACKEND_SENTENCE_TRANSFORMERS) 
 
 
 class EmbeddingVectorCache:
-    """Cache of embedding vectors keyed by (model, text).
+    """Cache of embedding vectors keyed by (model key, text).
+
+    The model key is opaque to the cache; `RemoteEmbeddingClient` passes `<endpoint>|<model>`.
 
     Vectors live in a bounded in-memory LRU map. With a `path`, they are also stored in a
     SQLite file, so they survive restarts (e.g. a Docker volume).

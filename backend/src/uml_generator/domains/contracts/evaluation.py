@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import Field, model_validator
 
-from uml_generator.domains.contracts.common import CalibrationBackend, ContractModel
+from uml_generator.domains.contracts.common import CalibrationBackend, CalibrationStatus, ContractModel
 
 
 class MetricFamily(str, Enum):
@@ -50,6 +50,14 @@ class MetricInfo(ContractModel):
     calibrated: bool = Field(description="Has a calibrated threshold (binarised as a classifier).")
     in_default_suite: bool = Field(description="Run by `POST /v1/evaluate` when no metrics are selected.")
     description: str
+    calibration_status: CalibrationStatus = Field(
+        default=CalibrationStatus.NOT_APPLICABLE,
+        description="Calibration of the threshold for the judge/embedding model in use (the default models "
+        "in `GET /v1/metrics`). `provisional`: no calibration exists for that model/backend yet.",
+    )
+    provisional: bool = Field(
+        default=False, description="Shortcut for calibration_status == provisional."
+    )
 
 
 METRICS: dict[MetricId, MetricInfo] = {
@@ -129,6 +137,84 @@ DEFAULT_HEURISTICS: tuple[str, ...] = (
     "propagation_cost",
 )
 """The 11 heuristics reported in the paper (RQ4, ``HEUR`` in ``notebooks/icsa2027_analysis.py``)."""
+
+
+class CalibrationInfo(ContractModel):
+    """A set of calibrated thresholds and the models / embedding backend they are valid for."""
+
+    id: str
+    description: str
+    metrics: list[MetricId]
+    models: list[str] = Field(
+        default_factory=list, description="Judge or embedding models covered; empty = model-independent."
+    )
+    backend: CalibrationBackend | None = Field(
+        default=None, description="Embedding backend the calibration was computed with (embedding metrics)."
+    )
+
+
+CALIBRATIONS: tuple[CalibrationInfo, ...] = (
+    CalibrationInfo(
+        id="icsa2027-embedding",
+        description="ICSA 2027 thresholds of the embedding metrics and of the structural graph similarity "
+        "(embedding-based node matching), computed with in-process sentence-transformers.",
+        metrics=[MetricId.EMBEDDING_SPEC, MetricId.EMBEDDING_REFERENCE, MetricId.GRAPH_SIMILARITY],
+        models=["Qwen/Qwen3-Embedding-4B"],
+        backend=CalibrationBackend.ST_HF,
+    ),
+    CalibrationInfo(
+        id="icsa2027-llm-judge",
+        description="ICSA 2027 LLM-judge calibration (in-process llama.cpp and provider APIs).",
+        metrics=[MetricId.LLM_JUDGE_SPEC, MetricId.LLM_JUDGE_REFERENCE],
+        models=[
+            "Qwen3-4B-Q4_K_M", "Qwen3-8B-Q4_K_M", "Qwen3-14B-Q4_K_M", "Qwen3-32B-Q4_K_M",
+            "gemma-3-4b-it-q4_0", "gemma-3-4b-pt-q4_0", "gemma-3-12b-it-q4_0", "gemma-3-12b-pt-q4_0",
+            "gemma-3-27b-it-q4_0", "gemma-3-27b-pt-q4_0",
+            "gemini-3.1-flash-lite", "mistral-large-2512", "gpt-5.2-2025-12-11",
+        ],
+    ),
+    CalibrationInfo(
+        id="icsa2027-codebleu",
+        description="ICSA 2027 CodeBLEU threshold (model-independent).",
+        metrics=[MetricId.CODEBLEU],
+    ),
+)
+"""Known calibrations. The new defaults (judge ``qwen3.5-9b``, embeddings ``embeddinggemma-2`` through
+the ``llamacpp-gguf`` backend) are not covered: their metrics are provisional until M3 recalibrates."""
+
+
+def calibration_status(
+    metric: MetricId,
+    *,
+    judge_model: str | None = None,
+    embedding_model: str | None = None,
+    embedding_backend: CalibrationBackend = CalibrationBackend.LLAMACPP_GGUF,
+) -> CalibrationStatus:
+    """Calibration status of a metric for the given judge / embedding model.
+
+    Args:
+        metric: The metric.
+        judge_model: The LLM judge model (for the judge metrics).
+        embedding_model: The embedding model (for the embedding and graph-similarity metrics).
+        embedding_backend: The embedding backend; services always use the remote ``llamacpp-gguf``.
+
+    Returns:
+        ``calibrated``, ``provisional`` (needs a calibration that does not exist for this model), or
+        ``not_applicable`` (the metric has no calibrated threshold).
+    """
+    info = METRICS[metric]
+    if not info.calibrated:
+        return CalibrationStatus.NOT_APPLICABLE
+    if not (info.needs_judge or info.needs_embedding):
+        return CalibrationStatus.CALIBRATED
+    model = judge_model if info.needs_judge else embedding_model
+    for calibration in CALIBRATIONS:
+        if metric not in calibration.metrics or model not in calibration.models:
+            continue
+        if info.needs_embedding and calibration.backend not in (None, embedding_backend):
+            continue
+        return CalibrationStatus.CALIBRATED
+    return CalibrationStatus.PROVISIONAL
 
 
 def default_suite(has_reference: bool) -> list[MetricId]:
@@ -213,10 +299,34 @@ class MetricsCatalog(ContractModel):
 
     metrics: list[MetricInfo]
     default_heuristics: list[str]
-    calibrations: list[dict[str, Any]] = Field(
-        default_factory=list, description="Available calibrations (filled by M3)."
+    calibrations: list[CalibrationInfo] = Field(
+        default_factory=list, description="Available calibrations (M3 adds the llamacpp-gguf ones)."
     )
+    judge_model: str | None = Field(default=None, description="Default LLM judge the statuses refer to.")
+    embedding_model: str | None = Field(default=None, description="Default embedding model the statuses refer to.")
+    embedding_backend: CalibrationBackend = CalibrationBackend.LLAMACPP_GGUF
 
 
-def metrics_catalog() -> MetricsCatalog:
-    return MetricsCatalog(metrics=list(METRICS.values()), default_heuristics=list(DEFAULT_HEURISTICS))
+def metrics_catalog(
+    judge_model: str | None = None,
+    embedding_model: str | None = None,
+    embedding_backend: CalibrationBackend = CalibrationBackend.LLAMACPP_GGUF,
+) -> MetricsCatalog:
+    """The metric registry with calibration statuses for the given (default) judge / embedding model."""
+    metrics = []
+    for info in METRICS.values():
+        status = calibration_status(
+            info.id, judge_model=judge_model, embedding_model=embedding_model,
+            embedding_backend=embedding_backend,
+        )
+        metrics.append(info.model_copy(update={
+            "calibration_status": status, "provisional": status == CalibrationStatus.PROVISIONAL,
+        }))
+    return MetricsCatalog(
+        metrics=metrics,
+        default_heuristics=list(DEFAULT_HEURISTICS),
+        calibrations=list(CALIBRATIONS),
+        judge_model=judge_model,
+        embedding_model=embedding_model,
+        embedding_backend=embedding_backend,
+    )

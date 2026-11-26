@@ -27,9 +27,10 @@ from uml_generator.evalutation.embedding_cache import (
     get_vector_cache,
 )
 from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
-from uml_generator.inference.clients.llama_server_client import (
+from uml_generator.env import (
     LLAMA_CPP_API_KEY_VARIABLE,
     LLAMA_CPP_BASE_URL_VARIABLE,
+    endpoint_identity,
     normalize_openai_base_url,
 )
 
@@ -92,6 +93,9 @@ class RemoteEmbeddingClient:
 
         self.model_name = model_name
         self._base_url = normalize_openai_base_url(base_url)
+        # Cache namespace: endpoint identity (host + API path, never the token) and model, so two
+        # endpoints serving a model under the same name do not share persistent cache entries.
+        self.cache_key = f"{endpoint_identity(base_url)}|{model_name}"
         self._api_key = api_key
         self._timeout = timeout
         self._batch_size = max(1, batch_size)
@@ -246,7 +250,7 @@ class RemoteEmbeddingClient:
             A 2-D float32 array, one row per text.
         """
         vectors: list[np.ndarray | None] = [
-            self._cache.get(self.model_name, text) for text in texts
+            self._cache.get(self.cache_key, text) for text in texts
         ]
         missing = [i for i, vector in enumerate(vectors) if vector is None]
 
@@ -256,7 +260,7 @@ class RemoteEmbeddingClient:
             batch = unique_missing[start : start + self._batch_size]
             for text, vector in zip(batch, self._request(batch)):
                 computed[text] = vector
-                self._cache.put(self.model_name, text, vector)
+                self._cache.put(self.cache_key, text, vector)
 
         for i in missing:
             vectors[i] = computed[texts[i]]

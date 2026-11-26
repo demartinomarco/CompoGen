@@ -1,0 +1,230 @@
+{
+  "version": 2,
+  "$comment": [
+    "Capability overlay of the dynamic model catalog (PLAN 3.6), parsed by uml_generator.domains.capabilities.",
+    "llama.cpp models are discovered from GET {LLAMA_CPP_BASE_URL}/v1/models; 'models' (exact id) and 'families'",
+    "(glob pattern, first match wins) add display names and capability flags. Discovered ids without an entry get",
+    "conservative defaults and unverified=true. Exact llama.cpp entries are also the offline fallback (available=false).",
+    "API models (model_host openai/gemini/mistral) are a static allow-list, listed only when the provider key is set.",
+    "unverified=true: capability flags taken from the endpoint metadata, not tested against the endpoint.",
+    "The ICSA replication CLI does not read this file (its model names are hard-coded in presets/generation/)."
+  ],
+  "defaults": {
+    "generation_model": "qwen3.5-9b",
+    "judge_model": "qwen3.5-9b",
+    "embedding_model": "embeddinggemma-2"
+  },
+  "discovery": {
+    "ttl_seconds": 300,
+    "embedding_patterns": ["*embed*"],
+    "exclude_patterns": [
+      "*asr*",
+      "*tts*",
+      "*ocr*",
+      "*speech*",
+      "*voice*",
+      "*whisper*",
+      "*transcri*",
+      "*rerank*",
+      "clef-*",
+      "haas-*",
+      "irodori*"
+    ]
+  },
+  "models": [
+    {
+      "model": "qwen3.5-9b",
+      "group": "qwen",
+      "name": "Qwen3.5 9B (Q8_0)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 262144,
+      "thinking_off_alias": "qwen3.5-9b:instant",
+      "notes": "Thinking on by default; chat_template_kwargs.enable_thinking=false turns it off (same as the :instant alias)."
+    },
+    {
+      "model": "qwen2.5-7b-instruct",
+      "group": "qwen",
+      "name": "Qwen2.5 7B Instruct (Q8_0)",
+      "supports_system_prompt": true,
+      "supports_thinking": false,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 32768
+    },
+    {
+      "model": "qwen3.6-27b",
+      "group": "qwen",
+      "name": "Qwen3.6 27B (UD-Q6_K_XL)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 262144,
+      "thinking_off_alias": "qwen3.6-27b:instant",
+      "unverified": true
+    },
+    {
+      "model": "qwen3.8-27b",
+      "group": "qwen",
+      "name": "Qwen3.8 27B (UD-Q6_K_XL)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 262144,
+      "thinking_off_alias": "qwen3.8-27b:instant",
+      "unverified": true
+    },
+    {
+      "model": "gemma4-12b-it",
+      "group": "gemma",
+      "name": "Gemma 4 12B it QAT (UD-Q4_K_XL)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 262144,
+      "notes": "Thinking off by default; chat_template_kwargs.enable_thinking=true turns it on (same as the :thinking alias)."
+    },
+    {
+      "model": "gemma4-26b-a4b-it",
+      "group": "gemma",
+      "name": "Gemma 4 26B A4B it QAT (UD-Q4_K_XL)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 262144,
+      "unverified": true
+    },
+    {
+      "model": "gemma4-31b-it",
+      "group": "gemma",
+      "name": "Gemma 4 31B it QAT (UD-Q4_K_XL)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 262144,
+      "unverified": true
+    },
+    {
+      "model": "gpt-oss-20b",
+      "group": "gpt-oss",
+      "name": "gpt-oss 20B (MXFP4)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": false,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 131072,
+      "notes": "Reasoning cannot be turned off (enable_thinking=false is ignored). A request grammar makes the server fail (HTTP 500), so no GCD."
+    },
+    {
+      "model": "llama3.1-8b-instruct",
+      "group": "llama",
+      "name": "Llama 3.1 8B Instruct (Q8_0)",
+      "supports_system_prompt": true,
+      "supports_thinking": false,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 131072
+    },
+    {
+      "model": "embeddinggemma-2",
+      "group": "gemma",
+      "name": "Embedding Gemma 2 (BF16)",
+      "embedding": true,
+      "context_size": 8192
+    },
+    {
+      "model": "nemotron-3.5-embed-8b",
+      "group": "nemotron",
+      "name": "Nemotron 3.5 Embed 8B (Q8_0)",
+      "embedding": true,
+      "context_size": 8192,
+      "unverified": true,
+      "notes": "Expects 'query: ' / 'passage: ' input prefixes."
+    },
+    {
+      "model": "gpt-5.6-luna",
+      "model_host": "openai",
+      "group": "openai",
+      "name": "GPT-5.6 Luna",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": false,
+      "prompt_formats": ["chat"],
+      "context_size": 400000,
+      "unverified": true
+    },
+    {
+      "model": "gemini-3.1-flash-lite",
+      "model_host": "gemini",
+      "group": "gemini",
+      "name": "Gemini 3.1 Flash Lite",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": false,
+      "prompt_formats": ["chat"],
+      "unverified": true
+    },
+    {
+      "model": "mistral-large-2512",
+      "model_host": "mistral",
+      "group": "mistral",
+      "name": "Mistral Large (2512)",
+      "supports_system_prompt": true,
+      "supports_thinking": false,
+      "supports_tools": true,
+      "supports_gcd": false,
+      "prompt_formats": ["chat"],
+      "unverified": true
+    }
+  ],
+  "families": [
+    {
+      "pattern": "qwen3.8-*",
+      "group": "qwen",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "unverified": true
+    },
+    {
+      "pattern": "qwen3.*",
+      "group": "qwen",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat"],
+      "unverified": true
+    },
+    {
+      "pattern": "gemma4-*-it",
+      "group": "gemma",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat"],
+      "unverified": true
+    }
+  ]
+}
