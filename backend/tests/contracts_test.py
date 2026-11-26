@@ -7,7 +7,12 @@ from datetime import datetime, timezone
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from uml_generator.domains.config_mapping import few_shot_k, to_model_config, unsupported_features
+from uml_generator.domains.config_mapping import (
+    dataset_item_key,
+    few_shot_k,
+    to_model_config,
+    unsupported_features,
+)
 from uml_generator.domains.contracts import (
     DEFAULT_HEURISTICS,
     METRICS,
@@ -147,7 +152,8 @@ def test_to_model_config_llamacpp() -> None:
     assert config.model == "Qwen3-8B-Q4_K_M"
     assert config.few_shot_k == 2
     assert config.grammar_prompting is True
-    assert config.dataset_item == "se2_exams_20200904"
+    # the contract item id is mapped to the dataset-store key the executors look up
+    assert config.dataset_item == "se2_exams/20200904"
     assert config.seed == 21
     assert config.supports_system_prompt is True
     assert config.agentic.mode == AgenticMode.MODEL_TOOLS
@@ -170,7 +176,7 @@ def test_to_model_config_llamacpp() -> None:
 )
 def test_to_model_config_api_hosts(host, field) -> None:
     request = GenerationRequest.model_validate({
-        "specification": "x", "source_item_id": "lissa_a", "model": {"host": host, "model": "m"},
+        "specification": "x", "source_item_id": "lissa_bbb", "model": {"host": host, "model": "m"},
         "decoding": {"temperature": 0.5},
     })
     config = to_model_config(request)
@@ -197,6 +203,17 @@ def test_unsupported_features() -> None:
         "free_text_specification", "rag", "similarity_few_shot_selection", "exclude_item_ids"
     ]
     assert to_model_config(request).dataset_item == ""
+
+
+def test_dataset_item_key() -> None:
+    from uml_generator.storage.dataset_store import get_dataset_item
+
+    assert dataset_item_key("se2_exams_20200904") == "se2_exams/20200904"
+    assert dataset_item_key("se2_exams/20200904") == "se2_exams/20200904"
+    assert get_dataset_item(dataset_item_key("lissa_teammates")).make_item_id() == "lissa_teammates"
+    assert dataset_item_key(None) == ""
+    with pytest.raises(ValueError):
+        dataset_item_key("se2_exams_nope")
 
 
 # --- evaluation ---------------------------------------------------------------------------------

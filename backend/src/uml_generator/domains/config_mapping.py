@@ -6,6 +6,9 @@ source item) are reported by ``unsupported_features`` so callers can reject or w
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import TYPE_CHECKING
+
 from uml_generator.domains.contracts.generation import FewShotSelection, GenerationRequest
 from uml_generator.domains.models import (
     AgenticConfig,
@@ -20,8 +23,37 @@ from uml_generator.domains.models import (
     TaskType,
 )
 
+if TYPE_CHECKING:
+    from uml_generator.storage.dataset_store import DatasetItem
+
 GRAMMAR_PATH = "./resources/prompt/generation/grammar.gbnf"
 LLAMACPP_REASONING_FORMAT = "deepseek"
+
+
+def dataset_item_key(
+    item_id: str | None,
+    dataset_store: Mapping[str, "DatasetItem"] | None = None,
+) -> str:
+    """The dataset-store key (``<dataset>/<item>``, what ``ModelConfig.dataset_item`` holds) of a
+    contract item id (``<dataset>_<item>``, ``DatasetItem.make_item_id``).
+
+    Store keys are accepted as they are. ``None``/empty (free text) maps to ``""``.
+
+    Raises:
+        ValueError: If no dataset item has this id.
+    """
+    if not item_id:
+        return ""
+    if dataset_store is None:
+        from uml_generator.storage.dataset_store import get_dataset_store
+
+        dataset_store = get_dataset_store()
+    if item_id in dataset_store:
+        return item_id
+    for key, item in dataset_store.items():
+        if item.make_item_id() == item_id:
+            return key
+    raise ValueError(f"Unknown dataset item {item_id!r}.")
 
 
 def few_shot_k(request: GenerationRequest) -> int:
@@ -55,6 +87,7 @@ def to_model_config(
     *,
     embedding_model: str | None = None,
     context_size: int | None = None,
+    dataset_store: Mapping[str, "DatasetItem"] | None = None,
 ) -> ModelConfig:
     """Convert a **resolved** request (see ``constraints.resolve_and_validate``) into a ``ModelConfig``.
 
@@ -63,10 +96,12 @@ def to_model_config(
             would pick for a chat model.
         embedding_model: Embedding model for the in-process agentic tools (``AgenticConfig``).
         context_size: ``n_ctx`` for llama.cpp (``ModelCapabilities.context_size``).
+        dataset_store: Store used to map ``source_item_id`` to its store key (default: the global
+            dataset store).
 
     Returns:
-        A ``ModelConfig`` with ``task_type=generation``. ``dataset_item`` is the source item id, or ``""``
-        for free-text specifications (the current executor needs a dataset item; M1 lifts this).
+        A ``ModelConfig`` with ``task_type=generation``. ``dataset_item`` is the dataset-store key of the
+        source item (``dataset_item_key``), or ``""`` for free-text specifications (the current executor needs a dataset item; M1 lifts this).
     """
     p = request.prompting
     d = request.decoding
@@ -113,7 +148,7 @@ def to_model_config(
         model=request.model.model,
         few_shot_k=few_shot_k(request),
         grammar_prompting=p.grammar_prompting,
-        dataset_item=request.source_item_id or "",
+        dataset_item=dataset_item_key(request.source_item_id, dataset_store),
         seed=d.seed,
         supports_system_prompt=system_prompt,
         agentic=agentic,
