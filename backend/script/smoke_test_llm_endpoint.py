@@ -29,6 +29,7 @@ import traceback
 from dataclasses import replace
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlsplit
 
 import requests
 
@@ -113,6 +114,18 @@ def _check_diagram(text: str) -> str:
     return f"parsed: {len(graph.node_names)} nodes, {len(text)} chars"
 
 
+def _redact(text: str, *secrets: str | None) -> str:
+    """Removes the endpoint URL and the token from an error message (e.g. connection errors)."""
+    for secret in secrets:
+        if secret:
+            text = text.replace(secret, "<redacted>")
+    if secrets and secrets[0]:
+        host = urlsplit(secrets[0]).hostname
+        if host:
+            text = text.replace(host, "<redacted-host>")
+    return text
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--chat-model", default="qwen3.5-9b")
@@ -136,7 +149,7 @@ def main() -> int:
             detail = check()
             ok = True
         except Exception as exc:  # noqa: BLE001 - report every failure and continue
-            detail = f"{type(exc).__name__}: {str(exc)[:300]}"
+            detail = _redact(f"{type(exc).__name__}: {exc}", base_url, api_key)[:300]
             if os.environ.get("SMOKE_TEST_TRACEBACK"):
                 traceback.print_exc()
             ok = False
