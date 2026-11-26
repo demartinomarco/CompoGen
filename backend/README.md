@@ -76,15 +76,62 @@ Prompt Construction ──► Generation Strategy
 
 ## Setup
 
-**Requirements:** Python ≥ 3.8
+**Requirements:** Python 3.12 (the pinned dependencies, e.g. `numpy~=2.2.6`, have no wheels for newer versions).
 
 ```bash
-pip install -e .
+pip install -e .            # full ICSA replication set, as before
+pip install -e ".[dev]"     # ... plus the test tools (pytest, httpx)
 ```
 
-For self-hosted inference (Llama.cpp backend), install the `llama-cpp-python` library separately following its [installation guide](https://github.com/abetlen/llama-cpp-python).
+`pip install -e .` installs everything the ICSA replication CLI needs, including the in-process
+`llama-cpp-python` (see its [installation guide](https://github.com/abetlen/llama-cpp-python) for GPU builds)
+and `sentence-transformers`. The structural similarity metric uses
+[`graphs_alignment`](https://github.com/vincenzo-scotti/graphs_alignment) (`isographs`), installed from Git.
 
-The structural similarity metric requires [`graphs_alignment`](https://github.com/vincenzo-scotti/graphs_alignment).
+### Dependency groups
+
+The package metadata lives in `pyproject.toml`; the dependencies are listed once, per group, in
+`requirements/<group>.txt`:
+
+| Group | Content |
+|---|---|
+| `core` | domain logic, prompts, storage, remote LLM clients (OpenAI SDK for llama-server/llama-swap, OpenAI, Mistral, Gemini) |
+| `generation` | generation service (empty for now: the clients are in `core`; in-process agentic tools also need `evaluation` until they move behind MCP) |
+| `evaluation` | metrics: CodeBLEU/tree-sitter, `isographs` + CPU `torch`, `networkx` + `scipy` (heuristics), `joblib` |
+| `search`, `mcp` | service-specific dependencies (added by later steps) |
+| `api` | FastAPI and uvicorn |
+| `replication` | ICSA in-process inference and notebooks only: `llama-cpp-python`, `sentence-transformers`, `transformers`, `accelerate`, `bitsandbytes`, `nltk`, `textstat` |
+| `dev` | `pytest`, `httpx` |
+
+The default install (`pip install -e .`) is `core` + `generation` + `evaluation` + `api` + `replication`, and
+each group is also an extra (`pip install -e ".[dev]"`). Python packaging has no way to *remove* default
+dependencies with an extra, so the service images, which must not pull the replication dependencies,
+install the package without dependencies and then only the groups they need:
+
+```bash
+pip install --no-deps . && pip install -r requirements/core.txt -r requirements/api.txt -r requirements/evaluation.txt
+```
+
+`src/requirements.txt` still lists the full set (`pip install -r src/requirements.txt`).
+
+### LLM endpoints and secrets
+
+Secrets live in a `.env` file at the **repository root** (see `../.env.example` for every variable). The CLI
+tools and the API load it explicitly (`uml_generator.env.load_project_env`; `COMPOGEN_ENV_FILE` points to
+another file), and variables already set in the environment win.
+
+The API and the new services access LLMs remotely only: llama.cpp models through the llama-server / llama-swap
+endpoint in `LLAMA_CPP_BASE_URL` (bearer token `LLAMA_CPP_API_KEY`), with grammar-constrained decoding through
+the request `grammar` field on both `/v1/chat/completions` and `/v1/completions`, and embeddings through
+`/v1/embeddings` (`RemoteEmbeddingClient`). The model name sent to the endpoint is the `model` of
+`resources/models.json`. API models are offered only when their key is set. The in-process clients
+(`LlamaCPPClient`, `LlamaServerManager`, sentence-transformers `CodeEmbedding`) remain for the ICSA replication CLI.
+
+Check an endpoint with the smoke test (it never prints secrets or the endpoint URL):
+
+```bash
+PYTHONPATH=src python script/smoke_test_llm_endpoint.py --chat-model qwen3.5-9b --embedding-model embeddinggemma-2
+```
 
 ### Running the HTTP API
 
@@ -95,6 +142,16 @@ uml-api
 ```
 
 Once started, the API serves endpoints for diagram generation (standard and agentic modes), syntax validation, and automated evaluation metrics.
+
+### Tests
+
+```bash
+pytest tests/   # from backend/
+```
+
+`tests/prompt_golden_test.py` checks that the generation prompts with CoT, RAG and agentic mode off are
+byte-identical to the ICSA ones (golden files in `tests/golden/prompts/`, regenerated from the `dev-icsa`
+templates by `tests/golden/make_prompt_goldens.py`).
 
 ---
 
