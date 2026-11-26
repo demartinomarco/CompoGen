@@ -6,4 +6,11 @@ which are used to evaluate the quality of generated UML diagrams against a refer
 """
 from uml_generator.presets.evaluation.code_bleu_matrix import compute_codebleu_matrices
 
-compute_codebleu_matrices()
+
+def main() -> None:
+    """Runs the tool."""
+    compute_codebleu_matrices()
+
+
+if __name__ == "__main__":
+    main()

@@ -5,4 +5,11 @@ process, which computes the necessary matrices for evaluating UML diagram simila
 """
 from uml_generator.presets.evaluation.graph_similarity_calibration import compute_graph_similarity_calibration_matrices
 
-compute_graph_similarity_calibration_matrices()
+
+def main() -> None:
+    """Runs the tool."""
+    compute_graph_similarity_calibration_matrices()
+
+
+if __name__ == "__main__":
+    main()

@@ -15,7 +15,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from dotenv import load_dotenv
+from uml_generator.env import load_project_env
 
 from uml_generator.domains.models import ModelConfig, ModelHost
 
@@ -138,7 +138,7 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
-    load_dotenv()
+    load_project_env()
     check_isolated(args)
 
     for stage in STAGES:
