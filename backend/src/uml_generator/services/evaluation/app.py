@@ -1,0 +1,50 @@
+"""Evaluation service (PLAN §3.1, M3): full suite and per-metric endpoints, calibration registry.
+
+Skeleton: ``/health``, the static ``GET /v1/metrics`` catalog and typed placeholders.
+
+Run: ``uvicorn uml_generator.services.evaluation.app:app``.
+"""
+from __future__ import annotations
+
+from uml_generator.domains.contracts.evaluation import (
+    EvaluationReport,
+    EvaluationRequest,
+    MetricId,
+    MetricResult,
+    MetricsCatalog,
+    metrics_catalog,
+)
+from uml_generator.services.common import NOT_IMPLEMENTED, create_service_app, not_implemented
+
+app = create_service_app(
+    "evaluation",
+    title="CompoGen evaluation service",
+    description="Syntactic, semantic and structural metrics with calibrated decisions (PLAN §2.5).",
+)
+
+
+@app.get("/v1/metrics", response_model=MetricsCatalog, tags=["evaluation"], summary="List the metrics")
+def list_metrics() -> MetricsCatalog:
+    return metrics_catalog()
+
+
+@app.post(
+    "/v1/evaluate",
+    response_model=EvaluationReport,
+    responses=NOT_IMPLEMENTED,
+    tags=["evaluation"],
+    summary="Run the selected metrics (default suite when none are selected)",
+)
+def evaluate(body: EvaluationRequest) -> EvaluationReport:
+    not_implemented("M3")
+
+
+@app.post(
+    "/v1/evaluate/{metric}",
+    response_model=MetricResult,
+    responses=NOT_IMPLEMENTED,
+    tags=["evaluation"],
+    summary="Run a single metric",
+)
+def evaluate_metric(metric: MetricId, body: EvaluationRequest) -> MetricResult:
+    not_implemented("M3")
