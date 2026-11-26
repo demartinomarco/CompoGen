@@ -70,7 +70,7 @@ def health(request: Request) -> dict[str, Any]:
 
 
 @app.get("/v1/models")
-def available_models() -> list[dict[str, str]]:
+def available_models() -> list[dict[str, Any]]:
     """Retrieve a list of available models for diagram generation.
 
     Returns:

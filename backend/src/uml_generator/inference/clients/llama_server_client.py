@@ -7,10 +7,11 @@ instance, supporting both simple text generation and agentic tool-use loops.
 """
 
 import json
+import os
 import re
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from openai import OpenAI
 from uml_generator.domains.inference import (
@@ -36,7 +37,6 @@ from uml_generator.inference.clients.agentic_tools import (
     token_usage_from_chat_completion,
 )
 from uml_generator.inference.clients.base import InferenceClient
-from uml_generator.inference.llama_server_process import LlamaServerManager
 from uml_generator.inference.output_selection import SelectedOutput
 from uml_generator.inference.streaming import (
     collect_generation_stream,
@@ -44,6 +44,36 @@ from uml_generator.inference.streaming import (
     output_event,
     step_event,
 )
+
+if TYPE_CHECKING:
+    # Only the replication CLI passes a manager; services use the external mode.
+    from uml_generator.inference.llama_server_process import LlamaServerManager
+
+LLAMA_CPP_BASE_URL_VARIABLE = "LLAMA_CPP_BASE_URL"
+LLAMA_CPP_API_KEY_VARIABLE = "LLAMA_CPP_API_KEY"
+
+
+def normalize_openai_base_url(base_url: str) -> str:
+    """Returns the OpenAI-compatible API root (ending in `/v1`) of a llama.cpp endpoint.
+
+    `LLAMA_CPP_BASE_URL` may be given either as the server root (`http://host:8080`) or as
+    the API root (`http://host:8080/v1`); both point to the same endpoint.
+
+    Args:
+        base_url: The configured endpoint URL.
+
+    Returns:
+        The URL without a trailing slash, ending in `/v1`.
+
+    Raises:
+        ValueError: If the URL is empty.
+    """
+    url = (base_url or "").strip().rstrip("/")
+    if not url:
+        raise ValueError("The llama.cpp endpoint URL must not be empty.")
+    if not url.endswith("/v1"):
+        url += "/v1"
+    return url
 
 
 class LlamaServerClient(InferenceClient):
@@ -99,6 +129,52 @@ class LlamaServerClient(InferenceClient):
         self._preserve_thinking = preserve_thinking
         self._parse_tool_calls = parse_tool_calls
         self._reasoning_format = reasoning_format
+        self._last_generation_info: dict[str, Any] | None = None
+
+    @classmethod
+    def from_env(
+        cls,
+        *,
+        base_url: str | None = None,
+        api_key: str | None = None,
+        **kwargs: Any,
+    ) -> LlamaServerClient:
+        """Creates a client in external mode for the configured llama.cpp endpoint.
+
+        The endpoint is a llama-server or a llama-swap proxy. The real model name of each
+        config is sent in the `model` field, which llama-swap uses to route the request.
+        No local server process is started.
+
+        Args:
+            base_url: The endpoint URL; defaults to `LLAMA_CPP_BASE_URL`.
+            api_key: The bearer token; defaults to `LLAMA_CPP_API_KEY`.
+            **kwargs: Further constructor arguments (timeouts, thinking defaults, ...).
+
+        Returns:
+            A LlamaServerClient without a server manager.
+
+        Raises:
+            ValueError: If no endpoint URL is configured.
+        """
+        base_url = base_url or os.environ.get(LLAMA_CPP_BASE_URL_VARIABLE)
+        if not base_url:
+            raise ValueError(
+                f"{LLAMA_CPP_BASE_URL_VARIABLE} is not set: no llama.cpp endpoint configured."
+            )
+        api_key = api_key or os.environ.get(LLAMA_CPP_API_KEY_VARIABLE) or "local-not-needed"
+
+        if kwargs.get("server_manager") is not None:
+            raise ValueError("LlamaServerClient.from_env creates an external-mode client.")
+
+        return cls(
+            base_url=normalize_openai_base_url(base_url),
+            api_key=api_key,
+            **kwargs,
+        )
+
+    def generation_info(self) -> dict[str, Any] | None:
+        """Details of the endpoint and the model that served the last generation."""
+        return self._last_generation_info
 
     def generate(self, config: ModelConfig, request: PromptRequest) -> GenerationResult:
         """Generate a response from the model.
@@ -111,6 +187,10 @@ class LlamaServerClient(InferenceClient):
             The result of the generation including text, thoughts, and metadata.
         """
         client = self._client_for_config(config)
+
+        if request.messages is None and request.prompt_text is not None:
+            return self._generate_text_completion(client, config, request.prompt_text)
+
         messages = self._messages_from_request(request)
 
         response = client.chat.completions.create(
@@ -118,10 +198,10 @@ class LlamaServerClient(InferenceClient):
             messages=messages,
             **self._generation_kwargs(config),
         )
+        self._record_generation_info(config, response, endpoint="chat/completions")
 
         choice = response.choices[0]
         message = choice.message
-
 
         return GenerationResult(
             text=self._assistant_output_text(message),
@@ -132,6 +212,60 @@ class LlamaServerClient(InferenceClient):
                 raw_finish_reason=choice.finish_reason,
             ),
         )
+
+    def _generate_text_completion(
+        self,
+        client: OpenAI,
+        config: ModelConfig,
+        prompt_text: str,
+    ) -> GenerationResult:
+        """Runs a raw text completion (`/v1/completions`), without any chat template.
+
+        Text prompts are meant for pre-trained models, so they are sent as they are; the GBNF
+        grammar (GCD) goes in the request's `grammar` field, as on the chat path.
+
+        Args:
+            client: The OpenAI client of the endpoint.
+            config: The model configuration.
+            prompt_text: The rendered completion prompt.
+
+        Returns:
+            The generation result.
+        """
+        response = client.completions.create(
+            model=self._model_name(config),
+            prompt=prompt_text,
+            **self._generation_kwargs(config, chat=False),
+        )
+        self._record_generation_info(config, response, endpoint="completions")
+
+        choice = response.choices[0]
+
+        return GenerationResult(
+            text=choice.text or "",
+            metadata=GenerationMetadata(
+                stop_reason=normalize_chat_finish_reason(choice.finish_reason),
+                token_usage=token_usage_from_chat_completion(response),
+                raw_finish_reason=choice.finish_reason,
+            ),
+        )
+
+    def _record_generation_info(
+        self,
+        config: ModelConfig,
+        response: Any,
+        *,
+        endpoint: str,
+    ) -> None:
+        """Stores what served the last request, for the run records (`generation_info`)."""
+        self._last_generation_info = {
+            "backend": "llama-server",
+            "base_url": self._active_base_url,
+            "endpoint": endpoint,
+            "requested_model": self._model_name(config),
+            "served_model": getattr(response, "model", None),
+            "system_fingerprint": getattr(response, "system_fingerprint", None),
+        }
 
     def generate_with_tools(
         self,
@@ -218,6 +352,7 @@ class LlamaServerClient(InferenceClient):
                 tool_choice="none" if last_chance_without_tools else "auto",
                 **self._generation_kwargs(config),
             )
+            self._record_generation_info(config, response, endpoint="chat/completions")
 
             choice = response.choices[0]
             message = choice.message
@@ -484,20 +619,27 @@ class LlamaServerClient(InferenceClient):
 
         raise ValueError("Invalid PromptRequest.")
 
-    def _generation_kwargs(self, config: ModelConfig) -> dict[str, Any]:
+    def _generation_kwargs(
+        self,
+        config: ModelConfig,
+        *,
+        chat: bool = True,
+    ) -> dict[str, Any]:
         """Build generation arguments based on the model configuration.
 
         Args:
             config: The model configuration.
+            chat: Whether the arguments are for a chat completion (True) or a text
+                completion (False).
 
         Returns:
-            A dictionary of keyword arguments for the chat completion call.
+            A dictionary of keyword arguments for the completion call.
         """
         params = config.llamacpp
 
         kwargs: dict[str, Any] = {
             "temperature": 0.0,
-            "extra_body": self._extra_body(params),
+            "extra_body": self._extra_body(params, chat=chat),
         }
 
         if params is not None:
@@ -512,11 +654,20 @@ class LlamaServerClient(InferenceClient):
 
         return kwargs
 
-    def _extra_body(self, params: LlamaCPPParams | None) -> dict[str, Any]:
+    def _extra_body(
+        self,
+        params: LlamaCPPParams | None,
+        *,
+        chat: bool = True,
+    ) -> dict[str, Any]:
         """Construct the extra_body parameter for llama-server.
+
+        The sampling fields and the GBNF `grammar` are sent on both paths. The chat-template
+        fields (thinking, tool-call parsing, reasoning format) only on the chat path.
 
         Args:
             params: Optional LlamaCPP parameters.
+            chat: Whether the body is for a chat completion.
 
         Returns:
             A dictionary containing server-specific parameters.
@@ -547,16 +698,17 @@ class LlamaServerClient(InferenceClient):
                 or self._reasoning_format
             )
 
-        extra_body: dict[str, Any] = {
-            "parse_tool_calls": parse_tool_calls,
-            "chat_template_kwargs": {
+        extra_body: dict[str, Any] = {}
+
+        if chat:
+            extra_body["parse_tool_calls"] = parse_tool_calls
+            extra_body["chat_template_kwargs"] = {
                 "enable_thinking": enable_thinking,
                 "preserve_thinking": preserve_thinking,
-            },
-        }
+            }
 
-        if reasoning_format is not None:
-            extra_body["reasoning_format"] = reasoning_format
+            if reasoning_format is not None:
+                extra_body["reasoning_format"] = reasoning_format
 
         if params is not None:
             if params.top_k is not None:

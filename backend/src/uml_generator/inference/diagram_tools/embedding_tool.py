@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from uml_generator.domains.inference import ToolSpec
-from uml_generator.evalutation.embedding_cache import get_code_embedding
+from uml_generator.evalutation.embedding_cache import EmbedderFactory, get_code_embedding
 from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
 from uml_generator.inference.diagram_tools.base import DiagramTool
 from uml_generator.inference.diagram_tools.context import DiagramToolContext
@@ -23,6 +23,16 @@ class EmbeddingSimilarityCheckTool(DiagramTool):
     """
 
     name = "embedding_similarity_check"
+
+    def __init__(self, embedder_factory: EmbedderFactory | None = None) -> None:
+        """Initializes the tool.
+
+        Args:
+            embedder_factory: Returns the embedder of a model name. Defaults to the cached
+                in-process `CodeEmbedding` (ICSA CLI); services pass the remote factory
+                (`get_remote_embedding`).
+        """
+        self._embedder_factory = embedder_factory or get_code_embedding
 
     def spec(self) -> ToolSpec:
         """Returns the tool specification.
@@ -68,7 +78,7 @@ class EmbeddingSimilarityCheckTool(DiagramTool):
             )
 
         try:
-            score = get_code_embedding(context.embedding_model).similarity(
+            score = self._embedder_factory(context.embedding_model).similarity(
                 PlantUMLExtractor.extract(diagram),
                 PlantUMLExtractor.extract(context.reference_diagram),
             )

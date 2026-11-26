@@ -14,6 +14,7 @@ from uml_generator.domains.inference import ToolResult, ToolSpec
 from uml_generator.inference.diagram_tools.all_checks_tool import AllChecksTool
 from uml_generator.inference.diagram_tools.base import DiagramTool
 from uml_generator.inference.diagram_tools.codebleu_tool import CodeBLEUCheckTool
+from uml_generator.evalutation.embedding_cache import EmbedderFactory
 from uml_generator.inference.diagram_tools.context import DiagramToolContext
 from uml_generator.inference.diagram_tools.embedding_tool import EmbeddingSimilarityCheckTool
 from uml_generator.inference.diagram_tools.graph_similarity_tool import GraphSimilarityCheckTool
@@ -54,19 +55,26 @@ class DiagramToolProvider:
     )
     DEFAULT_TOOLS = (ALL_CHECKS, *DEFAULT_ATOMIC_TOOLS)
 
-    def __init__(self, tools: Iterable[DiagramTool] | None = None) -> None:
+    def __init__(
+        self,
+        tools: Iterable[DiagramTool] | None = None,
+        *,
+        embedder_factory: EmbedderFactory | None = None,
+    ) -> None:
         """Initializes the tool provider.
 
         Args:
             tools (Iterable[DiagramTool] | None): An optional iterable of tools to register.
                 If None, a default set of tools is instantiated.
+            embedder_factory: Returns the embedder of a model name for the embedding and
+                graph-similarity tools. Defaults to the in-process `CodeEmbedding`.
         """
         if tools is None:
             atomic_tools = (
                 SyntaxCheckTool(),
                 CodeBLEUCheckTool(),
-                EmbeddingSimilarityCheckTool(),
-                GraphSimilarityCheckTool(),
+                EmbeddingSimilarityCheckTool(embedder_factory=embedder_factory),
+                GraphSimilarityCheckTool(embedder_factory=embedder_factory),
                 LLMSelfEvalCheckTool(),
             )
             registered_tools = (*atomic_tools, AllChecksTool(atomic_tools))

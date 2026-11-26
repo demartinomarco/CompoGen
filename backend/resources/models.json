@@ -2,29 +2,113 @@
   {
     "location": "local",
     "model_host": "llamacpp",
+    "group": "qwen",
+    "name": "Qwen 3 8B Q4_K_M",
+    "model": "Qwen3-8B-Q4_K_M",
+    "supports_system_prompt": true,
+    "supports_thinking": true,
+    "supports_tools": true,
+    "supports_gcd": true,
+    "prompt_formats": ["chat", "text"],
+    "context_size": 32768,
+    "embedding": false
+  },
+  {
+    "location": "local",
+    "model_host": "llamacpp",
+    "group": "qwen",
+    "name": "Qwen 3.5 9B Q8_0",
+    "model": "qwen3.5-9b",
+    "supports_system_prompt": true,
+    "supports_thinking": true,
+    "supports_tools": true,
+    "supports_gcd": true,
+    "prompt_formats": ["chat", "text"],
+    "context_size": 262144,
+    "embedding": false
+  },
+  {
+    "location": "local",
+    "model_host": "llamacpp",
     "group": "gemma",
     "name": "Gemma 4 31B IT Q4_K_M",
-    "model": "gemma-4-31B-it-Q4_K_M"
+    "model": "gemma-4-31B-it-Q4_K_M",
+    "supports_system_prompt": true,
+    "supports_thinking": true,
+    "supports_tools": true,
+    "supports_gcd": true,
+    "prompt_formats": ["chat"],
+    "context_size": 262144,
+    "embedding": false
   },
   {
     "location": "local",
     "model_host": "llamacpp",
     "group": "qwen",
     "name": "Qwen 3.8 27B UD Q4_K_M",
-    "model": "Qwen3.8-27B-UD-Q4_K_M"
+    "model": "Qwen3.8-27B-UD-Q4_K_M",
+    "supports_system_prompt": true,
+    "supports_thinking": true,
+    "supports_tools": true,
+    "supports_gcd": true,
+    "prompt_formats": ["chat"],
+    "context_size": 262144,
+    "embedding": false
   },
   {
     "location": "local",
     "model_host": "llamacpp",
     "group": "qwen",
     "name": "Qwen 3.6 27B Q4_K_M",
-    "model": "Qwen3.6-27B-Q4_K_M"
+    "model": "Qwen3.6-27B-Q4_K_M",
+    "supports_system_prompt": true,
+    "supports_thinking": true,
+    "supports_tools": true,
+    "supports_gcd": true,
+    "prompt_formats": ["chat"],
+    "context_size": 262144,
+    "embedding": false
   },
   {
     "location": "remote",
     "model_host": "openai",
     "group": "openai",
     "name": "GPT-5.6 Luna",
-    "model": "gpt-5.6-luna"
+    "model": "gpt-5.6-luna",
+    "supports_system_prompt": true,
+    "supports_thinking": true,
+    "supports_tools": true,
+    "supports_gcd": false,
+    "prompt_formats": ["chat"],
+    "context_size": 400000,
+    "embedding": false
+  },
+  {
+    "location": "local",
+    "model_host": "llamacpp",
+    "group": "qwen",
+    "name": "Qwen 3 Embedding 4B Q8_0",
+    "model": "Qwen3-Embedding-4B-Q8_0",
+    "supports_system_prompt": false,
+    "supports_thinking": false,
+    "supports_tools": false,
+    "supports_gcd": false,
+    "prompt_formats": [],
+    "context_size": 32768,
+    "embedding": true
+  },
+  {
+    "location": "local",
+    "model_host": "llamacpp",
+    "group": "gemma",
+    "name": "EmbeddingGemma 2 BF16",
+    "model": "embeddinggemma-2",
+    "supports_system_prompt": false,
+    "supports_thinking": false,
+    "supports_tools": false,
+    "supports_gcd": false,
+    "prompt_formats": [],
+    "context_size": 8192,
+    "embedding": true
   }
 ]

@@ -7,7 +7,7 @@ from isographs import discretize_greedy, fit_two_sided_partial
 from joblib import Parallel, delayed
 
 from uml_generator.domains.evaluation_models import EvaluationConfig
-from uml_generator.evalutation.code_embedding import CodeEmbedding
+from uml_generator.evalutation.code_embedding import CodeEmbedding, TextEmbedder
 from uml_generator.evalutation.plantuml_parser.graph import Graph
 
 
@@ -31,13 +31,15 @@ class GraphSimilarityMask:
     def __init__(
         self,
         eval_config: EvaluationConfig,
-        embedder: CodeEmbedding | None = None,
+        embedder: TextEmbedder | None = None,
     ):
         """Initializes the GraphSimilarityMask.
 
         Args:
             eval_config: Configuration for evaluation, containing the embedding model.
-            embedder: Optional pre-initialized CodeEmbedding instance.
+            embedder: Optional embedder (in-process `CodeEmbedding` or the remote
+                `RemoteEmbeddingClient`). Defaults to a `CodeEmbedding` of
+                `eval_config.embedding_model`, as in the ICSA runs.
         """
         self.embedder = embedder or CodeEmbedding(eval_config.embedding_model or "")
 
@@ -126,7 +128,7 @@ class GraphSimilarityMask:
         Returns:
             A tensor of embeddings.
         """
-        return self.embedder.model.encode(
+        return self.embedder.encode(
             names,
             convert_to_tensor=True,
             show_progress_bar=False,
