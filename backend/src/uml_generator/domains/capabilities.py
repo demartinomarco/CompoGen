@@ -352,13 +352,24 @@ def default_models_path() -> Path:
     if env:
         return Path(env).expanduser()
     cwd_path = Path.cwd() / _DEFAULT_RELATIVE_PATH
-    if cwd_path.is_file():
+    if cwd_path.is_file() and not _is_unresolved_symlink_stub(cwd_path):
         return cwd_path
     package, name = _PACKAGE_DATA
     try:
         return Path(str(resources.files(package).joinpath(name)))
     except (ModuleNotFoundError, TypeError):  # pragma: no cover - broken install
         return Path(__file__).resolve().parents[1] / "data" / name
+
+
+def _is_unresolved_symlink_stub(path: Path) -> bool:
+    """True for the plain-text placeholder git writes instead of a symlink (Windows, ``core.symlinks=false``):
+    a tiny file holding the link target. Such a file is skipped in favour of the packaged copy."""
+    try:
+        if path.is_symlink() or path.stat().st_size > 512:
+            return False
+        return path.read_text(encoding="utf-8").strip().endswith("models.json")
+    except (OSError, UnicodeDecodeError):
+        return False
 
 
 def parse_overlay(raw: Any) -> ModelOverlay:
@@ -408,20 +419,25 @@ def provider_has_key(host: ModelHost, environ: Mapping[str, str]) -> bool:
     return any(environ.get(variable) for variable in PROVIDER_KEY_VARIABLES.get(host, ()))
 
 
+def _mapping(value: Any) -> Mapping[str, Any]:
+    """``value`` if it is a mapping, else an empty one (endpoint metadata is not trusted to be well-formed)."""
+    return value if isinstance(value, Mapping) else {}
+
+
 def _endpoint_context(meta: Mapping[str, Any]) -> int | None:
-    for value in (meta.get("context_length"), (meta.get("meta") or {}).get("n_ctx")):
+    for value in (meta.get("context_length"), _mapping(meta.get("meta")).get("n_ctx")):
         if isinstance(value, int) and not isinstance(value, bool) and value > 0:
             return value
     return None
 
 
 def _endpoint_says_embedding(meta: Mapping[str, Any]) -> bool:
-    return bool((meta.get("capabilities") or {}).get("embeddings"))
+    return bool(_mapping(meta.get("capabilities")).get("embeddings"))
 
 
 def _endpoint_says_non_text(meta: Mapping[str, Any]) -> bool:
     """True when the endpoint metadata says the model neither reads nor writes text (audio, decisions, ...)."""
-    architecture = meta.get("architecture") or {}
+    architecture = _mapping(meta.get("architecture"))
     inputs = architecture.get("input_modalities")
     outputs = architecture.get("output_modalities")
     if isinstance(inputs, list) and inputs and "text" not in inputs:
@@ -469,11 +485,16 @@ def classify_discovered(
         )
         if family is not None:
             fields: dict[str, Any] = {"name": display, "unverified": True, **endpoint_fields}
-            if embedding and family.embedding is None:
-                fields["embedding"] = True
             if family.group is None:
                 fields["group"] = _derive_group(model_id)
-            models.append(_from_overlay(family, model_id, **fields))
+            entry = family
+            if embedding and family.embedding is None:
+                # An embedding model matched by a generation family: keep only its descriptive fields.
+                entry = family.model_copy(update={
+                    key: None for key in _GENERATION_FIELDS
+                })
+                fields["embedding"] = True
+            models.append(_from_overlay(entry, model_id, **fields))
             continue
 
         # Unknown model: conservative defaults.
@@ -493,6 +514,12 @@ def classify_discovered(
             **endpoint_fields,
         ))
     return models, excluded
+
+
+_GENERATION_FIELDS = (
+    "supports_system_prompt", "supports_thinking", "supports_tools", "supports_gcd", "prompt_formats",
+    "thinking_off_alias",
+)
 
 
 def _derive_group(model_id: str) -> str:
@@ -701,7 +728,14 @@ def discover_catalog(
         logger.warning("Model discovery failed (%s); using the static overlay.", text)
         return build_catalog(overlay, None, environ=environ, ttl_seconds=ttl,
                              message=f"The llama.cpp endpoint is unreachable ({text}); showing the static catalog.")
-    return build_catalog(overlay, discovered, environ=environ, ttl_seconds=ttl)
+    try:
+        return build_catalog(overlay, discovered, environ=environ, ttl_seconds=ttl)
+    except (ValidationError, ValueError, TypeError, AttributeError) as exc:
+        # A served entry the overlay can't turn into a valid model (e.g. a family that doesn't fit it).
+        logger.warning("Model discovery returned unusable entries (%s); using the static overlay.",
+                       type(exc).__name__)
+        return build_catalog(overlay, None, environ=environ, ttl_seconds=ttl,
+                             message="The llama.cpp endpoint returned unusable model entries; showing the static catalog.")
 
 
 # --------------------------------------------------------------------------------------------------
@@ -793,6 +827,8 @@ class CatalogProvider:
             self.refresh()
         except Exception:  # noqa: BLE001 - keep serving the cached catalog
             logger.exception("Background model catalog refresh failed.")
+            with self._lock:  # retry later, not on every request
+                self._expires_at = self._clock() + FAILURE_TTL_SECONDS
 
 
 _PROVIDER: CatalogProvider | None = None

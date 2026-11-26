@@ -107,6 +107,19 @@ def test_default_models_path_lookup(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     assert default_models_path().resolve() == PACKAGED.resolve()
 
 
+def test_git_symlink_stub_is_skipped(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # Without symlink support (Windows, core.symlinks=false) git checks the link out as a text file
+    # holding the target path; the lookup must fall through to the packaged copy.
+    (tmp_path / "resources").mkdir()
+    (tmp_path / "resources" / "models.json").write_text("../src/uml_generator/data/models.json", encoding="utf-8")
+    monkeypatch.delenv(capabilities.MODELS_PATH_ENV, raising=False)
+    monkeypatch.chdir(tmp_path)
+    assert default_models_path().resolve() == PACKAGED.resolve()
+    real = tmp_path / "resources" / "models.json"
+    real.write_text(json.dumps(overlay_dict()), encoding="utf-8")
+    assert default_models_path() == Path.cwd() / "resources" / "models.json"
+
+
 def test_missing_models_file_is_a_clear_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv(capabilities.MODELS_PATH_ENV, str(tmp_path / "missing.json"))
     with pytest.raises(ModelsFileError, match="COMPOGEN_MODELS_PATH"):
@@ -185,6 +198,30 @@ def test_discovery_classifies_the_endpoint_models() -> None:
 def test_case_insensitive_glob() -> None:
     catalog = build_catalog(parse_overlay(overlay_dict()), [{"id": "qwen3.6-27b"}], environ={})
     assert models_by_id(catalog)["qwen3.6-27b"].group == "qwen-generic"
+
+
+def test_embedding_model_matched_by_a_generation_family() -> None:
+    model = models_by_id(build_catalog(parse_overlay(overlay_dict()), [{"id": "qwen3.8-embed"}], environ={}))
+    entry = model["qwen3.8-embed"]
+    assert entry.embedding and entry.prompt_formats == [] and not entry.supports_gcd
+    assert not entry.supports_thinking and not entry.supports_tools and entry.unverified
+
+
+@pytest.mark.parametrize("meta", [{"architecture": "text"}, {"capabilities": ["embeddings"]}, {"meta": "x"},
+                                  {"architecture": {"input_modalities": "text"}}])
+def test_malformed_endpoint_metadata_is_ignored(meta: dict) -> None:
+    served = [{"id": "qwen3.5-9b", **meta}, {"id": "odd-model", **meta}]
+    catalog = discover_catalog(parse_overlay(overlay_dict()), environ=ENDPOINT, fetcher=lambda *_: served)
+    assert catalog.status.source == CatalogSource.ENDPOINT
+    assert set(models_by_id(catalog)) == {"qwen3.5-9b", "odd-model"}
+
+
+def test_unusable_discovered_entries_fall_back_to_the_overlay() -> None:
+    # A family the discovered id can't satisfy (GCD on an API host) must not break the catalog.
+    data = overlay_dict(families=[{"pattern": "odd-*", "model_host": "openai", "supports_gcd": True}])
+    catalog = discover_catalog(parse_overlay(data), environ=ENDPOINT, fetcher=lambda *_: [{"id": "odd-1"}])
+    assert catalog.status.source == CatalogSource.OVERLAY and "unusable" in catalog.status.message
+    assert not any(m.available for m in catalog.models)
 
 
 def test_api_providers_listed_only_with_a_key() -> None:
@@ -321,6 +358,29 @@ def test_ttl_from_env_and_failure_retry(tmp_path: Path) -> None:
     assert provider.get().status.ttl_seconds == 1000
     clock.now = capabilities.FAILURE_TTL_SECONDS + 1  # failures are retried sooner than the TTL
     provider.get()
+    assert len(calls) == 2
+
+
+def test_failed_background_refresh_backs_off(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+    clock = Clock()
+    provider = CatalogProvider(write_overlay(tmp_path), environ=ENDPOINT, fetcher=lambda *_: [{"id": "qwen3.5-9b"}],
+                               clock=clock, background_refresh=True)
+    first = provider.get()
+
+    def broken(_overlay, **_kwargs):
+        calls.append(1)
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(capabilities, "discover_catalog", broken)
+    clock.now = 301
+    for _ in range(5):
+        assert provider.get() is first  # keeps serving the cached catalog
+        provider.wait_for_refresh(5)
+    assert len(calls) == 1  # no refresh storm: retried after FAILURE_TTL_SECONDS
+    clock.now += capabilities.FAILURE_TTL_SECONDS + 1
+    provider.get()
+    provider.wait_for_refresh(5)
     assert len(calls) == 2
 
 
