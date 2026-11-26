@@ -130,7 +130,7 @@
 <p>We are conducting a research study on software architecture views expressed by UML component diagrams. The goal of this study is to better understand the expert's perception of UML component diagrams synthesized using different approaches. Your participation is voluntary. Before deciding whether to take part, please read this information carefully and take as much time as you need.</p>
 <p><strong>What does participation involve?</strong></p>
 <p>If you choose to participate, you will be asked to complete an online questionnaire. The survey includes questions asking, given a software specification, your preference between two possible architectural views realizing that software and represented by a UML component diagram.</p>
-<p>The questionnaire takes approximately <strong>60 minutes</strong> to complete.</p>
+<p>The questionnaire takes approximately <strong>3 hours</strong> to complete.</p>
 <p><strong>Data collection and privacy</strong></p>
 <p>The survey is <strong>anonymous</strong>. No personally identifying information will be collected unless explicitly stated. All data will be processed in accordance with the <strong>General Data Protection Regulation (EU) 2016/679 (GDPR)</strong> and used exclusively for academic research purposes.</p>
 <p><strong>Risks and benefits</strong></p>
@@ -1038,10 +1038,11 @@
     <qid><![CDATA[10]]></qid>
     <question><![CDATA[<p>Considering the provided specification, which diagram better represents the intended software architecture?</p>
 <p><strong>Diagram A</strong></p>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
 <div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_00_A.png" alt="Diagram A" style="max-width: none; height: auto;" /></div>
 <p><strong>Diagram B</strong></p>
-<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_00_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>
-<p><em>The diagrams are wider than the page: scroll sideways inside a frame to see the whole diagram.</em></p>]]></question>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
+<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_00_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>]]></question>
     <help/>
     <language><![CDATA[en]]></language>
     <script/>
@@ -1051,10 +1052,11 @@
     <qid><![CDATA[11]]></qid>
     <question><![CDATA[<p>Considering the provided specification, which diagram better represents the intended software architecture?</p>
 <p><strong>Diagram A</strong></p>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
 <div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_01_A.png" alt="Diagram A" style="max-width: none; height: auto;" /></div>
 <p><strong>Diagram B</strong></p>
-<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_01_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>
-<p><em>The diagrams are wider than the page: scroll sideways inside a frame to see the whole diagram.</em></p>]]></question>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
+<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_01_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>]]></question>
     <help/>
     <language><![CDATA[en]]></language>
     <script/>
@@ -1064,10 +1066,11 @@
     <qid><![CDATA[12]]></qid>
     <question><![CDATA[<p>Considering the provided specification, which diagram better represents the intended software architecture?</p>
 <p><strong>Diagram A</strong></p>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
 <div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_02_A.png" alt="Diagram A" style="max-width: none; height: auto;" /></div>
 <p><strong>Diagram B</strong></p>
-<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_02_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>
-<p><em>The diagrams are wider than the page: scroll sideways inside a frame to see the whole diagram.</em></p>]]></question>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
+<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_02_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>]]></question>
     <help/>
     <language><![CDATA[en]]></language>
     <script/>
@@ -1077,10 +1080,11 @@
     <qid><![CDATA[13]]></qid>
     <question><![CDATA[<p>Considering the provided specification, which diagram better represents the intended software architecture?</p>
 <p><strong>Diagram A</strong></p>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
 <div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_03_A.png" alt="Diagram A" style="max-width: none; height: auto;" /></div>
 <p><strong>Diagram B</strong></p>
-<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_03_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>
-<p><em>The diagrams are wider than the page: scroll sideways inside a frame to see the whole diagram.</em></p>]]></question>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
+<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_03_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>]]></question>
     <help/>
     <language><![CDATA[en]]></language>
     <script/>
@@ -1090,10 +1094,11 @@
     <qid><![CDATA[14]]></qid>
     <question><![CDATA[<p>Considering the provided specification, which diagram better represents the intended software architecture?</p>
 <p><strong>Diagram A</strong></p>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
 <div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_04_A.png" alt="Diagram A" style="max-width: none; height: auto;" /></div>
 <p><strong>Diagram B</strong></p>
-<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_04_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>
-<p><em>The diagrams are wider than the page: scroll sideways inside a frame to see the whole diagram.</em></p>]]></question>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
+<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_04_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>]]></question>
     <help/>
     <language><![CDATA[en]]></language>
     <script/>
@@ -1103,10 +1108,11 @@
     <qid><![CDATA[15]]></qid>
     <question><![CDATA[<p>Considering the provided specification, which diagram better represents the intended software architecture?</p>
 <p><strong>Diagram A</strong></p>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
 <div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_05_A.png" alt="Diagram A" style="max-width: none; height: auto;" /></div>
 <p><strong>Diagram B</strong></p>
-<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_05_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>
-<p><em>The diagrams are wider than the page: scroll sideways inside a frame to see the whole diagram.</em></p>]]></question>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
+<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_05_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>]]></question>
     <help/>
     <language><![CDATA[en]]></language>
     <script/>
@@ -1116,10 +1122,11 @@
     <qid><![CDATA[16]]></qid>
     <question><![CDATA[<p>Considering the provided specification, which diagram better represents the intended software architecture?</p>
 <p><strong>Diagram A</strong></p>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
 <div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_06_A.png" alt="Diagram A" style="max-width: none; height: auto;" /></div>
 <p><strong>Diagram B</strong></p>
-<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_06_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>
-<p><em>The diagrams are wider than the page: scroll sideways inside a frame to see the whole diagram.</em></p>]]></question>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
+<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_06_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>]]></question>
     <help/>
     <language><![CDATA[en]]></language>
     <script/>
@@ -1129,10 +1136,11 @@
     <qid><![CDATA[17]]></qid>
     <question><![CDATA[<p>Considering the provided specification, which diagram better represents the intended software architecture?</p>
 <p><strong>Diagram A</strong></p>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
 <div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_07_A.png" alt="Diagram A" style="max-width: none; height: auto;" /></div>
 <p><strong>Diagram B</strong></p>
-<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_07_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>
-<p><em>The diagrams are wider than the page: scroll sideways inside a frame to see the whole diagram.</em></p>]]></question>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
+<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_07_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>]]></question>
     <help/>
     <language><![CDATA[en]]></language>
     <script/>
@@ -1142,10 +1150,11 @@
     <qid><![CDATA[18]]></qid>
     <question><![CDATA[<p>Considering the provided specification, which diagram better represents the intended software architecture?</p>
 <p><strong>Diagram A</strong></p>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
 <div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_08_A.png" alt="Diagram A" style="max-width: none; height: auto;" /></div>
 <p><strong>Diagram B</strong></p>
-<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_08_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>
-<p><em>The diagrams are wider than the page: scroll sideways inside a frame to see the whole diagram.</em></p>]]></question>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
+<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_08_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>]]></question>
     <help/>
     <language><![CDATA[en]]></language>
     <script/>
@@ -1155,10 +1164,11 @@
     <qid><![CDATA[19]]></qid>
     <question><![CDATA[<p>Considering the provided specification, which diagram better represents the intended software architecture?</p>
 <p><strong>Diagram A</strong></p>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
 <div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_09_A.png" alt="Diagram A" style="max-width: none; height: auto;" /></div>
 <p><strong>Diagram B</strong></p>
-<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_09_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>
-<p><em>The diagrams are wider than the page: scroll sideways inside a frame to see the whole diagram.</em></p>]]></question>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
+<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_09_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>]]></question>
     <help/>
     <language><![CDATA[en]]></language>
     <script/>
@@ -1168,10 +1178,11 @@
     <qid><![CDATA[20]]></qid>
     <question><![CDATA[<p>Considering the provided specification, which diagram better represents the intended software architecture?</p>
 <p><strong>Diagram A</strong></p>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
 <div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_10_A.png" alt="Diagram A" style="max-width: none; height: auto;" /></div>
 <p><strong>Diagram B</strong></p>
-<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_10_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>
-<p><em>The diagrams are wider than the page: scroll sideways inside a frame to see the whole diagram.</em></p>]]></question>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
+<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_10_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>]]></question>
     <help/>
     <language><![CDATA[en]]></language>
     <script/>
@@ -1181,10 +1192,11 @@
     <qid><![CDATA[21]]></qid>
     <question><![CDATA[<p>Considering the provided specification, which diagram better represents the intended software architecture?</p>
 <p><strong>Diagram A</strong></p>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
 <div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_11_A.png" alt="Diagram A" style="max-width: none; height: auto;" /></div>
 <p><strong>Diagram B</strong></p>
-<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_11_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>
-<p><em>The diagrams are wider than the page: scroll sideways inside a frame to see the whole diagram.</em></p>]]></question>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
+<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_11_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>]]></question>
     <help/>
     <language><![CDATA[en]]></language>
     <script/>
@@ -1194,10 +1206,11 @@
     <qid><![CDATA[22]]></qid>
     <question><![CDATA[<p>Considering the provided specification, which diagram better represents the intended software architecture?</p>
 <p><strong>Diagram A</strong></p>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
 <div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_12_A.png" alt="Diagram A" style="max-width: none; height: auto;" /></div>
 <p><strong>Diagram B</strong></p>
-<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_12_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>
-<p><em>The diagrams are wider than the page: scroll sideways inside a frame to see the whole diagram.</em></p>]]></question>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
+<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_12_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>]]></question>
     <help/>
     <language><![CDATA[en]]></language>
     <script/>
@@ -1207,10 +1220,11 @@
     <qid><![CDATA[23]]></qid>
     <question><![CDATA[<p>Considering the provided specification, which diagram better represents the intended software architecture?</p>
 <p><strong>Diagram A</strong></p>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
 <div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_13_A.png" alt="Diagram A" style="max-width: none; height: auto;" /></div>
 <p><strong>Diagram B</strong></p>
-<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_13_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>
-<p><em>The diagrams are wider than the page: scroll sideways inside a frame to see the whole diagram.</em></p>]]></question>
+<p><em>This diagram is wider than the page: scroll sideways inside the frame below to see all of it.</em></p>
+<div style="overflow: auto; border: 1px solid #cccccc; padding: 0.5em; margin-bottom: 1.5em;"><img src="/upload/surveys/826401/images/triplet_13_B.png" alt="Diagram B" style="max-width: none; height: auto;" /></div>]]></question>
     <help/>
     <language><![CDATA[en]]></language>
     <script/>

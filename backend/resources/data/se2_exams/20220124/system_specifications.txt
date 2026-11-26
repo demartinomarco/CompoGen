@@ -1,17 +1,9 @@
 The private security and event organisation company “HSG” from The Netherlands wants to build an application---PaasPopCoin---that handles the coin emission and transactions in the scope of a medium-size music festival they are organizing. The goal of the system is to allow festival-goers and operators to spend an allotted amount of money in relative safety and without the need to bring wallets and other assets around the event. The software in question needs to handle at least three scenarios:
-
     1. Emission of coins in exchange of money through appropriate cashier desks and Automated Teller Machines (ATMs).
     2. Cash-back, that is, exchange of coins with cash in the same locations (we assume that people at the festival may be willing to receive back the money corresponding to the coins they have not used).
     3. Tracking of coin expenditure transactions at the various festival shops.
-
 In the scope of the above scenarios, there are several special conditions to be considered.
-
 First, in the scope of coin emissions, there exist four classes of coin “buyers”, namely: (a) VIPs (e.g., event artists, shop-owners) who receive a 30% discount on the coins they buy; (b) event organisation people (e.g., security guards, event managers) who receive a 50% discount; (c) event ticket holders class A, who receive a 20% discount; (d) finally, regular ticket holders who receive no discount. When buying coins, users first need to authenticate themselves by inserting their own ID card in the ATM or by giving it to the cashier; this allows the system to determine the class to which each coin buyer belongs. After authentication, buyers get the coins upon inserting into the ATM or giving to the cashier the corresponding amount of money.
-
 Second, also in the context of cash-back users need to authenticate with their ID card to make sure the appropriate amount of money is given back, considering their role and privileges.
-
 Third, during the event, every shop clerk keeps track through the PaasPopCoin system of the sales of products and the coins received.
-
 PaasPopCoin relies on a third-party analytics service to periodically check whether the festival is earning money or not (cost-benefit analysis). Such check is performed with respect to costs of products being sold during the event, as well as the overhead to cover all event organisation and management expenses. Note that reasoning and evaluating these aspects is beyond the scope of the exercise.
-
-Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.

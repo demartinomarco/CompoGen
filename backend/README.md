@@ -186,6 +186,50 @@ uml-code-bleu-calibration
 uml-results   # Aggregate evaluation results into CSV files under results/
 ```
 
+### Results Archive
+
+The results reported in the paper are shipped as `results.tar.gz`. The `results/` directory itself is
+not version-controlled. Extract the archive in the repository root before running the analysis
+notebooks or the aggregation tools:
+
+```bash
+tar xzf results.tar.gz   # creates results/
+```
+
+| Directory | Content |
+|---|---|
+| `results/data/` | Raw generation runs per model configuration (prompt, generated diagram, status, timing) |
+| `results/generation/` | Aggregated evaluation CSVs: syntax, embeddings, LLM judges, graph similarity, heuristics, timing |
+| `results/evaluation/` | Metric-calibration CSVs: thresholds and classifier performance |
+| `results/data_analysis/` | Text-complexity measures of the specifications |
+| `results/survey/` | LimeSurvey export of the human-evaluation responses |
+| `results/icsa2027/` | Tables and figures of the paper |
+
+The paper's numbers and figures are produced by `notebooks/icsa2027_analysis.ipynb` and
+`notebooks/icsa2027_human_evaluation.ipynb`. Each notebook writes its outputs to
+`results/icsa2027/`. Run the notebooks from inside `notebooks/` because they use paths relative to
+that directory, such as `../results/`. Both notebooks are kept as percent-format scripts
+(`notebooks/icsa2027_*.py`). After editing a script, regenerate its notebook with:
+
+```bash
+python script/py_to_ipynb.py notebooks/icsa2027_analysis.py notebooks/icsa2027_analysis.ipynb
+```
+
+### Human Evaluation Survey
+
+Turns the comparison triplets of `resources/human_evaluation/data/` (specification + two diagrams
+each, prepared by `notebooks/human_evaluation.ipynb`) into a LimeSurvey questionnaire: a survey
+structure file plus a resource archive with the diagram renderings, written to
+`resources/human_evaluation/limesurvey/`.
+
+```bash
+uml-build-survey                  # Structure file + resource archive, imports on any account
+uml-build-survey --images embed   # ... or one self-contained file, superadmin accounts only
+```
+
+See `resources/human_evaluation/limesurvey/README.md` for the import steps and for the mapping from
+exported responses back to `ground_truth.csv`.
+
 ---
 
 ## Datasets
@@ -261,6 +305,9 @@ resources/
 ├── data/
 │   ├── se2_exams/          # SE II Exams specifications and diagrams
 │   └── lissa/              # LiSSA system specifications and diagrams
+├── human_evaluation/
+│   ├── data/               # Comparison triplets and ground truth (human_evaluation.ipynb)
+│   └── limesurvey/         # Survey built from the triplets (uml-build-survey)
 └── prompt/                 # Jinja2 prompt templates and GBNF grammar
 src/uml_generator/
 ├── api/                    # HTTP API endpoint handlers and routing
@@ -274,10 +321,16 @@ src/uml_generator/
 └── tools/                  # CLI entry points (run_*/  __main__.py)
 experiments/                # Generated diagram outputs
 evaluations/                # Evaluation results
+results.tar.gz              # Archived results (extract to obtain results/, see "Results Archive")
 results/
+├── data/                   # Raw generation runs per model configuration
 ├── generation/             # Aggregated CSVs: syntax, embeddings, LLM, timing
-└── evaluation/             # Calibration CSVs: thresholds and classifier performance
+├── evaluation/             # Calibration CSVs: thresholds and classifier performance
+├── data_analysis/          # Text-complexity measures of the specifications
+├── survey/                 # Human-evaluation survey export
+└── icsa2027/               # Paper tables and figures (icsa2027_*.ipynb)
 notebooks/                  # Analysis and visualization notebooks
+script/                     # Experiment launchers and notebook conversion (py_to_ipynb.py)
 ```
 
 ---

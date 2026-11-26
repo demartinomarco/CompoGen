@@ -54,6 +54,7 @@ setup(
             "uml-code-bleu-calibration=uml_generator.tools.run_codebleu_calibration.__main__:main",
             "uml-api=uml_generator.tools.serve_api.__main__:main",
             "uml-check-generations=uml_generator.tools.check_generation_integrity.__main__:main",
+            "uml-build-survey=uml_generator.tools.build_survey.__main__:main",
             "uml-smoke-test=uml_generator.tools.run_smoke_test.__main__:main",
         ],
     },
