@@ -86,9 +86,14 @@ How it is enforced:
   - `GenerationService.create_default()` defaults to `mcp` (`MCP_SERVICE_URL`).
   - A bare executor (CLI) defaults to `inprocess`, which keeps the old `DiagramToolProvider` and needs the
     evaluation group.
-- The provider tool loops (`inference/clients/*`, `agentic_tools.py`) are unchanged. As a result, the
-  best-effort fallback "last diagram that passed `syntax_check`" only applies to the in-process tools.
-  With MCP, the final answer or the last diagram candidate is used.
+- The provider tool loops (`inference/clients/*`) are unchanged. The output selection in
+  `AgenticRunState.finish` (`agentic_tools.py`) picks the rule set: once an MCP tool is called,
+  `select_mcp_agentic_output` (`inference/output_selection.py`): final answer if it contains a diagram
+  (`final_answer`), else the last candidate whose `evaluate_diagram` result reported valid syntax
+  (`last_valid_evaluated_candidate`), else the last candidate (`last_candidate`). In-process runs (and runs
+  without tool calls) keep the original `select_generation_output`, including the `syntax_check` fallback.
+- The chosen rule is a `status` event (`stage: "output_selected"`, `rule`) at the end of agentic runs and
+  `GenerationRecord.output_rule`; the UI shows it under the agentic trace.
 - SSE: event types are unchanged. `tool_result.response` is the structured tool result (`kind`, `hits` /
   `results` / `metrics`), which the UI can render.
 

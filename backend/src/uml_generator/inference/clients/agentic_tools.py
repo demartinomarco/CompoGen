@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
+from uml_generator.domains.contracts.agent import AGENT_TOOL_IDS, EVALUATE_DIAGRAM
 from uml_generator.domains.inference import (
     AgenticOutput,
     AgenticStep,
@@ -27,7 +28,7 @@ from uml_generator.domains.inference import (
     ToolResult,
 )
 from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
-from uml_generator.inference.output_selection import select_generation_output
+from uml_generator.inference.output_selection import select_generation_output, select_mcp_agentic_output
 
 
 def utc_now() -> str:
@@ -287,6 +288,17 @@ def token_usage_from_openai_response(response: Any) -> TokenUsage:
     )
 
 
+MCP_TOOL_NAMES = frozenset(AGENT_TOOL_IDS)
+
+
+def evaluation_reports_valid_syntax(content: Any) -> bool:
+    """True when an ``evaluate_diagram`` (MCP) result reports the ``syntax`` metric as passed."""
+    if not isinstance(content, dict) or content.get("ok") is not True:
+        return False
+    return any(isinstance(r, dict) and r.get("metric") == "syntax" and r.get("passed") is True
+               for r in content.get("results") or [])
+
+
 @dataclass
 class AgenticRunState:
     """
@@ -301,7 +313,10 @@ class AgenticRunState:
         generated_parts: All text parts generated during the run.
         diagram_candidates: All PlantUML diagrams extracted from the run.
         tool_diagrams_by_call_id: Mapping of tool call IDs to diagrams provided in their arguments.
-        last_valid_diagram: The most recent diagram that passed a syntax check.
+        last_valid_diagram: The most recent diagram that passed a syntax check (in-process tools).
+        last_evaluated_valid_diagram: The most recent diagram whose ``evaluate_diagram`` result reported
+            valid syntax (MCP tools).
+        uses_mcp_tools: An MCP tool was called: the MCP output rule applies (``select_mcp_agentic_output``).
         token_usage: Cumulative token usage for the run.
         stop_reason: The reason the run stopped.
         raw_finish_reason: The raw finish reason string from the provider.
@@ -312,6 +327,8 @@ class AgenticRunState:
     diagram_candidates: list[str] = field(default_factory=list)
     tool_diagrams_by_call_id: dict[str, str] = field(default_factory=dict)
     last_valid_diagram: str | None = None
+    last_evaluated_valid_diagram: str | None = None
+    uses_mcp_tools: bool = False
     token_usage: TokenUsage = field(default_factory=TokenUsage)
     stop_reason: StopReason = StopReason.UNKNOWN
     raw_finish_reason: str | None = None
@@ -393,6 +410,8 @@ class AgenticRunState:
         Returns:
             The created AgenticStep.
         """
+        if name in MCP_TOOL_NAMES:
+            self.uses_mcp_tools = True
         diagram_arg = arguments.get("diagram")
         if isinstance(diagram_arg, str) and diagram_arg.strip():
             normalized_diagram = PlantUMLExtractor.extract(diagram_arg)
@@ -435,6 +454,10 @@ class AgenticRunState:
             checked_diagram = self.tool_diagrams_by_call_id.get(result.call_id)
             if checked_diagram:
                 self.last_valid_diagram = checked_diagram
+        if result.name == EVALUATE_DIAGRAM and evaluation_reports_valid_syntax(result.content):
+            evaluated = self.tool_diagrams_by_call_id.get(result.call_id)
+            if evaluated:
+                self.last_evaluated_valid_diagram = evaluated
 
         step = AgenticStep(
             type="tool_result",
@@ -491,13 +514,22 @@ class AgenticRunState:
         Returns:
             The finalized AgenticOutput.
         """
-        selected = select_generation_output(
-            final_text=final_text,
-            stop_reason=self.stop_reason,
-            diagram_candidates=self.diagram_candidates,
-            last_valid_diagram=self.last_valid_diagram,
-            generated_parts=self.generated_parts,
-        )
+        if self.uses_mcp_tools:
+            selected = select_mcp_agentic_output(
+                final_text=final_text,
+                stop_reason=self.stop_reason,
+                diagram_candidates=self.diagram_candidates,
+                last_evaluated_valid_diagram=self.last_evaluated_valid_diagram,
+                generated_parts=self.generated_parts,
+            )
+        else:  # in-process tools (or no tool call): the original rule, incl. the syntax_check fallback
+            selected = select_generation_output(
+                final_text=final_text,
+                stop_reason=self.stop_reason,
+                diagram_candidates=self.diagram_candidates,
+                last_valid_diagram=self.last_valid_diagram,
+                generated_parts=self.generated_parts,
+            )
 
         return AgenticOutput(
             steps=self.steps,

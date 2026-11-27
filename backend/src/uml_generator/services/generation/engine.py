@@ -425,6 +425,11 @@ class GenerationEngine:
         except Exception:  # noqa: BLE001 - optional information
             info = None
 
+        output_rule = final.source if final is not None and request.agentic.enabled else None
+        if output_rule:
+            yield StatusEvent(data=StatusData(
+                stage=StatusStage.OUTPUT_SELECTED, message=f"Output selected: {output_rule}", rule=output_rule,
+            ))
         raw_output = final.content if final is not None else ""
         finished_at = _now()
         usage = metadata.token_usage
@@ -440,6 +445,7 @@ class GenerationEngine:
             diagram=extract_diagram(raw_output) if raw_output else None,
             raw_output=raw_output,
             best_effort=final.best_effort if final is not None else True,
+            output_rule=output_rule,
             stop_reason=metadata.stop_reason.value,
             generation_info=info,
             timings=Timings(

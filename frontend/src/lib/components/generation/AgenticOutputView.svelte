@@ -3,13 +3,17 @@
   import { Skeleton } from "$lib/components/ui/skeleton";
   import type { TraceStep } from "$lib/api/schema";
   import AgenticStepCard from "./AgenticStepCard.svelte";
+  import { outputRuleLabel } from "$lib/generation/stream";
 
   let {
     steps,
     isGenerating = false,
+    outputRule = null,
   }: {
     steps: TraceStep[];
     isGenerating?: boolean;
+    /** The rule that chose the final output (M4). */
+    outputRule?: string | null;
   } = $props();
 
   /** The step being streamed stays open so thinking text is visible as it arrives. */
@@ -87,6 +91,10 @@
     </Accordion.Root>
     {#if isGenerating}
       <Skeleton class="h-10 w-full" />
+    {:else if outputRule}
+      <p class="text-xs text-muted-foreground" data-testid="output-rule">
+        Final diagram: {outputRuleLabel(outputRule)}.
+      </p>
     {/if}
   </div>
 {:else if isGenerating}

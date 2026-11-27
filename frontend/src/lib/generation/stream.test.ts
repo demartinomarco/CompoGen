@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { applyEvent, createGenerationState, SseParser } from "./stream";
+import {
+  applyEvent,
+  createGenerationState,
+  outputRuleLabel,
+  SseParser,
+} from "./stream";
 import { safeSnippet } from "$lib/snippet";
 
 const frame = (type: string, data: unknown) =>
@@ -104,5 +109,24 @@ describe("safeSnippet", () => {
       "a <mark>shop</mark> &lt;script&gt;x&lt;/script&gt; &amp; &quot;q&quot;",
     );
     expect(safeSnippet("<em>x</em>")).toBe("<mark>x</mark>");
+  });
+});
+
+describe("output selection rule (M4)", () => {
+  it("is taken from the output_selected status and the record", () => {
+    let state = createGenerationState();
+    state = applyEvent(state, {
+      type: "status",
+      data: {
+        stage: "output_selected",
+        message: "Output selected",
+        rule: "last_candidate",
+      },
+    });
+    expect(state.outputRule).toBe("last_candidate");
+    expect(outputRuleLabel(state.outputRule)).toContain(
+      "last diagram candidate",
+    );
+    expect(outputRuleLabel("custom")).toBe("custom");
   });
 });

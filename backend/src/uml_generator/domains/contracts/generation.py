@@ -245,6 +245,9 @@ class GenerationRecord(ContractModel):
     diagram: str | None = Field(default=None, description="Final extracted PlantUML diagram.")
     raw_output: str | None = None
     best_effort: bool = False
+    output_rule: str | None = Field(
+        default=None, description="Agentic runs: the rule that chose the final output (see `output_selected`)."
+    )
     stop_reason: str | None = None
     generation_info: dict[str, Any] | None = Field(
         default=None, description="What actually served the request (endpoint, model, server metadata)."
@@ -304,6 +307,10 @@ class StatusStage(str, Enum):
     """Prompt built: `data.messages` (chat; for text, one user message with the prompt) and `data.prompt_text`."""
     GENERATING = "generating"
     """The model call started."""
+    OUTPUT_SELECTED = "output_selected"
+    """Agentic runs: the final output was chosen; `data.rule` names the rule (M4: `final_answer`,
+    `last_valid_evaluated_candidate`, `last_candidate`; in-process tools: the legacy `model_stop` /
+    `best_effort_*` sources)."""
 
 
 class StatusData(ContractModel):
@@ -315,6 +322,7 @@ class StatusData(ContractModel):
     excluded_item_ids: list[str] | None = None
     messages: list[dict[str, Any]] | None = None
     prompt_text: str | None = None
+    rule: str | None = Field(default=None, description="`output_selected`: the rule that chose the output.")
 
 
 class ThinkingData(ContractModel):

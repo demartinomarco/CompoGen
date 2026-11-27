@@ -414,7 +414,11 @@
               </button>
               {#if showSteps}
                 <div class="max-h-[40dvh] overflow-y-auto pr-1">
-                  <AgenticOutputView steps={gen.steps} isGenerating={running} />
+                  <AgenticOutputView
+                    steps={gen.steps}
+                    isGenerating={running}
+                    outputRule={gen.outputRule}
+                  />
                 </div>
               {/if}
             </div>

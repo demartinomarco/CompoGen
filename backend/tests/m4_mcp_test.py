@@ -292,9 +292,46 @@ def test_executor_runs_tools_through_the_mcp_adapter(services) -> None:
     assert evaluation["kind"] == "evaluation" and [r["metric"] for r in evaluation["results"]] == [
         "syntax", "embedding_spec"]
     assert record.diagram == DIAGRAM
+    assert record.output_rule == "final_answer"
+    selected = [e for e in events if e.type == "status" and e.data.stage.value == "output_selected"]
+    assert len(selected) == 1 and selected[0].data.rule == "final_answer"
     # the prompt describes the MCP tools (agentic branch) and the adapter's instructions
     prompt = "\n".join(m["content"] for m in record.rendered_prompt.messages)
     assert "`search_specifications`" in prompt and "evaluate_diagram" in prompt
+
+
+def _evaluation(valid: bool) -> dict:
+    return {"ok": True, "kind": "evaluation", "results": [{"metric": "syntax", "status": "ok", "passed": valid}]}
+
+
+def _run_state(results: list[tuple[str, str, dict]], final_text: str | None):
+    from uml_generator.domains.inference import StopReason, ToolResult
+
+    state = AgenticRunState()
+    for i, (name, diagram, content) in enumerate(results):
+        state.record_tool_call(call_id=f"c{i}", name=name, arguments={"diagram": diagram})
+        state.record_tool_result(ToolResult(call_id=f"c{i}", name=name, content=content))
+    state.set_stop_reason(StopReason.STOP)
+    return state.finish(final_text=final_text)
+
+
+def test_mcp_output_selection_rule() -> None:
+    a, b = DIAGRAM, DIAGRAM.replace("Web Frontend", "Mobile App")
+    final = _run_state([("evaluate_diagram", a, _evaluation(True))], f"Done:\n```plantuml\n{b}\n```")
+    assert final.finalOutputSource == "final_answer" and b in final.finalOutput and not final.finalOutputBestEffort
+    # no diagram in the final answer: the last candidate that evaluate_diagram found syntactically valid
+    valid = _run_state([("evaluate_diagram", a, _evaluation(True)), ("evaluate_diagram", b, _evaluation(False))],
+                       "I am done.")
+    assert valid.finalOutputSource == "last_valid_evaluated_candidate" and valid.finalOutput == a
+    # none valid: the last candidate
+    last = _run_state([("evaluate_diagram", a, _evaluation(False)), ("evaluate_diagram", b, {"ok": False})],
+                      "I am done.")
+    assert last.finalOutputSource == "last_candidate" and last.finalOutput == b
+    # in-process tools keep the original rule (incl. the syntax_check fallback)
+    legacy = _run_state([("syntax_check", a, {"ok": True, "is_valid": True})], None)
+    assert legacy.finalOutputSource.startswith("best_effort_") and legacy.finalOutput == a
+    legacy_stop = _run_state([("syntax_check", a, {"ok": True, "is_valid": True})], "I am done.")
+    assert legacy_stop.finalOutputSource == "model_stop"
 
 
 def test_stale_diagram_tools_module_is_gone() -> None:

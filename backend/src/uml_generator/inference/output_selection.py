@@ -109,3 +109,41 @@ def select_generation_output(
         best_effort=True,
         source="best_effort_extracted_output" if extracted else "best_effort_empty_output",
     )
+
+
+FINAL_ANSWER = "final_answer"
+LAST_VALID_EVALUATED_CANDIDATE = "last_valid_evaluated_candidate"
+LAST_CANDIDATE = "last_candidate"
+
+
+def select_mcp_agentic_output(
+    *,
+    final_text: str | None,
+    stop_reason: StopReason,
+    diagram_candidates: Sequence[str] = (),
+    last_evaluated_valid_diagram: str | None = None,
+    generated_parts: Sequence[str] = (),
+) -> SelectedOutput:
+    """Output of an agentic run with the MCP tools (M4, decided by the orchestrator).
+
+    1. ``final_answer``: the final answer, if it contains a diagram;
+    2. ``last_valid_evaluated_candidate``: else the last candidate whose ``evaluate_diagram`` result
+       reported valid syntax;
+    3. ``last_candidate``: else the last diagram candidate;
+    4. else the legacy extraction from the generated text (``best_effort_extracted_output`` /
+       ``best_effort_empty_output``).
+
+    ``source`` is the rule that chose the output (shown in the trace and the record).
+    """
+    model_output = (final_text or "").strip()
+    if PlantUMLExtractor.extract_last(model_output):
+        return SelectedOutput(content=model_output, best_effort=stop_reason != StopReason.STOP,
+                              source=FINAL_ANSWER)
+    if last_evaluated_valid_diagram:
+        return SelectedOutput(content=last_evaluated_valid_diagram, best_effort=True,
+                              source=LAST_VALID_EVALUATED_CANDIDATE)
+    if diagram_candidates:
+        return SelectedOutput(content=diagram_candidates[-1], best_effort=True, source=LAST_CANDIDATE)
+    extracted = PlantUMLExtractor.extract(join_generated_parts(generated_parts) or model_output)
+    return SelectedOutput(content=extracted, best_effort=True,
+                          source="best_effort_extracted_output" if extracted else "best_effort_empty_output")

@@ -1195,6 +1195,11 @@ export interface components {
              * @default false
              */
             best_effort: boolean;
+            /**
+             * Output Rule
+             * @description Agentic runs: the rule that chose the final output (see `output_selected`).
+             */
+            output_rule?: string | null;
             /** Stop Reason */
             stop_reason?: string | null;
             /**

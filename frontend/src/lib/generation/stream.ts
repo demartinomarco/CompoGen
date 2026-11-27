@@ -4,8 +4,8 @@
  * Wire format of the generation service (M1, `GenerationEvent` in
  * `backend/src/uml_generator/domains/contracts/generation.py`), relayed by the gateway: each SSE message is
  * `event: <type>` + `data: {"type": <type>, "data": {...}}` with
- *   status       {stage: resolved / examples / prompt / generating, message, config?, adjustments?,
- *                 examples?, excluded_item_ids?, messages?, prompt_text?}
+ *   status       {stage: resolved / examples / prompt / generating / output_selected, message, config?,
+ *                 adjustments?, examples?, excluded_item_ids?, messages?, prompt_text?, rule?}
  *   thinking     {content, kind?, timestamp?}
  *   tool_call    {content: {id, name, parameters}, kind?, timestamp?}
  *   tool_result  {content: {callId, name, success, response}, kind?, timestamp?}
@@ -39,6 +39,8 @@ export type GenerationState = {
   examples: ExampleUsed[];
   tokenUsage: TokenUsageInfo | null;
   stopReason: string | null;
+  /** Agentic runs: the rule that chose the final output (`output_selected` status, record `output_rule`). */
+  outputRule: string | null;
   error: string;
   status: string;
   done: boolean;
@@ -56,6 +58,7 @@ export function createGenerationState(): GenerationState {
     examples: [],
     tokenUsage: null,
     stopReason: null,
+    outputRule: null,
     error: "",
     status: "Ready",
     done: false,
@@ -174,6 +177,7 @@ export function applyEvent(
         excludedItemIds:
           (d.excluded_item_ids as string[]) ?? state.excludedItemIds,
         examples: (d.examples as ExampleUsed[]) ?? state.examples,
+        outputRule: typeof d.rule === "string" ? d.rule : state.outputRule,
         status:
           typeof d.message === "string" && d.message
             ? d.message
@@ -282,6 +286,7 @@ export function applyEvent(
         examples: record.examples?.length ? record.examples : state.examples,
         tokenUsage: record.token_usage ?? state.tokenUsage,
         stopReason: record.stop_reason ?? state.stopReason,
+        outputRule: record.output_rule ?? state.outputRule,
         config: record.config ?? state.config,
         status: record.best_effort ? "Done (best-effort diagram)" : "Done",
         done: true,
@@ -421,4 +426,25 @@ function str(value: unknown): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Human-readable description of the agentic output-selection rule (M4). */
+export function outputRuleLabel(rule: string | null | undefined): string {
+  if (!rule) return "";
+  const labels: Record<string, string> = {
+    final_answer: "the model's final answer",
+    last_valid_evaluated_candidate:
+      "the last candidate that evaluate_diagram found syntactically valid (the final answer had no diagram)",
+    last_candidate:
+      "the last diagram candidate (no final diagram, none checked valid)",
+    model_stop: "the model's final answer",
+    best_effort_complete_diagram_candidate:
+      "the last complete diagram candidate",
+    best_effort_last_valid_diagram:
+      "the last candidate that passed syntax_check",
+    best_effort_latest_diagram_candidate: "the latest diagram candidate",
+    best_effort_extracted_output: "a diagram extracted from the generated text",
+    best_effort_empty_output: "nothing usable (no diagram found)",
+  };
+  return labels[rule] ?? rule;
 }
