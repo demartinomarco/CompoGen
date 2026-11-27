@@ -265,15 +265,8 @@ class GenerationEngine:
             ConstraintViolationError: On any violation (422).
         """
         catalog = catalog if catalog is not None else self.catalog()
+        # cot_requires_chat is one of the constraints; source_item_known (below) needs the dataset store.
         resolved, adjustments = validate_or_raise(request, catalog)
-
-        if resolved.prompting.cot.enabled and resolved.prompting.format == PromptFormat.TEXT:
-            # Thinking is a chat-template feature: /v1/completions cannot switch it on.
-            raise ConstraintViolationError(
-                [Violation(rule="cot_requires_chat", field="prompting.cot.enabled",
-                           message="CoT (native thinking) needs the chat prompt format.")],
-                adjustments,
-            )
 
         exclusions = compute_exclusions(
             resolved.specification,

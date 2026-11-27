@@ -96,7 +96,8 @@ The result is stored in `GenerationRecord.excluded_item_ids` and in `config.excl
 ## Generation service (`services/generation/`)
 
 - `POST /v1/generate`: constraints (422 `ConstraintViolationResponse`), leak filter, then generation.
-  It also rejects `source_item_known` (unknown `source_item_id`) and `cot_requires_chat`.
+  `cot_requires_chat` is one of the constraints (`domains/constraints.py`). `source_item_known` (unknown
+  `source_item_id`) is listed in `RULES` but checked here, because it needs the dataset store.
   - Default response: a JSON `GenerationRecord`. Model errors return 502, and a host without a client
     returns 503.
   - With `Accept: text/event-stream`: an SSE stream.

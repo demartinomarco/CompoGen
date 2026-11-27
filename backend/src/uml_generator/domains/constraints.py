@@ -74,6 +74,11 @@ RULES: tuple[ConstraintRule, ...] = (
         description="CoT is native thinking and needs supports_thinking. There is no prompt-level fallback.",
     ),
     ConstraintRule(
+        id="cot_requires_chat", kind=_V, fields=["prompting.cot.enabled", "prompting.format"],
+        description="CoT (native thinking) needs the chat prompt format: thinking is switched on through the "
+        "chat template, which text completion does not use.",
+    ),
+    ConstraintRule(
         id="agentic_requires_tools", kind=_V, fields=["agentic.enabled"], requires=["supports_tools"],
         description="Agentic mode needs a model with supports_tools.",
     ),
@@ -98,6 +103,11 @@ RULES: tuple[ConstraintRule, ...] = (
     ConstraintRule(
         id="max_tokens_within_context", kind=_V, fields=["decoding.max_tokens"], requires=["context_size"],
         description="decoding.max_tokens must not exceed the model's context_size (when known).",
+    ),
+    ConstraintRule(
+        id="source_item_known", kind=_V, fields=["source_item_id"],
+        description="source_item_id must be a dataset item id (<dataset>_<item>). Checked by the generation "
+        "service, which has the dataset store.",
     ),
     ConstraintRule(
         id="rag_cot_forces_few_shot", kind=_C,
@@ -245,6 +255,9 @@ def resolve_and_validate(
         elif not caps.supports_thinking:
             issues.append(_violation("cot_requires_thinking", "prompting.cot.enabled",
                                      f"{model.model!r} has no native thinking."))
+        if not text_only and p.format == PromptFormat.TEXT:
+            issues.append(_violation("cot_requires_chat", "prompting.cot.enabled",
+                                     "CoT (native thinking) needs the chat prompt format."))
 
     # --- agentic ---------------------------------------------------------------------------------
     agentic = resolved.agentic.enabled

@@ -187,6 +187,7 @@ def test_exclude_ids_keep_client_values_and_dedupe(catalog: ModelCatalog) -> Non
         (GEMMA, {"prompting": {"system_prompt": True}}, {"system_prompt_supported"}),
         (QWEN, {"prompting": {"format": "text", "system_prompt": True}}, {"system_prompt_supported"}),
         (GEMMA, {"prompting": {"cot": {"enabled": True}}}, {"cot_requires_thinking"}),
+        (QWEN, {"prompting": {"format": "text", "cot": {"enabled": True}}}, {"cot_requires_chat"}),
         (GEMMA, {"agentic": {"enabled": True}}, {"agentic_requires_tools"}),
         (QWEN, {"prompting": {"format": "text"}, "agentic": {"enabled": True}}, {"agentic_requires_chat"}),
         (GPT, {"prompting": {"gcd": True}}, {"gcd_requires_llamacpp"}),
@@ -337,9 +338,10 @@ def test_rules_are_unique_and_cover_every_emitted_rule(catalog: ModelCatalog) ->
     assert len(RULES_BY_ID) == len(RULES)
     emitted = {
         "model_known", "model_can_generate", "prompt_format_supported", "text_only_model",
-        "system_prompt_supported", "cot_requires_thinking", "agentic_requires_tools", "agentic_requires_chat",
+        "system_prompt_supported", "cot_requires_thinking", "cot_requires_chat", "agentic_requires_tools", "agentic_requires_chat",
         "gcd_requires_llamacpp", "gcd_not_with_cot", "gcd_not_with_agentic", "max_tokens_within_context",
         "rag_cot_forces_few_shot", "few_shot_k_zero", "few_shot_selection_follows_rag",
+        "source_item_known",  # emitted by the generation service (needs the dataset store)
     }
     assert emitted <= set(RULES_BY_ID)
 
