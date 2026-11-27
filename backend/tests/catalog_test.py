@@ -406,11 +406,10 @@ def test_defaults_resolved_and_provisional() -> None:
     assert not any(x.fallback for x in (d.generation, d.judge, d.embedding))
     assert d.generation.source == "models.json" and d.generation.available
     assert d.generation.calibration_status == CalibrationStatus.NOT_APPLICABLE
-    assert d.judge.calibration_status == CalibrationStatus.PROVISIONAL
-    assert d.embedding.calibration_status == CalibrationStatus.PROVISIONAL
-    assert {m.value for m in d.embedding.provisional_metrics} == {
-        "embedding_spec", "embedding_reference", "graph_similarity",
-    }
+    # M3 recalibrated the default judge and embedding model for the llamacpp-gguf backend
+    assert d.judge.calibration_status == CalibrationStatus.CALIBRATED
+    assert d.embedding.calibration_status == CalibrationStatus.CALIBRATED
+    assert d.embedding.provisional_metrics == []
 
 
 def test_default_falls_back_when_not_served() -> None:
@@ -465,14 +464,14 @@ def test_services_capabilities_and_metrics_use_the_catalog(monkeypatch: pytest.M
     body = TestClient(api_app).get("/v1/capabilities").json()
     ids = {m["model"] for m in body["models"]}
     assert "inkling-2-mini" in ids and "qwen3-tts" not in ids and "gpt-x" in ids and "gem-x" not in ids
-    assert body["defaults"]["judge"]["calibration_status"] == "provisional"
+    assert body["defaults"]["judge"]["calibration_status"] == "calibrated"  # M3 recalibration
     assert body["catalog_status"]["source"] == "endpoint"
     assert next(m for m in body["models"] if m["model"] == "inkling-2-mini")["unverified"] is True
 
     metrics = TestClient(evaluation_app).get("/v1/metrics").json()
     status = {m["id"]: m["calibration_status"] for m in metrics["metrics"]}
     assert metrics["judge_model"] == "qwen3.5-9b" and metrics["embedding_model"] == "embeddinggemma-2"
-    assert status["llm_judge_spec"] == status["embedding_reference"] == status["graph_similarity"] == "provisional"
+    assert status["llm_judge_spec"] == status["embedding_reference"] == status["graph_similarity"] == "calibrated"
     assert status["codebleu"] == "calibrated" and status["syntax"] == "not_applicable"
     assert any(c["id"] == "icsa2027-embedding" and c["backend"] == "st-hf" for c in metrics["calibrations"])
 
@@ -504,7 +503,7 @@ def test_live_catalog_against_the_endpoint() -> None:
     assert catalog.status.source == CatalogSource.ENDPOINT, catalog.status.message
     assert catalog.defaults.generation.model == "qwen3.5-9b" and not catalog.defaults.generation.fallback
     assert catalog.defaults.embedding.model == "embeddinggemma-2" and not catalog.defaults.embedding.fallback
-    assert catalog.defaults.judge.calibration_status == CalibrationStatus.PROVISIONAL
+    assert catalog.defaults.judge.calibration_status == CalibrationStatus.CALIBRATED
     shown = {m.model for m in catalog.models}
     assert not any(x in shown for x in ("qwen3-asr", "qwen3-tts", "clef-flash"))
     for model in catalog.models:
