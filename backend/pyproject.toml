@@ -25,7 +25,7 @@ dynamic = ["dependencies", "optional-dependencies"]
 # Docker images and this file). See README.md, "Setup", for how they are installed.
 #
 # `pip install -e .` installs the full ICSA replication set, as it always did: core,
-# generation, evaluation, api, search and replication (llama-cpp-python, sentence-transformers, ...).
+# generation, evaluation, api, search, mcp and replication (llama-cpp-python, sentence-transformers, ...).
 # Service images must not pull llama-cpp-python / sentence-transformers / transformers, so they
 # install the package with `--no-deps` and then only the requirement files they need:
 #   pip install --no-deps . && pip install -r requirements/core.txt -r requirements/api.txt \
@@ -38,6 +38,7 @@ dependencies = { file = [
     "requirements/evaluation.txt",
     "requirements/api.txt",
     "requirements/search.txt",
+    "requirements/mcp.txt",
     "requirements/replication.txt",
 ] }
 
