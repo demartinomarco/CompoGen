@@ -9,7 +9,7 @@
 | ``RATE_LIMIT_ANONYMOUS`` | ``20/minute;200/day`` | Per-IP limit for anonymous and unauthorized users (per route group) |
 | ``RATE_LIMIT_USER`` | ``60/minute;2000/day`` | Per-user limit for authorized users (per route group); admins are exempt |
 | ``RATE_LIMIT_AUTH`` | ``10/minute`` | Per-IP limit on login and registration |
-| ``ADMIN_USERNAME`` / ``ADMIN_PASSWORD`` | unset | Default admin, created on first database use if no admin exists |
+| ``ADMIN_USERNAME`` / ``ADMIN_PASSWORD`` | unset | Default admin, created on first database use if no admin exists (an existing user with that name is promoted and gets ``ADMIN_PASSWORD``; at least 8 characters) |
 | ``ALLOW_REGISTRATION`` | ``1`` | Self-registration (new users wait for authorization) |
 | ``SESSION_SECRET`` | unset | HMAC key for the stored session-token hashes (plain SHA-256 when unset) |
 | ``SESSION_TTL_HOURS`` | ``168`` | Session lifetime (sliding: extended on use) |

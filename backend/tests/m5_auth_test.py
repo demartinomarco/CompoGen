@@ -43,6 +43,24 @@ def test_default_admin_not_recreated_and_not_needed_without_settings(tmp_path) -
             assert len(db.scalars(select(User).where(User.is_admin)).all()) == 1
 
 
+def test_default_admin_takes_over_a_preregistered_name_with_the_env_password(tmp_path) -> None:
+    # Someone registers the future admin name while no admin is configured ...
+    with make_client(tmp_path, admin_username=None, admin_password=None) as c:
+        assert c.post("/v1/auth/register", json={"username": "admin", "password": "squatter-pw"}).status_code == 201
+        squatter = login(c, "admin", "squatter-pw")
+    # ... then the operator sets ADMIN_USERNAME=admin: the squatter's password and session stop working.
+    with make_client(tmp_path) as c:
+        assert c.get("/v1/auth/me", headers=squatter).json()["user"] is None
+        assert c.post("/v1/auth/login", json={"username": "admin", "password": "squatter-pw"}).status_code == 401
+        assert c.get("/v1/auth/me", headers=admin_headers(c)).json()["user"]["is_admin"]
+
+
+def test_default_admin_needs_a_long_enough_password(tmp_path) -> None:
+    with make_client(tmp_path, admin_password="short") as c:
+        with gateway(c).session() as db:
+            assert db.scalars(select(User)).all() == []
+
+
 def test_password_hash_is_argon2_and_token_is_hashed(client) -> None:
     headers = admin_headers(client)
     token = headers["Authorization"].split()[1]

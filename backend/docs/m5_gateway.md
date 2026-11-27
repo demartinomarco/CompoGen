@@ -45,9 +45,9 @@ the migrations and creates the default admin, so the migrate step is optional in
 | `RATE_LIMIT_ANONYMOUS` | `20/minute;200/day` | Per-IP limit for anonymous and unauthorized users |
 | `RATE_LIMIT_USER` | `60/minute;2000/day` | Per-user limit for authorized users |
 | `RATE_LIMIT_AUTH` | `10/minute` | Per-IP limit on login and registration |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | unset | Default admin, created when no admin exists (an existing user with that name is promoted) |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | unset | Default admin, created when no admin exists. An existing user with that name is promoted and its password is reset to `ADMIN_PASSWORD` (so a pre-registered name can't be taken over). The password needs at least 8 characters, otherwise no admin is created (logged as an error). Without both variables and without an admin, a warning is logged |
 | `ALLOW_REGISTRATION` | `1` | Self-registration on/off |
-| `SESSION_SECRET` | unset | HMAC key for the stored token hashes. Changing it logs everyone out |
+| `SESSION_SECRET` | unset | HMAC key for the stored token hashes. Changing it logs everyone out. When unset, tokens are stored as plain SHA-256 (still not reversible: tokens are 256-bit random) and a warning is logged; set it in production |
 | `SESSION_TTL_HOURS` | `168` | Session lifetime, extended on use |
 | `SESSION_COOKIE_NAME` | `compogen_session` | Cookie the API also reads the token from |
 | `GENERATION_SERVICE_URL` | `http://localhost:8001` | |

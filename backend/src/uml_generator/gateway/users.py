@@ -72,20 +72,34 @@ def set_password(db: Session, user: User, new_password: str, *, keep_session_id:
     db.execute(query)
 
 
+MIN_PASSWORD_LENGTH = 8
+
+
 def ensure_default_admin(db: Session, username: str | None, password: str | None) -> User | None:
     """Create the default admin from ``ADMIN_USERNAME`` / ``ADMIN_PASSWORD`` if no admin exists.
 
-    If a user with that name exists it is promoted (password unchanged). Returns the created/promoted user.
+    If a user with that name already exists (e.g. self-registered before the variables were set), it is
+    promoted **and its password is reset to** ``ADMIN_PASSWORD`` (its sessions end), so that whoever
+    registered the name cannot keep using it as an admin. Returns the created/promoted user.
     """
     if not username or not password:
+        if count_effective_admins(db) == 0:
+            logger.warning("No admin exists and ADMIN_USERNAME / ADMIN_PASSWORD are not set: nobody can "
+                           "authorize users. Set them or run gateway_create_admin.")
         return None
     if count_effective_admins(db) > 0:
+        return None
+    if len(password) < MIN_PASSWORD_LENGTH:
+        logger.error("ADMIN_PASSWORD is shorter than %d characters: the default admin was not created.",
+                     MIN_PASSWORD_LENGTH)
         return None
     existing = get_by_username(db, username)
     if existing is not None:
         existing.is_admin = True
         existing.is_authorized = True
-        logger.info("Promoted the existing user %r to default admin.", existing.username)
+        set_password(db, existing, password)
+        logger.warning("Promoted the existing user %r to default admin and reset its password to ADMIN_PASSWORD.",
+                       existing.username)
         return existing
     user = create_user(db, username, password, is_admin=True, is_authorized=True)
     logger.info("Created the default admin %r.", user.username)
@@ -134,7 +148,12 @@ def purge_expired_sessions(db: Session, now: datetime | None = None) -> int:
 
 
 def _would_remove_last_admin(db: Session, target: User) -> bool:
-    return target.effective_admin and count_effective_admins(db) <= 1
+    """Locks the effective admins' rows (``FOR UPDATE`` on PostgreSQL) so that two admins removing each
+    other concurrently cannot both pass the check; SQLite serializes writers anyway."""
+    if not target.effective_admin:
+        return False
+    admin_ids = db.scalars(select(User.id).where(User.is_admin, User.is_authorized).with_for_update()).all()
+    return len(admin_ids) <= 1
 
 
 def update_user(db: Session, actor: User, target: User, *, is_authorized: bool | None,

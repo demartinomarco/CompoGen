@@ -48,6 +48,9 @@ class Gateway:
         with self._lock:
             if self._sessions is not None:
                 return
+            if not self.settings.session_secret:
+                logger.warning("SESSION_SECRET is not set: session tokens are stored as plain SHA-256 hashes. "
+                               "Set it in production (changing it later logs everyone out).")
             engine = database.make_engine(self.settings.database_url)
             if self.settings.auto_migrate:
                 database.upgrade(engine)
