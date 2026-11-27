@@ -20,6 +20,9 @@ RUN pip wheel --no-deps --no-build-isolation --wheel-dir /wheel /src
 FROM python-base AS deps
 ARG REQUIREMENT_GROUPS="evaluation"
 ARG PIP_EXTRA_INDEX_URL="https://download.pytorch.org/whl/cpu"
+# Large wheels (torch) from slow mirrors: longer socket timeout and more retries (build stage only).
+ENV PIP_DEFAULT_TIMEOUT=120 \
+    PIP_RETRIES=10
 RUN apt-get update && apt-get install -y --no-install-recommends git \
  && rm -rf /var/lib/apt/lists/*
 RUN --mount=type=bind,source=requirements,target=/tmp/requirements \

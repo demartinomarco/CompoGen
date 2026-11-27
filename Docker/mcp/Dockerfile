@@ -21,6 +21,9 @@ RUN pip wheel --no-deps --no-build-isolation --wheel-dir /wheel /src
 FROM python-base AS deps
 ARG REQUIREMENT_GROUPS="mcp"
 ARG PIP_EXTRA_INDEX_URL=""
+# Large wheels (torch) from slow mirrors: longer socket timeout and more retries (build stage only).
+ENV PIP_DEFAULT_TIMEOUT=120 \
+    PIP_RETRIES=10
 RUN apt-get update && apt-get install -y --no-install-recommends git \
  && rm -rf /var/lib/apt/lists/*
 # /wheels/requirements.txt lists the groups' requirements with direct references (`name @ git+...`)
