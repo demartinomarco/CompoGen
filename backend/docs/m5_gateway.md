@@ -55,8 +55,9 @@ the migrations and creates the default admin, so the migrate step is optional in
 | `SEARCH_SERVICE_URL` | `http://localhost:8003` | |
 | `GENERATION_TIMEOUT_SECONDS` | `600` | Read timeout for generation and SSE streams |
 | `SERVICE_TIMEOUT_SECONDS` | `120` | Read timeout for evaluation and search |
+| `MAX_REQUEST_BYTES` | `8388608` | Largest accepted request body (8 MiB). Larger bodies (by `Content-Length` or while streaming) get 413 |
 | `DATASET_ROOT` | `resources/data` | Default root for `gateway_seed` |
-| `FORWARDED_ALLOW_IPS` | (uvicorn) `127.0.0.1` | Proxies whose `X-Forwarded-For` uvicorn trusts. Set it to the `web` container (or `*` when `api` isn't published) |
+| `FORWARDED_ALLOW_IPS` | (uvicorn) `127.0.0.1` | Proxies whose `X-Forwarded-For` uvicorn trusts. Set it to the `web` container (or `*` only when `api` isn't reachable by clients) |
 
 Limits use the `limits` syntax: `N/second|minute|hour|day`, with several limits separated by `;`.
 Each route group (`generate`, `evaluate`, `search`, `suggest-name`) has its own counters.
@@ -73,6 +74,14 @@ Each route group (`generate`, `evaluate`, `search`, `suggest-name`) has its own 
   precedence.
 - The BFF must forward the end user's address in `X-Forwarded-For` so that anonymous per-IP limits
   apply per user and not to the BFF itself (uvicorn `--proxy-headers` + `FORWARDED_ALLOW_IPS`).
+- **CORS / CSRF.** The API sets no CORS headers, so browsers can't call it cross-origin with
+  credentials; it is meant to be reachable only by the BFF (internal network). The BFF authenticates
+  with the Bearer header, which browsers never add on their own, so the API itself is not exposed to CSRF.
+  The `compogen_session` cookie fallback is for direct use (Swagger, curl) only: don't publish the API on
+  a browser-reachable origin that shares cookies with the web app. CSRF protection for the browser-facing
+  cookie is the BFF's job (`SameSite=Lax` plus SvelteKit's origin check on form posts).
+- `X-Forwarded-For` is trusted only from `FORWARDED_ALLOW_IPS`. Never set it to `*` when the API port is
+  reachable by clients directly: they could then pick any address and dodge the per-IP limits.
 - `GET /v1/auth/me` returns `SessionInfo`. An invalid or expired token is treated as anonymous
   (`user: null`), so the BFF should then clear its cookie. `POST /v1/auth/logout` deletes the session.
 - Sessions slide: each use extends `expires_at` by `SESSION_TTL_HOURS`, at most once a minute.

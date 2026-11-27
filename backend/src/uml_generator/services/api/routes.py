@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Callable
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from pydantic import ValidationError
 
 from uml_generator.domains.capabilities import ModelCapabilities, ModelCatalog
@@ -299,9 +299,14 @@ async def search(body: SearchRequest, gateway: GatewayDep) -> Any:
     return await gateway.clients.search.forward("POST", "/v1/search", json=_payload(body))
 
 
+# Dataset item ids (`<dataset>_<item>`): no '/', '?', '#' or dot segments can reach the search service's URL.
+_ITEM_ID_PATTERN = r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*$"
+
+
 @router.get("/v1/items/{item_id}", response_model=ItemDetail, responses={**_E404, **_E503}, tags=["items"],
             summary="Specification and all base diagram alternatives of an item (search service)")
-async def item_detail(item_id: str, gateway: GatewayDep) -> Any:
+async def item_detail(item_id: Annotated[str, Path(pattern=_ITEM_ID_PATTERN, max_length=128)],
+                      gateway: GatewayDep) -> Any:
     return await gateway.clients.search.forward("GET", f"/v1/items/{item_id}")
 
 

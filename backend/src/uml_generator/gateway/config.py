@@ -19,6 +19,7 @@
 | ``SEARCH_SERVICE_URL`` | ``http://localhost:8003`` | Search service base URL |
 | ``GENERATION_TIMEOUT_SECONDS`` | ``600`` | Read timeout for generation (and SSE streams) |
 | ``SERVICE_TIMEOUT_SECONDS`` | ``120`` | Read timeout for evaluation and search |
+| ``MAX_REQUEST_BYTES`` | ``8388608`` | Largest accepted request body (8 MiB; 413 above) |
 | ``DATASET_ROOT`` | ``resources/data`` | Dataset folder used by the seeding CLI |
 """
 from __future__ import annotations
@@ -76,6 +77,7 @@ class GatewaySettings:
     search_url: str = "http://localhost:8003"
     generation_timeout: float = 600.0
     service_timeout: float = 120.0
+    max_request_bytes: int = 8 * 1024 * 1024
 
     @classmethod
     def from_env(cls) -> "GatewaySettings":
@@ -98,4 +100,5 @@ class GatewaySettings:
             search_url=_str("SEARCH_SERVICE_URL", cls.search_url),
             generation_timeout=_float("GENERATION_TIMEOUT_SECONDS", cls.generation_timeout),
             service_timeout=_float("SERVICE_TIMEOUT_SECONDS", cls.service_timeout),
+            max_request_bytes=int(_float("MAX_REQUEST_BYTES", cls.max_request_bytes)),
         )

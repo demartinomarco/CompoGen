@@ -163,6 +163,10 @@ def test_search_routes(client, downstream) -> None:
     assert client.get("/v1/items/se2_exams_1").json()["item_id"] == "se2_exams_1"
     downstream.on("GET", f"{SEARCH}/v1/items/missing", lambda _r: httpx.Response(404, json={"detail": "nope"}))
     assert client.get("/v1/items/missing").status_code == 404
+    count = len(downstream.requests)
+    for bad in ("%2E%2E", "..%3Fx=1", "a%23b"):  # no path/query injection into the search service URL
+        assert client.get(f"/v1/items/{bad}").status_code == 422
+    assert len(downstream.requests) == count
 
 
 def test_models_and_capabilities_are_local(client, downstream) -> None:
@@ -218,3 +222,15 @@ def test_rate_limiting_can_be_disabled(tmp_path, downstream) -> None:
     downstream.on("POST", f"{GEN}/v1/suggest-name", {"name": "n"})
     with make_client(tmp_path, downstream, rate_limit_anonymous="1/minute", rate_limit_enabled=False) as c:
         assert all(c.post("/v1/suggest-name", json={"specification": "s"}).status_code == 200 for _ in range(3))
+
+
+def test_request_body_size_limit(tmp_path, downstream) -> None:
+    downstream.on("POST", f"{GEN}/v1/generate", record())
+    with make_client(tmp_path, downstream, max_request_bytes=2000) as c:
+        assert c.post("/v1/generate", json=VALID_REQUEST).status_code == 200
+        big = {**VALID_REQUEST, "specification": "x" * 3000}
+        assert c.post("/v1/generate", json=big).status_code == 413
+        chunked = c.post("/v1/generate", content=iter([b'{"specification": "', b"x" * 3000, b'"}']),
+                         headers={"content-type": "application/json"})
+        assert chunked.status_code == 413
+    assert len(downstream.requests) == 1

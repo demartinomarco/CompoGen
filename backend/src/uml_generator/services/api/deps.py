@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Annotated, Callable
+from typing import Annotated, Any, Callable
 
 from fastapi import Depends, HTTPException, Request
 
@@ -25,13 +25,18 @@ from uml_generator.gateway.ratelimit import RateLimitExceeded
 from uml_generator.gateway.runtime import Gateway
 
 
-def get_gateway(request: Request) -> Gateway:
-    gateway = getattr(request.app.state, "gateway", None)
+def ensure_gateway(app: Any) -> Gateway:
+    """The app's ``Gateway``, created from the environment (project ``.env``) on first use."""
+    gateway = getattr(app.state, "gateway", None)
     if gateway is None:
         load_project_env()
         gateway = Gateway(GatewaySettings.from_env())
-        request.app.state.gateway = gateway
+        app.state.gateway = gateway
     return gateway
+
+
+def get_gateway(request: Request) -> Gateway:
+    return ensure_gateway(request.app)
 
 
 GatewayDep = Annotated[Gateway, Depends(get_gateway)]

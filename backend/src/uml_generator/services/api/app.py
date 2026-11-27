@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from uml_generator.gateway.clients import ServiceUnavailable
@@ -22,7 +22,44 @@ from uml_generator.gateway.config import GatewaySettings
 from uml_generator.gateway.runtime import Gateway
 from uml_generator.gateway.users import AccountError
 from uml_generator.services.api import routes
+from uml_generator.services.api.deps import ensure_gateway
 from uml_generator.services.common import create_service_app
+
+
+class BodySizeLimit:
+    """Reject request bodies above ``MAX_REQUEST_BYTES`` with 413 (by Content-Length, and while streaming
+    for chunked uploads), so saved records, snapshots and proxied payloads stay bounded."""
+
+    def __init__(self, app: Any, gateway_app: FastAPI):
+        self.app = app
+        self.gateway_app = gateway_app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        limit = ensure_gateway(self.gateway_app).settings.max_request_bytes
+        length = dict(scope.get("headers") or []).get(b"content-length")
+        if length is not None and length.isdigit() and int(length) > limit:
+            await self._reject(scope, receive, send, limit)
+            return
+        received = 0
+
+        async def limited_receive() -> Any:
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > limit:  # FastAPI re-raises HTTPExceptions from body reading
+                    raise HTTPException(413, f"Request body larger than {limit} bytes.")
+            return message
+
+        await self.app(scope, limited_receive, send)
+
+    @staticmethod
+    async def _reject(scope: Any, receive: Any, send: Any, limit: int) -> None:
+        response = JSONResponse(status_code=413, content={"detail": f"Request body larger than {limit} bytes."})
+        await response(scope, receive, send)
 
 
 def create_app(settings: GatewaySettings | None = None, *,
@@ -53,6 +90,7 @@ def create_app(settings: GatewaySettings | None = None, *,
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
     app.include_router(routes.router)
+    app.add_middleware(BodySizeLimit, gateway_app=app)
     return app
 
 
