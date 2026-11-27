@@ -1,5 +1,7 @@
 # CompoGen: Automatic Generation and Evaluation of Component Diagrams
 
+<img src="logo.png" alt="CompoGen logo" width="256">
+
 > Monorepo for the **CompoGen** practical course projec: An AI-powered workbench for generating, verifying, and evaluating PlantUML component diagrams from natural language software specifications.
 
 ---
