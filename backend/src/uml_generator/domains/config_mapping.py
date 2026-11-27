@@ -2,7 +2,8 @@
 
 The mapping is pure and does not change ``ModelConfig``. Features that ``ModelConfig`` cannot express
 yet (RAG, similarity-based few-shot selection, extra exclusions, free-text specifications without a
-source item) are reported by ``unsupported_features`` so callers can reject or warn until M1 lands.
+source item) are reported by ``unsupported_features``. M1 expresses them with ``PromptingOptions``
+(``to_prompting_options``), passed to the executors beside the ``ModelConfig``.
 """
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ from uml_generator.domains.models import (
     ModelHost,
     OpenAIParams,
     PromptFormat,
+    PromptingOptions,
     TaskType,
 )
 
@@ -82,6 +84,35 @@ def unsupported_features(request: GenerationRequest) -> list[str]:
     return missing
 
 
+def to_prompting_options(request: GenerationRequest) -> PromptingOptions:
+    """The M1 prompting options of a **resolved** request (they go beside the ``ModelConfig``).
+
+    Together, ``to_model_config`` + ``to_prompting_options`` express every feature listed by
+    ``unsupported_features`` except ``agentic_metrics`` (M4).
+    """
+    p = request.prompting
+    fs, rag = p.few_shot, p.rag
+    selection = fs.selection.value if fs.selection is not None else (
+        rag.mode.value if rag.enabled else FewShotSelection.RANDOM.value
+    )
+    exclude = list(request.exclude_item_ids)
+    if request.source_item_id and request.source_item_id not in exclude:
+        exclude.insert(0, request.source_item_id)
+    return PromptingOptions(
+        specification=request.specification,
+        source_item_id=request.source_item_id,
+        few_shot_selection=selection,
+        few_shot_datasets=tuple(fs.datasets) if fs.datasets is not None else None,
+        rag_enabled=rag.enabled,
+        rag_k=rag.k,
+        rag_mode=rag.mode.value,
+        rag_datasets=tuple(rag.datasets) if rag.datasets is not None else None,
+        rag_target=rag.target.value,
+        cot=p.cot.enabled,
+        exclude_item_ids=tuple(dict.fromkeys(exclude)),
+    )
+
+
 def to_model_config(
     request: GenerationRequest,
     *,
@@ -101,7 +132,8 @@ def to_model_config(
 
     Returns:
         A ``ModelConfig`` with ``task_type=generation``. ``dataset_item`` is the dataset-store key of the
-        source item (``dataset_item_key``), or ``""`` for free-text specifications (the current executor needs a dataset item; M1 lifts this).
+        source item (``dataset_item_key``), or ``""`` for free-text specifications (the executor then
+        uses an ad-hoc item built from ``PromptingOptions.specification``).
     """
     p = request.prompting
     d = request.decoding

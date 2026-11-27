@@ -28,6 +28,7 @@ from uml_generator.domains.models import (
     ModelConfig,
     ModelHost,
     PromptFormat,
+    PromptingOptions,
 )
 from uml_generator.env import load_project_env
 from uml_generator.evalutation.embedding_cache import get_remote_embedding
@@ -40,7 +41,10 @@ from uml_generator.inference.clients.llama_server_client import (
 )
 from uml_generator.inference.clients.mistral_client import MistralClient
 from uml_generator.inference.diagram_tools import DiagramToolProvider
-from uml_generator.inference.generation_executor import AgenticGenerationExecutor
+from uml_generator.inference.generation_executor import (
+    AgenticGenerationExecutor,
+    PreparedPrompt,
+)
 from uml_generator.inference.provider_registry import ProviderRegistry
 from uml_generator.inference.streaming import collect_generation_stream
 from uml_generator.prompts.builders import (
@@ -144,6 +148,8 @@ class GenerationService:
         """
         llamacpp_client: InferenceClient | None = None
         if os.environ.get(LLAMA_CPP_BASE_URL_VARIABLE):
+            # Only the fallback for configs that leave LlamaCPPParams.enable_thinking unset (legacy
+            # payloads, ICSA = no thinking). CoT requests set it per request (config_mapping, M1).
             llamacpp_client = LlamaServerClient.from_env(
                 enable_thinking=False,
                 preserve_thinking=False,
@@ -170,17 +176,40 @@ class GenerationService:
             ),
         )
 
-    def stream_generate(self, config: ModelConfig) -> Iterator[GenerationStreamEvent]:
+    def stream_generate(
+        self,
+        config: ModelConfig,
+        options: PromptingOptions | None = None,
+        prepared: PreparedPrompt | None = None,
+    ) -> Iterator[GenerationStreamEvent]:
         """Streams the generation process for a given model configuration.
 
         Args:
             config: The configuration specifying the model and prompt parameters.
+            options: M1 prompting options (free text, RAG, similarity few-shot, CoT layout).
+            prepared: A prompt already built with ``prepare`` (same config and options).
 
         Yields:
             Events representing the progress of the generation.
         """
         config = self._with_catalog_defaults(config)
-        yield from self._executor(config).stream(config)
+        executor = self._executor(config)
+        if options is None and prepared is None:
+            yield from executor.stream(config)  # legacy call (ModelConfig-only payloads)
+        else:
+            yield from executor.stream(config, options, prepared)
+
+    def prepare(
+        self,
+        config: ModelConfig,
+        options: PromptingOptions | None = None,
+    ) -> PreparedPrompt:
+        """Selects the examples and builds the prompt without calling the model."""
+        return self._executor(config).prepare_prompt(config, options)
+
+    def prompt_builder(self, config: ModelConfig) -> Any:
+        """The prompt builder used for ``config`` (template paths for the record's hashes)."""
+        return self._executor(config).prompt_builder
 
     def _with_catalog_defaults(self, config: ModelConfig) -> ModelConfig:
         """Fills the agentic embedding model from the catalog default when the config has none.

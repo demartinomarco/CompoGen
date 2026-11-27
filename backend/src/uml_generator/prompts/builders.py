@@ -99,6 +99,10 @@ class JinjaPromptBuilder(PromptBuilder, ABC):
             A dictionary of variables for rendering.
         """
         variables = dict(context.variables)
+        # M1 prompting variables (templates use them only inside conditionals; off = ICSA prompt).
+        variables.setdefault("cot", False)
+        variables.setdefault("rag_examples", [])
+        variables.setdefault("examples_in_system", [])
         variables["grammar"] = self._load_grammar() if config.grammar_prompting else None
         variables["supports_system_message"] = config.supports_system_prompt
         variables["agentic"] = (

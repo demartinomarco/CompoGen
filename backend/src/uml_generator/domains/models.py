@@ -193,6 +193,44 @@ class ModelConfig:
 
 
 @dataclass(frozen=True)
+class PromptingOptions:
+    """Prompting features beyond the ICSA grid (PLAN M1): free text, RAG, similarity few-shot, CoT layout.
+
+    Kept **beside** ``ModelConfig`` instead of inside it: ``ModelConfig`` is serialized with
+    ``dataclasses.asdict`` into ``experiment.json`` and embedded in ``EvaluationConfig``, whose
+    ``stable_json`` is the evaluation-completion key, so even a new ``None`` field would change stored
+    keys. Executors take ``options=None`` for the ICSA behaviour.
+
+    Attributes:
+        specification: Specification text to generate for. Required for free text
+            (``ModelConfig.dataset_item == ""``); overrides the dataset item's text otherwise.
+        source_item_id: Dataset item the text came from (used only for exclusion).
+        few_shot_selection: ``random`` (ICSA) or ``lexical``/``semantic`` (Few-shot + RAG).
+        few_shot_datasets: Datasets for few-shot examples (None = ICSA default / all for free text).
+        rag_enabled: RAG reference block (only used when few-shot is off).
+        rag_k: Number of RAG reference systems (RAG without few-shot).
+        rag_mode: ``lexical`` or ``semantic``.
+        rag_datasets: Datasets for RAG (None = all).
+        rag_target: Match the query against item specifications (``spec``) or base diagrams (``diagram``).
+        cot: Native thinking is on: few-shot examples go to the system message (chat) and the prompt
+            asks to state the final diagram explicitly.
+        exclude_item_ids: Items never used as examples (leak filter result).
+    """
+
+    specification: str | None = None
+    source_item_id: str | None = None
+    few_shot_selection: str = "random"
+    few_shot_datasets: tuple[str, ...] | None = None
+    rag_enabled: bool = False
+    rag_k: int = 3
+    rag_mode: str = "lexical"
+    rag_datasets: tuple[str, ...] | None = None
+    rag_target: str = "spec"
+    cot: bool = False
+    exclude_item_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Experiment:
     """Record of a single LLM experiment run.
 
