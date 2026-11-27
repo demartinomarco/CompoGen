@@ -143,3 +143,20 @@ def test_snapshot_is_written_after_the_build(tmp_path) -> None:
     restored = InMemoryBackend()
     restored.load_snapshot(snapshot)
     assert restored.current().lexical_only
+
+
+def test_failed_build_is_ready_when_a_concurrent_build_activated_the_index() -> None:
+    items = make_items(extra=2)
+    winner = InMemoryBackend()
+    build_index(winner, HashingEmbedder(256), items=items)
+
+    class RacingBackend(InMemoryBackend):
+        """``create_version`` loses the race: the other build's index becomes active, then it fails."""
+
+        def create_version(self, info, specs, diagrams):
+            self._versions, self._active = dict(winner._versions), winner._active
+            raise RuntimeError("resource_already_exists_exception")
+
+    backend = RacingBackend()
+    builder = IndexBuilder(backend, lambda m: HashingEmbedder(256), MODEL, items=items, retry_seconds=0.05)
+    assert builder.run_once() is True and builder.state == "ready" and builder.message is None

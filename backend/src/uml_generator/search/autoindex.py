@@ -174,9 +174,21 @@ class IndexBuilder:
             self._set("ready", None)
             return True
         except Exception as exc:  # noqa: BLE001 - e.g. Elasticsearch unreachable: retry later
+            if self._ready_now():  # e.g. lost a race with a concurrent build (init-search) of the same version
+                self._set("ready", None)
+                return True
             message = _describe(exc)
             logger.error("Search index build failed (%s); retrying in %.0f s.", message, self.retry_seconds)
             self._set("error", f"Index build failed ({message}).")
+            return False
+
+    def _ready_now(self) -> bool:
+        from uml_generator.search.indexer import plan_index
+
+        try:
+            return plan_index(self.backend, self.embedding_model, items=self.items,
+                              data_root=self.data_root).state == "ready"
+        except Exception:  # noqa: BLE001 - still failing: reported by the caller
             return False
 
     def _set(self, state: str, message: str | None) -> None:

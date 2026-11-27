@@ -329,6 +329,9 @@ services:
       xpack.security.enabled: "false"
       xpack.security.http.ssl.enabled: "false"
       xpack.ml.enabled: "false"
+      # Indices are only created explicitly (with their mappings): a write racing a concurrent rebuild of the
+      # same version (init-search vs the search startup build) fails instead of auto-creating an unmapped index.
+      action.auto_create_index: "false"
       ES_JAVA_OPTS: -Xms${ELASTICSEARCH_HEAP:-512m} -Xmx${ELASTICSEARCH_HEAP:-512m}
       # Disk watermarks stay on; set ELASTICSEARCH_DISK_THRESHOLD_ENABLED=false on nearly full dev disks.
       cluster.routing.allocation.disk.threshold_enabled: ${ELASTICSEARCH_DISK_THRESHOLD_ENABLED:-true}

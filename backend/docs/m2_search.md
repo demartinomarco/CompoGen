@@ -52,7 +52,9 @@ embedding model + schema + documents.
 Messages contain the exception type and a redacted text only (`uml_generator.env.redact`): no endpoint hosts.
 
 If the compose `init-search` prebuild and the service's startup build run at the same moment on an empty
-Elasticsearch, both write the same version (same documents); the job may fail and is safe to re-run.
+Elasticsearch, both write the same version (same documents); one of them may fail (Elasticsearch runs with
+`action.auto_create_index=false`, so a racing write can't leave an unmapped index) and is safe to re-run; a
+failed startup build retries after `SEARCH_INDEX_RETRY_SECONDS` and then finds the index up to date.
 
 ## Configuration
 
