@@ -1,0 +1,36 @@
+import type { Handle } from "@sveltejs/kit";
+import { ANONYMOUS_SESSION, type SessionInfo } from "$lib/api/schema";
+import { gatewayFetch } from "$lib/server/gateway";
+import { SESSION_COOKIE, clearSessionCookie } from "$lib/server/session";
+
+/** Paths that never need the session (avoids a gateway round-trip per diagram render). */
+const SESSIONLESS = ["/api/render"];
+
+export const handle: Handle = async ({ event, resolve }) => {
+  event.locals.token = null;
+  event.locals.session = ANONYMOUS_SESSION;
+
+  const token = event.cookies.get(SESSION_COOKIE);
+  if (token && !SESSIONLESS.some((p) => event.url.pathname.startsWith(p))) {
+    try {
+      const response = await gatewayFetch("/v1/auth/me", { token });
+      if (response.ok) {
+        const session = (await response.json()) as SessionInfo;
+        if (session.user) {
+          event.locals.token = token;
+          event.locals.session = session;
+        } else {
+          clearSessionCookie(event.cookies);
+        }
+      } else if (response.status === 401 || response.status === 403) {
+        clearSessionCookie(event.cookies);
+      } else {
+        // Gateway down: keep the cookie, act anonymous for this request.
+        event.locals.token = token;
+      }
+    } catch {
+      event.locals.token = token;
+    }
+  }
+  return resolve(event);
+};

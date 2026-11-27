@@ -1,0 +1,263 @@
+<script lang="ts">
+  import { Badge } from "$lib/components/ui/badge/index.js";
+  import * as Table from "$lib/components/ui/table/index.js";
+  import * as Tooltip from "$lib/components/ui/tooltip/index.js";
+  import type {
+    EvaluationReport,
+    MetricResult,
+    MetricsCatalog,
+  } from "$lib/api/schema";
+  import CheckIcon from "@lucide/svelte/icons/check";
+  import XIcon from "@lucide/svelte/icons/x";
+  import MinusIcon from "@lucide/svelte/icons/minus";
+
+  let {
+    report,
+    metrics,
+  }: { report: EvaluationReport; metrics: MetricsCatalog | null } = $props();
+
+  const GROUPS = [
+    { mode: "intrinsic", family: "syntactic", label: "Intrinsic · syntactic" },
+    { mode: "intrinsic", family: "semantic", label: "Intrinsic · semantic" },
+    { mode: "extrinsic", family: "syntactic", label: "Extrinsic · syntactic" },
+    { mode: "extrinsic", family: "semantic", label: "Extrinsic · semantic" },
+    {
+      mode: "extrinsic",
+      family: "structural",
+      label: "Extrinsic · structural",
+    },
+  ] as const;
+
+  const scalar = $derived(
+    report.results.filter((r) => r.metric !== "heuristics"),
+  );
+  const heuristics = $derived(
+    report.results.find((r) => r.metric === "heuristics"),
+  );
+  const groups = $derived(
+    GROUPS.map((g) => ({
+      ...g,
+      results: scalar.filter((r) => r.mode === g.mode && r.family === g.family),
+    })).filter((g) => g.results.length),
+  );
+  const others = $derived(
+    scalar.filter(
+      (r) => !GROUPS.some((g) => g.mode === r.mode && g.family === r.family),
+    ),
+  );
+
+  function info(r: MetricResult) {
+    return metrics?.metrics.find((m) => m.id === r.metric);
+  }
+
+  function fmt(value: number | null | undefined, digits = 3) {
+    if (value == null) return "–";
+    return Number.isInteger(value) ? String(value) : value.toFixed(digits);
+  }
+
+  function heuristicFlag(h: {
+    value: number | null;
+    expert_median?: number | null;
+    direction?: string | null;
+  }) {
+    if (
+      h.value == null ||
+      h.expert_median == null ||
+      h.direction === "neutral" ||
+      !h.direction
+    )
+      return "";
+    const better =
+      h.direction === "higher_better"
+        ? h.value >= h.expert_median
+        : h.value <= h.expert_median;
+    return better
+      ? "text-green-700 dark:text-green-400"
+      : "text-amber-700 dark:text-amber-400";
+  }
+</script>
+
+{#snippet decision(r: MetricResult)}
+  {#if r.status !== "ok"}
+    <Badge variant="outline" class="text-[10px]">{r.status}</Badge>
+  {:else if r.decision === true}
+    <span
+      class="inline-flex items-center gap-1 text-green-700 dark:text-green-400"
+    >
+      <CheckIcon class="size-4" /> pass
+    </span>
+  {:else if r.decision === false}
+    <span class="inline-flex items-center gap-1 text-red-700 dark:text-red-400">
+      <XIcon class="size-4" /> fail
+    </span>
+  {:else}
+    <MinusIcon class="size-4 text-muted-foreground" />
+  {/if}
+{/snippet}
+
+<div class="grid gap-4">
+  {#each [...groups, ...(others.length ? [{ label: "Other", results: others }] : [])] as group (group.label)}
+    <section class="grid gap-2">
+      <h3
+        class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+      >
+        {group.label}
+      </h3>
+      {#each group.results as r (r.metric)}
+        {@const m = info(r)}
+        <div class="rounded-lg border p-3">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div
+                class="flex flex-wrap items-center gap-1.5 text-sm font-medium"
+              >
+                {m?.name ?? r.metric}
+                {#if r.provisional}
+                  <Tooltip.Root>
+                    <Tooltip.Trigger>
+                      {#snippet child({ props })}
+                        <Badge {...props} variant="outline" class="text-[10px]"
+                          >provisional</Badge
+                        >
+                      {/snippet}
+                    </Tooltip.Trigger>
+                    <Tooltip.Content class="max-w-64">
+                      The model used is not calibrated yet: the threshold and π
+                      are indicative.
+                    </Tooltip.Content>
+                  </Tooltip.Root>
+                {/if}
+              </div>
+              {#if r.model}<div class="text-xs text-muted-foreground">
+                  {r.model}
+                </div>{/if}
+            </div>
+            <div class="shrink-0 text-sm">{@render decision(r)}</div>
+          </div>
+          {#if r.status === "ok"}
+            <dl class="mt-2 grid grid-cols-3 gap-2 text-xs">
+              <div>
+                <dt class="text-muted-foreground">Raw value</dt>
+                <dd class="font-mono text-sm">{fmt(r.raw_value)}</dd>
+              </div>
+              <div>
+                <dt class="text-muted-foreground">Threshold</dt>
+                <dd class="font-mono text-sm">{fmt(r.threshold)}</dd>
+              </div>
+              <div>
+                <dt class="text-muted-foreground">
+                  <Tooltip.Root>
+                    <Tooltip.Trigger class="underline decoration-dotted"
+                      >π</Tooltip.Trigger
+                    >
+                    <Tooltip.Content class="max-w-64">
+                      Probability that the diagram is correct given the
+                      decision, from the calibrated classifier rates: π = (PPV −
+                      FPR)/(TPR − FPR).
+                    </Tooltip.Content>
+                  </Tooltip.Root>
+                </dt>
+                <dd class="font-mono text-sm">{fmt(r.pi, 2)}</dd>
+              </div>
+            </dl>
+            {#if r.raw_value != null && r.threshold != null && r.raw_value <= 1}
+              <div
+                class="relative mt-2 h-1.5 rounded-full bg-muted"
+                aria-hidden="true"
+              >
+                <div
+                  class="absolute inset-y-0 left-0 rounded-full {r.decision
+                    ? 'bg-green-600'
+                    : 'bg-red-500'}"
+                  style="width: {Math.max(0, Math.min(1, r.raw_value)) * 100}%"
+                ></div>
+                <div
+                  class="absolute -inset-y-0.5 w-0.5 bg-foreground"
+                  style="left: {r.threshold * 100}%"
+                ></div>
+              </div>
+            {/if}
+            {#if typeof r.details?.rationale === "string"}
+              <p class="mt-2 text-xs text-muted-foreground">
+                {r.details.rationale}
+              </p>
+            {/if}
+            {#if Array.isArray(r.details?.unparsed_lines) && r.details.unparsed_lines.length}
+              <details class="mt-2 text-xs">
+                <summary class="cursor-pointer text-muted-foreground">
+                  {r.details.unparsed_lines.length} unrecognized line(s)
+                </summary>
+                <pre
+                  class="mt-1 overflow-auto font-mono">{r.details.unparsed_lines.join(
+                    "\n",
+                  )}</pre>
+              </details>
+            {/if}
+          {:else if r.error}
+            <p class="mt-1 text-xs text-muted-foreground">{r.error}</p>
+          {/if}
+        </div>
+      {/each}
+    </section>
+  {/each}
+
+  {#if heuristics}
+    <section class="grid gap-2">
+      <h3
+        class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+      >
+        Heuristics (intrinsic · structural)
+      </h3>
+      {#if heuristics.status !== "ok"}
+        <p class="text-xs text-muted-foreground">
+          {heuristics.error ?? heuristics.status}
+        </p>
+      {:else}
+        <div class="rounded-lg border">
+          <Table.Root>
+            <Table.Header>
+              <Table.Row>
+                <Table.Head class="h-8 text-xs">Heuristic</Table.Head>
+                <Table.Head class="h-8 text-right text-xs">Value</Table.Head>
+                <Table.Head class="h-8 text-right text-xs"
+                  >Expert median</Table.Head
+                >
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {#each heuristics.heuristics ?? [] as h (h.name)}
+                <Table.Row>
+                  <Table.Cell class="py-1.5 font-mono text-xs">
+                    {h.name}
+                    {#if h.direction === "higher_better"}<span
+                        class="text-muted-foreground"
+                        title="higher is better">↑</span
+                      >
+                    {:else if h.direction === "lower_better"}<span
+                        class="text-muted-foreground"
+                        title="lower is better">↓</span
+                      >{/if}
+                  </Table.Cell>
+                  <Table.Cell
+                    class="py-1.5 text-right font-mono text-xs {heuristicFlag(
+                      h,
+                    )}">{fmt(h.value)}</Table.Cell
+                  >
+                  <Table.Cell
+                    class="py-1.5 text-right font-mono text-xs text-muted-foreground"
+                  >
+                    {fmt(h.expert_median)}
+                  </Table.Cell>
+                </Table.Row>
+              {/each}
+            </Table.Body>
+          </Table.Root>
+        </div>
+      {/if}
+    </section>
+  {/if}
+  <p class="text-xs text-muted-foreground">
+    {#if report.calibration_version}Calibration {report.calibration_version} ·{/if}
+    {report.created_at ? new Date(report.created_at).toLocaleString() : ""}
+  </p>
+</div>

@@ -2,9 +2,35 @@
   import "./layout.css";
   import favicon from "$lib/assets/favicon.svg";
   import { ModeWatcher } from "mode-watcher";
-  let { children } = $props();
+  import { page } from "$app/state";
+  import { Toaster } from "$lib/components/ui/sonner/index.js";
+  import * as Tooltip from "$lib/components/ui/tooltip/index.js";
+  import Navbar from "$lib/components/app/Navbar.svelte";
+  import AuthDialog from "$lib/components/app/AuthDialog.svelte";
+  import { authDialog } from "$lib/stores/auth-dialog.svelte";
+
+  let { data, children } = $props();
+
+  // Route guards redirect here with ?login=1 (see data/manage +page.server.ts).
+  $effect(() => {
+    if (page.url.searchParams.get("login") === "1" && !data.session.user) {
+      authDialog.show("login", "Please log in to continue.");
+    }
+  });
 </script>
 
-<svelte:head><link rel="icon" href={favicon} /></svelte:head>
+<svelte:head>
+  <link rel="icon" href={favicon} />
+  <title>CompoGen</title>
+</svelte:head>
 <ModeWatcher />
-{@render children()}
+<Toaster richColors closeButton />
+<Tooltip.Provider delayDuration={250}>
+  <div class="flex min-h-dvh flex-col">
+    <Navbar session={data.session} links={data.links} mock={data.mock} />
+    <main class="flex min-h-0 flex-1 flex-col">
+      {@render children()}
+    </main>
+  </div>
+  <AuthDialog mock={data.mock} />
+</Tooltip.Provider>

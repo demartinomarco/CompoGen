@@ -1,0 +1,411 @@
+/**
+ * Generation stream handling: SSE parsing and the reducer that turns events into UI state.
+ *
+ * Assumed event schema (the contract does not model it yet, see docs/api-gaps.md G2). Each SSE message is
+ * `event: <type>` + `data: <json>`:
+ *   start        {config, adjustments, excluded_item_ids, examples}   resolved request (optional)
+ *   thinking     ThinkingStep (+ `delta: true` to append to the previous thinking step)
+ *   tool_call    ToolCallStep
+ *   tool_result  ToolResultStep
+ *   output       OutputStep (+ `delta: true` to append to the previous output step)
+ *   metadata     {stop_reason?, token_usage?, ...}
+ *   record       GenerationRecord (final, carries `id` and the extracted `diagram`)
+ *   error        {detail} | ErrorDetail | ConstraintViolationResponse
+ *   done         {}
+ * The legacy NDJSON shape of the old `/v1/diagrams/generate` (`{"type": ..., "data": {...}}`) is accepted
+ * too, so the reducer works with both.
+ */
+import type {
+  Adjustment,
+  ExampleUsed,
+  GenerationRecord,
+  GenerationRequest,
+  TokenUsageInfo,
+  TraceStep,
+} from "$lib/api/schema";
+import { extractPlantUml } from "$lib/plantuml/parse";
+
+export type StreamEvent = { type: string; data: Record<string, unknown> };
+
+export type GenerationState = {
+  steps: TraceStep[];
+  output: string;
+  diagram: string;
+  record: GenerationRecord | null;
+  config: GenerationRequest | null;
+  adjustments: Adjustment[];
+  excludedItemIds: string[];
+  examples: ExampleUsed[];
+  tokenUsage: TokenUsageInfo | null;
+  stopReason: string | null;
+  error: string;
+  status: string;
+  done: boolean;
+};
+
+export function createGenerationState(): GenerationState {
+  return {
+    steps: [],
+    output: "",
+    diagram: "",
+    record: null,
+    config: null,
+    adjustments: [],
+    excludedItemIds: [],
+    examples: [],
+    tokenUsage: null,
+    stopReason: null,
+    error: "",
+    status: "Ready",
+    done: false,
+  };
+}
+
+/** Incremental SSE parser (WHATWG event-stream format). Feed text chunks, get complete events. */
+export class SseParser {
+  private buffer = "";
+
+  push(chunk: string): StreamEvent[] {
+    this.buffer += chunk;
+    const events: StreamEvent[] = [];
+    let index: number;
+    while ((index = this.buffer.search(/\r?\n\r?\n/)) >= 0) {
+      const block = this.buffer.slice(0, index);
+      this.buffer = this.buffer.slice(index).replace(/^\r?\n\r?\n/, "");
+      const event = parseBlock(block);
+      if (event) events.push(event);
+    }
+    return events;
+  }
+
+  flush(): StreamEvent[] {
+    const rest = this.buffer;
+    this.buffer = "";
+    const event = rest.trim() ? parseBlock(rest) : null;
+    return event ? [event] : [];
+  }
+}
+
+function parseBlock(block: string): StreamEvent | null {
+  let name = "";
+  const data: string[] = [];
+  for (const line of block.split(/\r?\n/)) {
+    if (!line || line.startsWith(":")) continue;
+    const colon = line.indexOf(":");
+    const field = colon < 0 ? line : line.slice(0, colon);
+    const value = colon < 0 ? "" : line.slice(colon + 1).replace(/^ /, "");
+    if (field === "event") name = value;
+    else if (field === "data") data.push(value);
+  }
+  if (!name && data.length === 0) {
+    // NDJSON fallback: a bare JSON line.
+    return coerceEvent(safeJson(block.trim()), "");
+  }
+  return coerceEvent(safeJson(data.join("\n")), name);
+}
+
+/** Parses one NDJSON line (legacy stream). */
+export function parseNdjsonLine(line: string): StreamEvent | null {
+  return line.trim() ? coerceEvent(safeJson(line.trim()), "") : null;
+}
+
+function coerceEvent(payload: unknown, name: string): StreamEvent | null {
+  if (!isRecord(payload)) {
+    return name ? { type: name, data: {} } : null;
+  }
+  // Legacy {type, data}
+  if (!name && typeof payload.type === "string" && isRecord(payload.data)) {
+    return { type: payload.type, data: legacyData(payload.type, payload.data) };
+  }
+  const type = name || (typeof payload.type === "string" ? payload.type : "");
+  return type ? { type, data: payload } : null;
+}
+
+/** Maps the old NDJSON payloads (`data.content` holding the step) to the contract step shapes. */
+function legacyData(
+  type: string,
+  data: Record<string, unknown>,
+): Record<string, unknown> {
+  const content = data.content;
+  if (type === "tool_call" && isRecord(content)) {
+    return {
+      type,
+      id: content.id ?? "",
+      name: content.name ?? "tool",
+      arguments: content.parameters ?? content.arguments ?? {},
+      timestamp: data.timestamp,
+    };
+  }
+  if (type === "tool_result" && isRecord(content)) {
+    return {
+      type,
+      call_id: content.callId ?? content.call_id ?? "",
+      name: content.name ?? "tool",
+      success: Boolean(content.success),
+      result: isRecord(content.response)
+        ? content.response
+        : { value: content.response },
+      timestamp: data.timestamp,
+    };
+  }
+  if (type === "output" && data.kind === "result") {
+    return { ...data, final: true };
+  }
+  if (type === "metadata" && isRecord(data.metadata)) return data.metadata;
+  return data;
+}
+
+export function applyEvent(
+  state: GenerationState,
+  event: StreamEvent,
+): GenerationState {
+  const d = event.data;
+  const now = new Date().toISOString();
+  switch (event.type) {
+    case "start":
+    case "messages":
+      return {
+        ...state,
+        config: (d.config as GenerationRequest) ?? state.config,
+        adjustments: (d.adjustments as Adjustment[]) ?? state.adjustments,
+        excludedItemIds:
+          (d.excluded_item_ids as string[]) ?? state.excludedItemIds,
+        examples: (d.examples as ExampleUsed[]) ?? state.examples,
+        status: "Prompt sent",
+      };
+    case "thinking": {
+      const content = str(d.content);
+      const last = state.steps.at(-1);
+      if (d.delta && last?.type === "thinking") {
+        const steps = [...state.steps];
+        steps[steps.length - 1] = { ...last, content: last.content + content };
+        return { ...state, steps, status: "Reasoning" };
+      }
+      return {
+        ...state,
+        steps: [
+          ...state.steps,
+          { type: "thinking", content, timestamp: str(d.timestamp) || now },
+        ],
+        status: "Reasoning",
+      };
+    }
+    case "tool_call":
+      return {
+        ...state,
+        steps: [
+          ...state.steps,
+          {
+            type: "tool_call",
+            id: str(d.id),
+            name: str(d.name) || "tool",
+            arguments: isRecord(d.arguments) ? d.arguments : {},
+            timestamp: str(d.timestamp) || now,
+          },
+        ],
+        status: `Running ${str(d.name)}`,
+      };
+    case "tool_result":
+      return {
+        ...state,
+        steps: [
+          ...state.steps,
+          {
+            type: "tool_result",
+            call_id: str(d.call_id),
+            name: str(d.name) || "tool",
+            success: d.success !== false,
+            result: isRecord(d.result) ? d.result : {},
+            timestamp: str(d.timestamp) || now,
+          },
+        ],
+        status: `${str(d.name)} finished`,
+      };
+    case "output": {
+      const content = str(d.content);
+      if (d.final) {
+        return {
+          ...state,
+          output: content,
+          diagram: extractPlantUml(content),
+          status: "Output generated",
+        };
+      }
+      const last = state.steps.at(-1);
+      let steps: TraceStep[];
+      if (d.delta && last?.type === "output") {
+        steps = [...state.steps];
+        steps[steps.length - 1] = { ...last, content: last.content + content };
+      } else {
+        steps = [
+          ...state.steps,
+          { type: "output", content, timestamp: str(d.timestamp) || now },
+        ];
+      }
+      const output = (steps.at(-1) as { content: string }).content;
+      return {
+        ...state,
+        steps,
+        output,
+        diagram: extractPlantUml(output),
+        status: "Model output received",
+      };
+    }
+    case "metadata":
+      return {
+        ...state,
+        tokenUsage: (d.token_usage as TokenUsageInfo) ?? state.tokenUsage,
+        stopReason: (d.stop_reason as string) ?? state.stopReason,
+      };
+    case "record": {
+      const record = d as unknown as GenerationRecord;
+      return {
+        ...state,
+        record,
+        diagram: record.diagram ?? state.diagram,
+        output: record.raw_output ?? state.output,
+        adjustments: record.adjustments?.length
+          ? record.adjustments
+          : state.adjustments,
+        excludedItemIds: record.excluded_item_ids?.length
+          ? record.excluded_item_ids
+          : state.excludedItemIds,
+        examples: record.examples?.length ? record.examples : state.examples,
+        tokenUsage: record.token_usage ?? state.tokenUsage,
+        stopReason: record.stop_reason ?? state.stopReason,
+        config: record.config ?? state.config,
+      };
+    }
+    case "error":
+      return {
+        ...state,
+        error: errorMessage(d),
+        status: "Generation failed",
+        done: true,
+      };
+    case "done":
+      return {
+        ...state,
+        status: state.error ? state.status : "Done",
+        done: true,
+      };
+    default:
+      return state;
+  }
+}
+
+export function errorMessage(d: unknown): string {
+  if (!isRecord(d)) return "Generation failed.";
+  if (Array.isArray(d.violations) && d.violations.length) {
+    return d.violations
+      .map((v) => (isRecord(v) ? str(v.message) : ""))
+      .filter(Boolean)
+      .join(" ");
+  }
+  if (typeof d.detail === "string") return d.detail;
+  if (Array.isArray(d.detail))
+    return d.detail.map((x) => (isRecord(x) ? str(x.msg) : "")).join("; ");
+  return str(d.message) || str(d.error_type) || "Generation failed.";
+}
+
+/**
+ * Runs a generation through the BFF and feeds every event to `onState`.
+ * Throws `AbortError` when `signal` aborts.
+ */
+export async function streamGeneration(
+  request: GenerationRequest,
+  onState: (state: GenerationState) => void,
+  signal: AbortSignal,
+  fetchImpl: typeof fetch = fetch,
+): Promise<GenerationState> {
+  let state = createGenerationState();
+  state = { ...state, status: "Connecting" };
+  onState(state);
+  const response = await fetchImpl("/api/v1/generate", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "text/event-stream",
+    },
+    body: JSON.stringify(request),
+    signal,
+  });
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!response.ok || !response.body) {
+    const body = await response.json().catch(() => ({}));
+    const retry = response.headers.get("retry-after");
+    let message = errorMessage(body);
+    if (response.status === 429)
+      message = `Rate limit reached.${retry ? ` Retry in ${retry} s.` : ""}`;
+    state = {
+      ...state,
+      adjustments: isRecord(body)
+        ? ((body.adjustments as Adjustment[]) ?? [])
+        : [],
+      error: message || `Request failed (${response.status})`,
+      status: "Generation failed",
+      done: true,
+    };
+    onState(state);
+    return state;
+  }
+  if (contentType.includes("application/json")) {
+    const record = (await response.json()) as GenerationRecord;
+    state = applyEvent(state, { type: "record", data: record as never });
+    for (const step of (record.trace ?? []) as TraceStep[]) {
+      state = { ...state, steps: [...state.steps, step] };
+    }
+    state = applyEvent(state, { type: "done", data: {} });
+    onState(state);
+    return state;
+  }
+  const ndjson = contentType.includes("ndjson");
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  const parser = new SseParser();
+  let pending = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    let events: StreamEvent[];
+    if (ndjson) {
+      pending += value;
+      const lines = pending.split(/\r?\n/);
+      pending = lines.pop() ?? "";
+      events = lines.map(parseNdjsonLine).filter((e) => e !== null);
+    } else {
+      events = parser.push(value);
+    }
+    for (const event of events) state = applyEvent(state, event);
+    onState(state);
+  }
+  const rest = ndjson
+    ? [parseNdjsonLine(pending)].filter((e) => e !== null)
+    : parser.flush();
+  for (const event of rest) state = applyEvent(state, event);
+  if (!state.done)
+    state = {
+      ...state,
+      done: true,
+      status: state.error ? state.status : "Done",
+    };
+  onState(state);
+  return state;
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text ? { content: text } : null;
+  }
+}
+
+function str(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value === null || value === undefined) return "";
+  return JSON.stringify(value);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

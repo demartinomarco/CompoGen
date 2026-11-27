@@ -1,0 +1,188 @@
+{
+ "metrics": [
+  {
+   "id": "syntax",
+   "number": 1,
+   "name": "Syntax check",
+   "family": "syntactic",
+   "mode": "intrinsic",
+   "needs_reference": false,
+   "needs_judge": false,
+   "needs_embedding": false,
+   "calibrated": false,
+   "in_default_suite": true,
+   "description": "Parse rate / syntax check of the restricted PlantUML subset (binary).",
+   "calibration_status": "not_applicable",
+   "provisional": false
+  },
+  {
+   "id": "codebleu",
+   "number": 2,
+   "name": "CodeBLEU",
+   "family": "syntactic",
+   "mode": "extrinsic",
+   "needs_reference": true,
+   "needs_judge": false,
+   "needs_embedding": false,
+   "calibrated": true,
+   "in_default_suite": false,
+   "description": "CodeBLEU against the reference diagram (threshold 0.517, not selected in the paper).",
+   "calibration_status": "calibrated",
+   "provisional": false
+  },
+  {
+   "id": "embedding_spec",
+   "number": 3,
+   "name": "Spec-diagram embedding similarity",
+   "family": "semantic",
+   "mode": "intrinsic",
+   "needs_reference": false,
+   "needs_judge": false,
+   "needs_embedding": true,
+   "calibrated": true,
+   "in_default_suite": true,
+   "description": "Cosine similarity between specification and diagram embeddings.",
+   "calibration_status": "provisional",
+   "provisional": true
+  },
+  {
+   "id": "llm_judge_spec",
+   "number": 4,
+   "name": "LLM judge (specification)",
+   "family": "semantic",
+   "mode": "intrinsic",
+   "needs_reference": false,
+   "needs_judge": true,
+   "needs_embedding": false,
+   "calibrated": true,
+   "in_default_suite": true,
+   "description": "LLM judge given the specification only.",
+   "calibration_status": "provisional",
+   "provisional": true
+  },
+  {
+   "id": "embedding_reference",
+   "number": 5,
+   "name": "Reference-diagram embedding similarity",
+   "family": "semantic",
+   "mode": "extrinsic",
+   "needs_reference": true,
+   "needs_judge": false,
+   "needs_embedding": true,
+   "calibrated": true,
+   "in_default_suite": true,
+   "description": "Cosine similarity between reference and candidate diagram embeddings.",
+   "calibration_status": "provisional",
+   "provisional": true
+  },
+  {
+   "id": "llm_judge_reference",
+   "number": 6,
+   "name": "LLM judge (specification + reference)",
+   "family": "semantic",
+   "mode": "extrinsic",
+   "needs_reference": true,
+   "needs_judge": true,
+   "needs_embedding": false,
+   "calibrated": true,
+   "in_default_suite": true,
+   "description": "LLM judge given the specification and the reference diagram.",
+   "calibration_status": "provisional",
+   "provisional": true
+  },
+  {
+   "id": "graph_similarity",
+   "number": 7,
+   "name": "Structural graph similarity",
+   "family": "structural",
+   "mode": "extrinsic",
+   "needs_reference": true,
+   "needs_judge": false,
+   "needs_embedding": true,
+   "calibrated": true,
+   "in_default_suite": true,
+   "description": "Graph similarity with embedding-based node matching (threshold 0.483). Listed as semantic in the paper table; grouped as structural here.",
+   "calibration_status": "provisional",
+   "provisional": true
+  },
+  {
+   "id": "heuristics",
+   "number": 8,
+   "name": "Heuristics",
+   "family": "structural",
+   "mode": "intrinsic",
+   "needs_reference": false,
+   "needs_judge": false,
+   "needs_embedding": false,
+   "calibrated": false,
+   "in_default_suite": true,
+   "description": "Structural heuristics (default: the 11 reported in the paper).",
+   "calibration_status": "not_applicable",
+   "provisional": false
+  }
+ ],
+ "default_heuristics": [
+  "num_components",
+  "num_interfaces",
+  "num_connectors",
+  "fan_out_mean",
+  "density",
+  "modularity",
+  "cyclic_component_ratio",
+  "unresolved_dependency_ratio",
+  "unused_interface_ratio",
+  "orphan_components",
+  "propagation_cost"
+ ],
+ "calibrations": [
+  {
+   "id": "icsa2027-embedding",
+   "description": "ICSA 2027 thresholds of the embedding metrics and of the structural graph similarity (embedding-based node matching), computed with in-process sentence-transformers.",
+   "metrics": [
+    "embedding_spec",
+    "embedding_reference",
+    "graph_similarity"
+   ],
+   "models": [
+    "Qwen/Qwen3-Embedding-4B"
+   ],
+   "backend": "st-hf"
+  },
+  {
+   "id": "icsa2027-llm-judge",
+   "description": "ICSA 2027 LLM-judge calibration (in-process llama.cpp and provider APIs).",
+   "metrics": [
+    "llm_judge_spec",
+    "llm_judge_reference"
+   ],
+   "models": [
+    "Qwen3-4B-Q4_K_M",
+    "Qwen3-8B-Q4_K_M",
+    "Qwen3-14B-Q4_K_M",
+    "Qwen3-32B-Q4_K_M",
+    "gemma-3-4b-it-q4_0",
+    "gemma-3-4b-pt-q4_0",
+    "gemma-3-12b-it-q4_0",
+    "gemma-3-12b-pt-q4_0",
+    "gemma-3-27b-it-q4_0",
+    "gemma-3-27b-pt-q4_0",
+    "gemini-3.1-flash-lite",
+    "mistral-large-2512",
+    "gpt-5.2-2025-12-11"
+   ],
+   "backend": null
+  },
+  {
+   "id": "icsa2027-codebleu",
+   "description": "ICSA 2027 CodeBLEU threshold (model-independent).",
+   "metrics": [
+    "codebleu"
+   ],
+   "models": [],
+   "backend": null
+  }
+ ],
+ "judge_model": "qwen3.5-9b",
+ "embedding_model": "embeddinggemma-2",
+ "embedding_backend": "llamacpp-gguf"
+}

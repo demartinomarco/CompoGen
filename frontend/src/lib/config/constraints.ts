@@ -1,0 +1,399 @@
+/**
+ * Client-side mirror of the backend constraint resolver (`uml_generator/domains/constraints.py`,
+ * PLAN §3.5). The backend stays the source of truth (it rejects invalid requests with 422 and reports
+ * coercions as `adjustments`); this module only lets the config panel disable invalid controls, explain
+ * why (rule descriptions come from `GET /v1/capabilities`) and apply the same coercions before sending.
+ */
+import type {
+  Adjustment,
+  AgenticSettings,
+  CapabilitiesResponse,
+  ConstraintRule,
+  DecodingConfig,
+  GenerationRequest,
+  ModelCapabilities,
+  ModelRef,
+  PromptingConfig,
+  Violation,
+} from "$lib/api/schema";
+import type { components } from "$lib/api/types";
+
+type Schemas = components["schemas"];
+
+/** PromptingConfig with every sub-config present (the contract makes them optional). */
+export type FullPrompting = PromptingConfig & {
+  few_shot: Schemas["FewShotConfig"];
+  rag: Schemas["RagConfig"];
+  cot: Schemas["CotConfig"];
+};
+
+/** The configurable part of a generation request (everything but the specification and leak ids). */
+export type GenerationConfig = {
+  model: ModelRef;
+  prompting: FullPrompting;
+  agentic: AgenticSettings;
+  decoding: DecodingConfig;
+};
+
+/** Fills the optional parts of a (possibly partial) request with the defaults. */
+export function normalizeConfig(
+  request: Pick<
+    GenerationRequest,
+    "model" | "prompting" | "agentic" | "decoding"
+  >,
+  caps: CapabilitiesResponse | null | undefined,
+): GenerationConfig {
+  const d = defaultGenerationConfig(caps);
+  const p: Partial<PromptingConfig> = request.prompting ?? {};
+  return {
+    model: request.model ?? d.model,
+    prompting: {
+      ...d.prompting,
+      ...p,
+      few_shot: { ...d.prompting.few_shot, ...p.few_shot },
+      rag: { ...d.prompting.rag, ...p.rag },
+      cot: { ...d.prompting.cot, ...p.cot },
+    },
+    agentic: { ...d.agentic, ...request.agentic },
+    decoding: { ...d.decoding, ...request.decoding },
+  };
+}
+
+export type FieldState = { disabled: boolean; reason?: string; rule?: string };
+
+/** Controls of the config panel that rules can disable. */
+export type ControlId =
+  | "format.chat"
+  | "format.text"
+  | "system_prompt"
+  | "cot"
+  | "agentic"
+  | "gcd";
+
+export const FEW_SHOT_K_MAX_DEFAULT = 3;
+
+const FALLBACK_REASONS: Record<string, string> = {
+  text_only_model:
+    "Text-only (pre-trained) models: no system prompt, no CoT, no agentic mode.",
+  system_prompt_supported:
+    "A system prompt needs chat format and a model that supports system prompts.",
+  cot_requires_thinking:
+    "CoT is native thinking and needs a model with thinking support.",
+  agentic_requires_tools: "Agentic mode needs a model with tool support.",
+  agentic_requires_chat: "Agentic mode needs the chat prompt format.",
+  gcd_requires_llamacpp:
+    "Grammar-constrained decoding only for llama.cpp models with GCD support. API models use grammar prompting instead.",
+  gcd_not_with_cot: "GCD cannot be combined with CoT.",
+  gcd_not_with_agentic: "GCD cannot be combined with agentic mode.",
+  prompt_format_supported: "The model does not support this prompt format.",
+};
+
+export function ruleReason(
+  ruleId: string,
+  rules: ConstraintRule[] | undefined,
+): string {
+  return (
+    rules?.find((r) => r.id === ruleId)?.description ??
+    FALLBACK_REASONS[ruleId] ??
+    ruleId
+  );
+}
+
+export function findModel(
+  caps: Pick<CapabilitiesResponse, "models"> | null | undefined,
+  host: string,
+  model: string,
+): ModelCapabilities | undefined {
+  return caps?.models.find((m) => m.model_host === host && m.model === model);
+}
+
+export function isTextOnly(model: ModelCapabilities): boolean {
+  return !(model.prompt_formats ?? []).includes("chat");
+}
+
+/** Models that can be used for generation (non-embedding). */
+export function generationModels(
+  caps: Pick<CapabilitiesResponse, "models"> | null | undefined,
+): ModelCapabilities[] {
+  return (caps?.models ?? []).filter((m) => !m.embedding);
+}
+
+export function defaultGenerationConfig(
+  caps: CapabilitiesResponse | null | undefined,
+): GenerationConfig {
+  const models = generationModels(caps);
+  const preferred = caps?.defaults?.generation?.model;
+  const model =
+    models.find((m) => m.model === preferred && m.available) ??
+    models.find((m) => m.available) ??
+    models[0];
+  const limits = caps?.limits;
+  const config: GenerationConfig = {
+    model: {
+      host: model?.model_host ?? "llamacpp",
+      model: model?.model ?? "",
+      location: model?.location ?? null,
+    },
+    prompting: {
+      few_shot: {
+        enabled: false,
+        k: 0,
+        selection: null,
+        datasets: null,
+      },
+      rag: {
+        enabled: false,
+        k: Math.min(3, limits?.rag_k_max ?? 5),
+        mode: "lexical",
+        datasets: null,
+        target: "spec",
+      },
+      cot: { enabled: false },
+      grammar_prompting: false,
+      gcd: false,
+      format: null,
+      system_prompt: null,
+    },
+    agentic: { enabled: false, max_iterations: 4, tools: null, metrics: null },
+    decoding: { temperature: null, top_k: null, max_tokens: null, seed: 0 },
+  };
+  return config;
+}
+
+/** Disabled state + reason of every rule-driven control for the current config. */
+export function controlStates(
+  config: GenerationConfig,
+  caps: CapabilitiesResponse | null | undefined,
+): Record<ControlId, FieldState> {
+  const rules = caps?.rules;
+  const enabled: FieldState = { disabled: false };
+  const off = (rule: string): FieldState => ({
+    disabled: true,
+    rule,
+    reason: ruleReason(rule, rules),
+  });
+  const model = findModel(caps, config.model.host, config.model.model);
+  const states: Record<ControlId, FieldState> = {
+    "format.chat": enabled,
+    "format.text": enabled,
+    system_prompt: enabled,
+    cot: enabled,
+    agentic: enabled,
+    gcd: enabled,
+  };
+  if (!model) return states;
+
+  const formats = model.prompt_formats ?? [];
+  const textOnly = isTextOnly(model);
+  const format = effectiveFormat(config, model);
+  if (!formats.includes("chat"))
+    states["format.chat"] = off("prompt_format_supported");
+  if (!formats.includes("text"))
+    states["format.text"] = off("prompt_format_supported");
+
+  if (textOnly) states.system_prompt = off("text_only_model");
+  else if (format !== "chat" || !model.supports_system_prompt)
+    states.system_prompt = off("system_prompt_supported");
+
+  if (textOnly) states.cot = off("text_only_model");
+  else if (!model.supports_thinking) states.cot = off("cot_requires_thinking");
+
+  if (textOnly) states.agentic = off("text_only_model");
+  else if (!model.supports_tools)
+    states.agentic = off("agentic_requires_tools");
+  else if (format !== "chat") states.agentic = off("agentic_requires_chat");
+
+  if (model.model_host !== "llamacpp" || !model.supports_gcd)
+    states.gcd = off("gcd_requires_llamacpp");
+  else if (config.prompting.cot.enabled) states.gcd = off("gcd_not_with_cot");
+  else if (config.agentic.enabled) states.gcd = off("gcd_not_with_agentic");
+
+  return states;
+}
+
+export function effectiveFormat(
+  config: GenerationConfig,
+  model: ModelCapabilities,
+): "chat" | "text" {
+  if (config.prompting.format) return config.prompting.format;
+  return isTextOnly(model) ? "text" : "chat";
+}
+
+/**
+ * Makes the config valid for the selected model and applies the backend coercions.
+ *
+ * Returns a new config and the adjustments made (shown to the user). Invalid options are turned off
+ * (e.g. CoT on a model without thinking, GCD while CoT is on); the §3.5 coercions are applied exactly
+ * as the backend does (RAG + CoT ⇒ few-shot, k = 0 ⇒ few-shot off, selection follows RAG).
+ */
+export function coerceConfig(
+  input: GenerationConfig,
+  caps: CapabilitiesResponse | null | undefined,
+): { config: GenerationConfig; adjustments: Adjustment[] } {
+  const config: GenerationConfig = structuredClone(input);
+  const adjustments: Adjustment[] = [];
+  const rules = caps?.rules;
+  const adjust = (
+    rule: string,
+    field: string,
+    old: unknown,
+    next: unknown,
+    message?: string,
+  ) =>
+    adjustments.push({
+      kind: "adjustment",
+      rule,
+      field,
+      old,
+      new: next,
+      message: message ?? ruleReason(rule, rules),
+    });
+
+  const limits = caps?.limits;
+  const fsMax = limits?.few_shot_k_max ?? FEW_SHOT_K_MAX_DEFAULT;
+  const p = config.prompting;
+  p.few_shot.k = clamp(p.few_shot.k, limits?.few_shot_k_min ?? 0, fsMax);
+  p.rag.k = clamp(p.rag.k, limits?.rag_k_min ?? 1, limits?.rag_k_max ?? 5);
+  config.agentic.max_iterations = clamp(
+    config.agentic.max_iterations,
+    1,
+    limits?.agentic_max_iterations_max ?? 16,
+  );
+
+  const model = findModel(caps, config.model.host, config.model.model);
+  if (model) {
+    config.model.location = model.location;
+    const formats = model.prompt_formats ?? [];
+    if (p.format && formats.length && !formats.includes(p.format)) {
+      adjust("prompt_format_supported", "prompting.format", p.format, null);
+      p.format = null;
+    }
+    const states = controlStates(config, caps);
+    if (p.system_prompt && states.system_prompt.disabled) {
+      adjust(
+        states.system_prompt.rule!,
+        "prompting.system_prompt",
+        true,
+        false,
+      );
+      p.system_prompt = false;
+    }
+    if (p.cot.enabled && states.cot.disabled) {
+      adjust(states.cot.rule!, "prompting.cot.enabled", true, false);
+      p.cot.enabled = false;
+    }
+    if (
+      config.agentic.enabled &&
+      controlStates(config, caps).agentic.disabled
+    ) {
+      adjust(
+        controlStates(config, caps).agentic.rule!,
+        "agentic.enabled",
+        true,
+        false,
+      );
+      config.agentic.enabled = false;
+    }
+    const gcd = controlStates(config, caps).gcd;
+    if (p.gcd && gcd.disabled) {
+      adjust(gcd.rule!, "prompting.gcd", true, false);
+      p.gcd = false;
+    }
+  }
+
+  // §3.5 coercions, identical to resolve_and_validate.
+  const fs = p.few_shot;
+  const rag = p.rag;
+  if (rag.enabled && p.cot.enabled && !fs.enabled) {
+    adjust(
+      "rag_cot_forces_few_shot",
+      "prompting.few_shot.enabled",
+      false,
+      true,
+      "RAG + CoT is run as Few-shot + RAG + CoT.",
+    );
+    fs.enabled = true;
+    if (fs.k === 0) {
+      const k = Math.min(rag.k, fsMax);
+      adjust(
+        "rag_cot_forces_few_shot",
+        "prompting.few_shot.k",
+        0,
+        k,
+        `Few-shot k set to min(rag.k, ${fsMax}) = ${k}.`,
+      );
+      fs.k = k;
+    }
+  }
+  if (fs.enabled && fs.k === 0) {
+    adjust(
+      "few_shot_k_zero",
+      "prompting.few_shot.enabled",
+      true,
+      false,
+      "Few-shot with k = 0 is off.",
+    );
+    fs.enabled = false;
+  }
+  const expected = rag.enabled ? rag.mode : "random";
+  if (fs.selection !== expected) {
+    if (fs.enabled && fs.selection != null) {
+      adjust(
+        "few_shot_selection_follows_rag",
+        "prompting.few_shot.selection",
+        fs.selection,
+        expected,
+        "Few-shot selection is random without RAG and the RAG mode with RAG.",
+      );
+    }
+    fs.selection = expected;
+  }
+  return { config, adjustments };
+}
+
+/** Violations the backend would report (used to block the Generate button). */
+export function validateConfig(
+  config: GenerationConfig,
+  caps: CapabilitiesResponse | null | undefined,
+): Violation[] {
+  const violations: Violation[] = [];
+  if (!caps) return violations;
+  const rules = caps.rules;
+  const v = (rule: string, field: string) =>
+    violations.push({
+      kind: "violation",
+      rule,
+      field,
+      message: ruleReason(rule, rules),
+    });
+  const model = findModel(caps, config.model.host, config.model.model);
+  if (!model) {
+    v("model_known", "model.model");
+    return violations;
+  }
+  if (model.embedding) v("model_can_generate", "model.model");
+  const states = controlStates(config, caps);
+  const p = config.prompting;
+  if (p.format && states[`format.${p.format}`].disabled)
+    v("prompt_format_supported", "prompting.format");
+  if (p.system_prompt && states.system_prompt.disabled)
+    v(states.system_prompt.rule!, "prompting.system_prompt");
+  if (p.cot.enabled && states.cot.disabled)
+    v(states.cot.rule!, "prompting.cot.enabled");
+  if (config.agentic.enabled && states.agentic.disabled)
+    v(states.agentic.rule!, "agentic.enabled");
+  if (p.gcd && states.gcd.disabled) v(states.gcd.rule!, "prompting.gcd");
+  const maxTokens = config.decoding.max_tokens;
+  if (
+    maxTokens != null &&
+    model.context_size != null &&
+    maxTokens > model.context_size
+  )
+    v("max_tokens_within_context", "decoding.max_tokens");
+  return violations;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min;
+  return Math.min(max, Math.max(min, Math.round(value)));
+}

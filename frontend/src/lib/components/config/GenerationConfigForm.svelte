@@ -1,0 +1,501 @@
+<script lang="ts">
+  import * as Select from "$lib/components/ui/select/index.js";
+  import { Slider } from "$lib/components/ui/slider/index.js";
+  import { Input } from "$lib/components/ui/input/index.js";
+  import { Label } from "$lib/components/ui/label/index.js";
+  import { Badge } from "$lib/components/ui/badge/index.js";
+  import { Checkbox } from "$lib/components/ui/checkbox/index.js";
+  import { Separator } from "$lib/components/ui/separator/index.js";
+  import * as Alert from "$lib/components/ui/alert/index.js";
+  import ToggleRow from "./ToggleRow.svelte";
+  import DatasetChecklist from "./DatasetChecklist.svelte";
+  import {
+    coerceConfig,
+    controlStates,
+    findModel,
+    generationModels,
+    type GenerationConfig,
+  } from "$lib/config/constraints";
+  import type {
+    Adjustment,
+    CapabilitiesResponse,
+    DatasetInfo,
+    MetricsCatalog,
+  } from "$lib/api/schema";
+
+  /** Agent tools exposed by the MCP server (PLAN M4); see docs/api-gaps.md (capabilities should list them). */
+  const AGENT_TOOLS = [
+    { id: "search_specifications", label: "Search specifications" },
+    { id: "search_diagrams", label: "Search diagrams" },
+    { id: "evaluate_diagram", label: "Evaluate diagram" },
+    { id: "list_metrics", label: "List metrics" },
+  ];
+
+  let {
+    config = $bindable(),
+    caps,
+    datasets = [],
+    metrics = null,
+  }: {
+    config: GenerationConfig;
+    caps: CapabilitiesResponse | null;
+    datasets?: DatasetInfo[];
+    metrics?: MetricsCatalog | null;
+  } = $props();
+
+  let notes = $state<Adjustment[]>([]);
+
+  const states = $derived(controlStates(config, caps));
+  const model = $derived(
+    findModel(caps, config.model.host, config.model.model),
+  );
+  const models = $derived(generationModels(caps));
+  const groups = $derived([...new Set(models.map((m) => m.group))]);
+  const limits = $derived(caps?.limits);
+  const p = $derived(config.prompting);
+
+  /** Applies a change, then the constraint coercions; reports what was adjusted. */
+  function update(mutate: (draft: GenerationConfig) => void) {
+    const draft = structuredClone($state.snapshot(config)) as GenerationConfig;
+    mutate(draft);
+    const result = coerceConfig(draft, caps);
+    config = result.config;
+    notes = result.adjustments.filter(
+      (a) => a.rule !== "few_shot_selection_follows_rag",
+    );
+  }
+
+  function selectModel(value: string) {
+    const [host, name] = value.split("::");
+    const m = findModel(caps, host, name);
+    update((d) => {
+      d.model = {
+        host: (m?.model_host ?? host) as typeof d.model.host,
+        model: name,
+        location: m?.location ?? null,
+      };
+    });
+  }
+
+  function num(value: string): number | null {
+    if (value.trim() === "") return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  }
+</script>
+
+<div class="grid gap-4 text-sm">
+  <section class="grid gap-2">
+    <Label for="cfg-model">Model</Label>
+    <Select.Root
+      type="single"
+      value="{config.model.host}::{config.model.model}"
+      onValueChange={selectModel}
+    >
+      <Select.Trigger id="cfg-model" class="w-full">
+        <span class="truncate"
+          >{model?.name ?? (config.model.model || "Select a model")}</span
+        >
+      </Select.Trigger>
+      <Select.Content>
+        {#each groups as group (group)}
+          <Select.Group>
+            <Select.GroupHeading class="capitalize">{group}</Select.GroupHeading
+            >
+            {#each models.filter((m) => m.group === group) as m (m.model_host + m.model)}
+              <Select.Item
+                value="{m.model_host}::{m.model}"
+                label={m.name}
+                disabled={!m.available}
+              >
+                <span class="flex w-full items-center justify-between gap-2">
+                  <span class="truncate">{m.name}</span>
+                  <span class="flex gap-1">
+                    {#if m.supports_thinking}<Badge
+                        variant="secondary"
+                        class="text-[10px]">thinking</Badge
+                      >{/if}
+                    {#if m.supports_tools}<Badge
+                        variant="secondary"
+                        class="text-[10px]">tools</Badge
+                      >{/if}
+                    {#if m.unverified}<Badge
+                        variant="outline"
+                        class="text-[10px]">unverified</Badge
+                      >{/if}
+                    {#if !m.available}<Badge
+                        variant="outline"
+                        class="text-[10px]">offline</Badge
+                      >{/if}
+                  </span>
+                </span>
+              </Select.Item>
+            {/each}
+          </Select.Group>
+        {/each}
+      </Select.Content>
+    </Select.Root>
+    {#if model}
+      <p class="text-xs text-muted-foreground">
+        {model.model_host} · {model.location}
+        {#if model.context_size}
+          · {Math.round(model.context_size / 1024)}k context{/if}
+        {#if model.unverified}
+          · capabilities not verified{/if}
+      </p>
+      {#if model.notes}<p class="text-xs text-muted-foreground">
+          {model.notes}
+        </p>{/if}
+    {/if}
+  </section>
+
+  {#if notes.length}
+    <Alert.Root class="py-2">
+      <Alert.Title class="text-xs">Adjusted automatically</Alert.Title>
+      <Alert.Description class="text-xs">
+        <ul class="list-disc pl-4">
+          {#each notes as note, i (i)}<li>{note.message}</li>{/each}
+        </ul>
+      </Alert.Description>
+    </Alert.Root>
+  {/if}
+
+  <Separator />
+  <section class="grid gap-1">
+    <h3
+      class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+    >
+      Prompt
+    </h3>
+    <div class="flex items-center justify-between gap-2 py-1">
+      <Label for="cfg-format">Format</Label>
+      <Select.Root
+        type="single"
+        value={p.format ?? "auto"}
+        onValueChange={(v) =>
+          update(
+            (d) =>
+              (d.prompting.format =
+                v === "auto" ? null : (v as "chat" | "text")),
+          )}
+      >
+        <Select.Trigger id="cfg-format" class="h-8 w-32" size="sm">
+          {p.format ?? "auto"}
+        </Select.Trigger>
+        <Select.Content>
+          <Select.Item value="auto" label="auto">auto</Select.Item>
+          <Select.Item
+            value="chat"
+            label="chat"
+            disabled={states["format.chat"].disabled}>chat</Select.Item
+          >
+          <Select.Item
+            value="text"
+            label="text"
+            disabled={states["format.text"].disabled}>text</Select.Item
+          >
+        </Select.Content>
+      </Select.Root>
+    </div>
+    <ToggleRow
+      id="cfg-system"
+      label="System prompt"
+      hint="Use a system message (default: on when the model supports it)."
+      checked={p.system_prompt ??
+        (!states.system_prompt.disabled &&
+          Boolean(model?.supports_system_prompt))}
+      state={states.system_prompt}
+      onchange={(v) => update((d) => (d.prompting.system_prompt = v))}
+    />
+    <ToggleRow
+      id="cfg-grammar"
+      label="Grammar prompting"
+      hint="Include the PlantUML grammar in the prompt."
+      checked={p.grammar_prompting ?? false}
+      onchange={(v) => update((d) => (d.prompting.grammar_prompting = v))}
+    />
+    <ToggleRow
+      id="cfg-gcd"
+      label="Grammar-constrained decoding"
+      checked={p.gcd ?? false}
+      state={states.gcd}
+      onchange={(v) => update((d) => (d.prompting.gcd = v))}
+    />
+    <ToggleRow
+      id="cfg-cot"
+      label="Chain of thought"
+      hint="Native thinking of the model."
+      checked={p.cot.enabled}
+      state={states.cot}
+      onchange={(v) => update((d) => (d.prompting.cot.enabled = v))}
+    />
+  </section>
+
+  <Separator />
+  <section class="grid gap-1">
+    <h3
+      class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+    >
+      Examples
+    </h3>
+    <ToggleRow
+      id="cfg-fewshot"
+      label="Few-shot"
+      checked={p.few_shot.enabled}
+      onchange={(v) =>
+        update((d) => {
+          d.prompting.few_shot.enabled = v;
+          if (v && d.prompting.few_shot.k === 0) d.prompting.few_shot.k = 1;
+        })}
+    />
+    {#if p.few_shot.enabled}
+      <div class="grid gap-2 pb-2 pl-1">
+        <div class="flex items-center justify-between text-xs">
+          <span>Examples (k)</span><span class="font-mono">{p.few_shot.k}</span>
+        </div>
+        <Slider
+          type="single"
+          value={p.few_shot.k}
+          min={limits?.few_shot_k_min ?? 0}
+          max={limits?.few_shot_k_max ?? 3}
+          step={1}
+          onValueChange={(v: number) =>
+            update((d) => (d.prompting.few_shot.k = v))}
+          aria-label="Few-shot k"
+        />
+        <p class="text-xs text-muted-foreground">
+          Selection: <span class="font-medium"
+            >{p.few_shot.selection ?? "random"}</span
+          >
+          {p.rag.enabled
+            ? "(follows the RAG mode)"
+            : "(random from the dataset; similarity with RAG)"}
+        </p>
+        {#if datasets.length}
+          <DatasetChecklist
+            id="cfg-fs-ds"
+            {datasets}
+            value={p.few_shot.datasets}
+            onchange={(v) => update((d) => (d.prompting.few_shot.datasets = v))}
+          />
+        {/if}
+      </div>
+    {/if}
+    <ToggleRow
+      id="cfg-rag"
+      label="RAG"
+      hint="Retrieve similar systems as reference material."
+      checked={p.rag.enabled}
+      onchange={(v) => update((d) => (d.prompting.rag.enabled = v))}
+    />
+    {#if p.rag.enabled}
+      <div class="grid gap-2 pb-2 pl-1">
+        <div class="flex items-center justify-between gap-2">
+          <Label for="cfg-rag-mode" class="text-xs">Mode</Label>
+          <Select.Root
+            type="single"
+            value={p.rag.mode}
+            onValueChange={(v) =>
+              update(
+                (d) => (d.prompting.rag.mode = v as "lexical" | "semantic"),
+              )}
+          >
+            <Select.Trigger id="cfg-rag-mode" class="h-8 w-32" size="sm"
+              >{p.rag.mode}</Select.Trigger
+            >
+            <Select.Content>
+              <Select.Item value="lexical" label="lexical">lexical</Select.Item>
+              <Select.Item value="semantic" label="semantic"
+                >semantic</Select.Item
+              >
+            </Select.Content>
+          </Select.Root>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <Label for="cfg-rag-target" class="text-xs">Match on</Label>
+          <Select.Root
+            type="single"
+            value={p.rag.target}
+            onValueChange={(v) =>
+              update((d) => (d.prompting.rag.target = v as "spec" | "diagram"))}
+          >
+            <Select.Trigger id="cfg-rag-target" class="h-8 w-32" size="sm"
+              >{p.rag.target}</Select.Trigger
+            >
+            <Select.Content>
+              <Select.Item value="spec" label="spec">spec</Select.Item>
+              <Select.Item value="diagram" label="diagram">diagram</Select.Item>
+            </Select.Content>
+          </Select.Root>
+        </div>
+        <div class="flex items-center justify-between text-xs">
+          <span
+            >Retrieved (k){p.few_shot.enabled
+              ? " — few-shot k applies"
+              : ""}</span
+          >
+          <span class="font-mono">{p.rag.k}</span>
+        </div>
+        <Slider
+          type="single"
+          value={p.rag.k}
+          min={limits?.rag_k_min ?? 1}
+          max={limits?.rag_k_max ?? 5}
+          step={1}
+          disabled={p.few_shot.enabled}
+          onValueChange={(v: number) => update((d) => (d.prompting.rag.k = v))}
+          aria-label="RAG k"
+        />
+        {#if datasets.length}
+          <DatasetChecklist
+            id="cfg-rag-ds"
+            {datasets}
+            value={p.rag.datasets}
+            onchange={(v) => update((d) => (d.prompting.rag.datasets = v))}
+          />
+        {/if}
+      </div>
+    {/if}
+  </section>
+
+  <Separator />
+  <section class="grid gap-1">
+    <h3
+      class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+    >
+      Agentic
+    </h3>
+    <ToggleRow
+      id="cfg-agentic"
+      label="Agentic mode"
+      hint="The model can search and evaluate through tools before answering."
+      checked={config.agentic.enabled}
+      state={states.agentic}
+      onchange={(v) => update((d) => (d.agentic.enabled = v))}
+    />
+    {#if config.agentic.enabled}
+      <div class="grid gap-2 pb-2 pl-1">
+        <div class="flex items-center justify-between text-xs">
+          <span>Max iterations</span><span class="font-mono"
+            >{config.agentic.max_iterations}</span
+          >
+        </div>
+        <Slider
+          type="single"
+          value={config.agentic.max_iterations}
+          min={1}
+          max={limits?.agentic_max_iterations_max ?? 16}
+          step={1}
+          onValueChange={(v: number) =>
+            update((d) => (d.agentic.max_iterations = v))}
+          aria-label="Max iterations"
+        />
+        <span class="text-xs font-medium">Tools</span>
+        {#each AGENT_TOOLS as tool (tool.id)}
+          <div class="flex items-center gap-2">
+            <Checkbox
+              id="cfg-tool-{tool.id}"
+              checked={!config.agentic.tools ||
+                config.agentic.tools.includes(tool.id)}
+              onCheckedChange={(c) =>
+                update((d) => {
+                  const current =
+                    d.agentic.tools ?? AGENT_TOOLS.map((t) => t.id);
+                  const next = c
+                    ? [...new Set([...current, tool.id])]
+                    : current.filter((t) => t !== tool.id);
+                  d.agentic.tools =
+                    next.length === AGENT_TOOLS.length ? null : next;
+                })}
+            />
+            <Label for="cfg-tool-{tool.id}" class="text-xs font-normal"
+              >{tool.label}</Label
+            >
+          </div>
+        {/each}
+        {#if metrics}
+          <span class="mt-1 text-xs font-medium">Metrics the agent may use</span
+          >
+          {#each metrics.metrics.filter((m) => !m.needs_reference) as metric (metric.id)}
+            <div class="flex items-center gap-2">
+              <Checkbox
+                id="cfg-agent-metric-{metric.id}"
+                checked={config.agentic.metrics
+                  ? config.agentic.metrics.includes(metric.id)
+                  : metric.in_default_suite}
+                onCheckedChange={(c) =>
+                  update((d) => {
+                    const current =
+                      d.agentic.metrics ??
+                      metrics.metrics
+                        .filter((m) => m.in_default_suite && !m.needs_reference)
+                        .map((m) => m.id);
+                    d.agentic.metrics = c
+                      ? [...new Set([...current, metric.id])]
+                      : current.filter((x) => x !== metric.id);
+                  })}
+              />
+              <Label
+                for="cfg-agent-metric-{metric.id}"
+                class="text-xs font-normal">{metric.name}</Label
+              >
+            </div>
+          {/each}
+        {/if}
+      </div>
+    {/if}
+  </section>
+
+  <Separator />
+  <section class="grid gap-2">
+    <h3
+      class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+    >
+      Decoding
+    </h3>
+    <div class="grid grid-cols-3 gap-2">
+      <div class="grid gap-1">
+        <Label for="cfg-temp" class="text-xs">Temperature</Label>
+        <Input
+          id="cfg-temp"
+          type="number"
+          step="0.1"
+          min="0"
+          max="2"
+          placeholder="default"
+          class="h-8"
+          value={config.decoding.temperature ?? ""}
+          onchange={(e) =>
+            update(
+              (d) => (d.decoding.temperature = num(e.currentTarget.value)),
+            )}
+        />
+      </div>
+      <div class="grid gap-1">
+        <Label for="cfg-maxtok" class="text-xs">Max tokens</Label>
+        <Input
+          id="cfg-maxtok"
+          type="number"
+          min="1"
+          max={model?.context_size ?? undefined}
+          placeholder="default"
+          class="h-8"
+          value={config.decoding.max_tokens ?? ""}
+          onchange={(e) =>
+            update((d) => (d.decoding.max_tokens = num(e.currentTarget.value)))}
+        />
+      </div>
+      <div class="grid gap-1">
+        <Label for="cfg-seed" class="text-xs">Seed</Label>
+        <Input
+          id="cfg-seed"
+          type="number"
+          class="h-8"
+          value={config.decoding.seed ?? 0}
+          onchange={(e) =>
+            update((d) => (d.decoding.seed = num(e.currentTarget.value) ?? 0))}
+        />
+      </div>
+    </div>
+  </section>
+</div>
