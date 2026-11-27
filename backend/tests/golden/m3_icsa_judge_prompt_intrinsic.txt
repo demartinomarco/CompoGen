@@ -1,0 +1,220 @@
+# Component Diagram Evaluation
+
+The following are examples of *component diagram* binary True/False evaluations.
+The component diagrams under evaluation are generated from *informal specifications* expressed in *natural language*.
+The diagrams, written using the *PlantUML* standard, should represent a possible architectural view of the software system described in the specifications.
+
+The task is to decide whether a candidate PlantUML component diagram is *complete* and *correct* with respect to an input specification.
+
+The evaluation is based on the following:
+- The informal specification expressed in *natural language* describing a software system.
+- A *candidate* component diagram, written in PlantUML, that *should represent* the architecture described by the specification.
+- An evaluation question to assess the correctness and completeness of the candidate diagram.
+
+The expected outcome of the evaluation is:
+- `True`: meaning the diagram is correct and complete.
+- `False`: meaning the diagram is incorrect and/or incomplete.
+No explanation or extra text, labels, or formatting are required.
+
+The **evaluation policy** is the following:
+- Judge semantic architectural fidelity, not superficial textual similarity.
+- The diagram does not need to reproduce the specification literally.
+
+The **evaluation criteria** are the following:
+1. **Components**:
+   - All *essential components* described or clearly implied by the specification must be present.
+   - Components must have coherent roles (e.g., service, storage, external system, controller).
+   - Accept renaming, merging, or splitting if the architectural meaning is preserved.
+   - A component in PlantUML is written as: `[Component Name]`
+2. **Interfaces**:
+   - Essential interfaces (e.g., APIs, provided/required interfaces, interaction points) must be correctly represented when relevant.
+   - Interfaces must be assigned to the correct components (provider vs consumer).
+   - Omit minor interfaces only if this does not change the architectural meaning.
+   - An interface in PlantUML is written as: `Interface_Name_I`
+3. **Relationships**:
+   - All essential relationships between components and interfaces must be present and semantically correct.
+   - Direction must be correct when it encodes responsibility (e.g., provider vs consumer).
+   - The relation `[Component Name] -- Interface_Name_I` means that the component is *exposing* the interface
+  - The relation `[Component Name] --( Interface_Name_I` means that the component is *requiring* the interface
+4. **Completeness**:
+   - The diagram must cover the core architecture described in the specification.
+   - Missing core components, interfaces, or interactions that significantly alter the architectural meaning imply `False`.
+   - Minor omissions that do not change the overall structure or responsibilities are acceptable.
+   - The diagram is complete if all essential architectural elements inferred from the specification are present, even if grouped or abstracted.
+5. **Correctness**:
+   - The diagram must not contradict the specification.
+   - Wrong responsibilities, wrong dependencies, or misleading structure → `False`.
+   - Additional components or relationships that are architecturally reasonable and directly implied by the specification are acceptable; only additions that contradict or substantially distort the specified architecture imply `False`.
+6. **Abstraction and Naming**:
+   - Different levels of abstraction are allowed.
+   - Semantic equivalence is key: if a candidate uses different names but preserves the identical topological structure and responsibilities, it should be considered `True`.
+   - Reject only if abstraction/renaming hides or distorts essential architectural meaning.
+
+
+---
+
+### Input Specification
+
+We want to build an application, KitchenDesigner, that allows users to define the layout of kitchens and to insert in such layouts the furniture and appliances (refrigerators, stoves, dishwashers, etc.) that go in them.
+For simplicity, we consider only rooms that have rectangular shape. Users can define the physical features of the room (length, width, height). Moreover, they can add pieces of furniture and appliances, and move them around. The position of each piece of furniture/appliance is given by the 3D coordinates of the lower left corner of the bottom side of the item, and by its orientation (which is the angle with respect to the x axis, and which can only be a multiple of 90 degrees).
+Users register with the application to be able to store and retrieve their designs. After a user finalizes his/her kitchen design, he/she can ask to have the kitchen delivered to a desired address; in this case, the kitchen is sent to production, and the user is given a probable date of delivery (producing a kitchen can take a few days, or even weeks). For simplicity, we do not consider payment. When the kitchen is ready to be delivered, the user is notified of the confirmed date of delivery.
+The system keeps track of the designs created by users, to identify the most common combinations of pieces of furniture and appliances. Hence, upon request by a user, given a draft layout for the kitchen, the system returns a list of possible pieces of furniture and appliances that might be added to that kitchen.
+
+Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.
+
+
+### Candidate Diagram
+
+```plantuml
+@startuml
+[User] --> Authenticate_I
+[User] --> Kitchen_Designer_I
+[User] --> Kitchen_Designer_I
+[User] --> Kitchen_Designer_I
+[User] --> Kitchen_Designer_I
+[User] --> Kitchen_Designer_I
+[User] --> Kitchen_Designer_I
+[User] --> Kitchen_Designer_I
+@enduml
+```
+
+### Evaluation
+
+Q: Is the candidate diagram correct and complete according to the specification?
+
+A: False
+
+---
+
+### Input Specification
+
+Your company has been tasked to develop a system that handles the admission applications that parents send, on behalf of their children, to the high schools of a metropolitan area. Parents can send admission applications to multiple schools. Before sending an application, they must register their child in the system; the registration includes login credentials (username and password), the personal data of the child (first name, last name, birth date, etc.), the name of at least one parent, contact information (which must include an email address and a phone number), the name of the last school they attended, and the list of grades (which includes the obtained score, from 1 to 10, for each subject). Each application is assigned an identifier by the system, to allow parents to check its status after sending it (which can be "accepted", "rejected", or "not evaluated"). Parents can withdraw applications previously sent. They can also ask the system to be notified by email when the outcome of the evaluation of an application is available.
+School administrators use the system to check the applications sent to their schools and to approve/reject them. In particular, they can retrieve the list of applications sent to their schools that have yet to be evaluated; they can also leave comments on the applications, and they can decide to accept or reject the applications. Administrators can also set a preference to receive a notification, in the form of an email, when a new application is sent to their school.
+
+Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.
+
+
+### Candidate Diagram
+
+```plantuml
+@startuml
+[Parent App] --( Registration_I
+[Parent App] --( Login_I
+[Parent App] --( Application_I
+[Parent App] --( Notification_I
+[Admin App] --( Login_I
+[Admin App] --( Application_I
+[Admin App] --( Notification_I
+[User Manager] -- Registration_I
+[User Manager] -- Login_I
+[User Manager] --( Getter_Setter_I
+[Application Manager] --( Getter_Setter_I
+[Application Manager] -- Application_I
+[Application Manager] --( Notification_I
+[Notification Manager] --( Getter_Setter_I
+[Notification Manager] -- Notification_I
+[Notification Manager] --( Email_I
+[Email Service] -- Email_I
+[Data Handler] -- Getter_Setter_I
+@enduml
+```
+
+### Evaluation
+
+Q: Is the candidate diagram correct and complete according to the specification?
+
+A: True
+
+---
+
+### Input Specification
+
+Copilot is a driver-assistance system that helps car drivers with some autonomous operations: lane keeping, cruise control, and emergency braking. To achieve autonomous capabilities, the car is equipped with a combination of sensors and actuators interacting with the software pieces of Copilot to perceive the environment and make driving decisions. In particular, the vehicle has one or more camera sensors (for visual perception) and one or more Lidar sensors (to measure distances). All sensors collect data and periodically wake up Copilot, which  can then retrieve the data from them. Copilot logs the data and calculates proper commands to be issued to (external) actuators uniquely identified through an alphanumeric ID. A command includes the ID of the target actuator, a set of numeric values (quantities to be actuated) and a timestamp. The car may be equipped with several actuators; for instance, the Braking System (BS) is expected to reduce the cruise speed up to a certain given value.
+Copilot requires the driver to always monitor the driving and be prepared to take control at a moment's notice. The driver can engage (activate) or disengage (deactivate) the autonomous operations at will using hard buttons on the steering wheel. When the autonomous mode is disengaged, Copilot keeps logging data, but it does not issue any commands. When the autonomous mode is engaged, Copilot periodically prompts the driver to take control of the steering wheel by initiating small movements. If the driver responds with a slight movement, the autonomous mode remains engaged. If the driver applies too much force (exceeding a pre-defined threshold), Copilot disengages immediately the autonomous mode. If the driver does not take control of the steering wheel within a certain time frame, Copilot emits an alarm until the driver resumes full control of the car.
+
+All sensors collect data and periodically wake up one or more Copilot components called consumer that can retrieve the data from them. The set of consumers include a simple logger (in charge of storing historical data) and a feature coordinator component. The feature coordinator uses one or more driving features which calculate proper commands to be issued to actuators. The currently foreseen features are: Automated Lane Keeping (ALK), Adaptive Cruise Control (ACC) and Automated Emergency Braking (AEB).
+Based on the commands produced by the driving features, the feature coordinator determines the sequence of commands to be sent to one or more actuators.
+
+Define the architecture of the system through a suitable PlantUML component diagram where the main system components are identified, together with their provided and required interfaces.
+
+
+### Candidate Diagram
+
+```plantuml
+@startuml
+[Sensor Manager] --( Sensor_Data_I
+[Sensor Manager] --( Sensor_Control_I
+[Sensor Manager] --( Sensor_Status_I
+[Sensor Manager] --( Sensor_Event_I
+[Sensor Manager] --( Sensor_Config_I
+[Sensor Manager] --( Sensor_Log_I
+[Sensor Manager] --( Sensor_Alert_I
+[Sensor Manager] --( Sensor_Diagnosis_I
+[Sensor Manager] --( Sensor_Event_Alert_I
+[Sensor Manager] --( Sensor_Event_Command_I
+[Sensor Manager] --( Sensor_Event_Feedback_I
+[Sensor Manager] --( Sensor_Event_Status_I
+[Sensor Manager] --( Sensor_Event_Control_I
+[Sensor Manager] --( Sensor_Event_Configuration_I
+[Sensor Manager] --( Sensor_Event_Log_I
+[Sensor Manager] --( Sensor_Event_Health_I
+[Sensor Manager] --( Sensor_Event_Maintenance_I
+[Sensor Manager] --( Sensor_Event_Calibration_I
+[Sensor Manager] --( Sensor_Event_Diagnosis_I
+[Sensor Manager] --( Sensor_Event_Update_I
+[Sensor Manager] --( Sensor_Event_Upgrade_I
+[Sensor Manager] --( Sensor_Event_Firmware_I
+@enduml
+```
+
+### Evaluation
+
+Q: Is the candidate diagram correct and complete according to the specification?
+
+A: False
+
+
+---
+
+### Input Specification
+
+A high-tech farmer has deployed in her fields a number of sensors measuring the humidity of soil and leaves and a number of cameras that continuously stream images of the plants, with the possibility to zoom in to analyse the status of their leaves and fruits. The sensors and cameras are connected to a central server in the farm to which they transfer data periodically. Moreover, they can be controlled through some programmatic interfaces through which it is possible to change the following parameters:
+    - For sensors: the frequency of data collection.
+    - For cameras: the frequency of image collection, the zoom percentage, the angle of the camera with respect to the nominal position. By changing the zoom percentage and the angle it is possible to collect images from different positions.
+Starting from this situation, the farmer asks you to develop a software system that will be called SmartAgriculture. The system must analyse the humidity data and, based on this, automatically activate/deactivate the irrigation system. Moreover, it must oversee the field using the cameras and alert the farmer when 1) someone or a large animal is in the field, or 2) parasites are present on the leaves.
+The system must be configurable so that it can work properly depending on the specific types of plants, in particular their watering requirements and the type of parasites that attack them.
+
+### Candidate Diagram
+
+```plantuml
+@startuml
+[Farmer App] --( Configuration_I
+[Farmer App] -- Notification_I
+[Configuration System] -- Configuration_I
+[Configuration System] --( Plant_Data_I
+[Configuration System] --( Sensor_Data_I
+[Configuration System] --( Configure_Sensor_I
+[Configuration System] --( Configure_Camera_I
+[Sensor] -- Configure_Sensor_I
+[Sensor] --( Sensor_Data_I
+[Camera] -- Configure_Camera_I
+[Camera] --( Camera_Data_I
+[Alarm System] --( Camera_Data_I
+[Alarm System] --( Plant_Data_I
+[Alarm System] --( Notification_I
+[Alarm System] --( Configure_Camera_I
+[Irrigation Engine] --( Sensor_Data_I
+[Irrigation Engine] --( Plant_Data_I
+[Irrigation Engine] --( Irrigation_Control_I
+[Irrigation System] -- Irrigation_Control_I
+[Storage] -- Sensor_Data_I
+[Storage] -- Camera_Data_I
+[Storage] -- Plant_Data_I
+@enduml
+```
+
+### Evaluation
+
+Q: Is the candidate diagram correct and complete according to the specification?
+
+A:

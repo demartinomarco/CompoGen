@@ -1,29 +1,86 @@
 """Evaluation service (PLAN §3.1, M3): full suite and per-metric endpoints, calibration registry.
 
-Skeleton: ``/health``, ``GET /v1/metrics`` (registry + calibration status of the default models) and typed placeholders.
+Endpoints:
+
+- ``GET /v1/metrics``: the 8 metrics with requirements, calibration status for the default judge/embedding
+  models and the calibrated models;
+- ``POST /v1/evaluate``: the default suite (or the selected metrics), synchronous with per-metric timeouts;
+- ``POST /v1/evaluate/{metric}``: one metric;
+- ``POST /v1/evaluate/jobs`` + ``GET /v1/evaluate/jobs/{id}``: asynchronous evaluation without timeouts;
+- ``GET /v1/calibrations`` (with entries) and ``POST /v1/calibrations/pi`` (aggregate π over decisions).
+
+Only remote LLM/embedding access (``LLAMA_CPP_BASE_URL``); no model weights are loaded (PLAN §1.10). torch is
+used for the graph-similarity matching only.
 
 Run: ``uvicorn uml_generator.services.evaluation.app:app``.
 """
 from __future__ import annotations
 
+import threading
+from typing import Any
+
+from fastapi import Depends, HTTPException
+from fastapi.responses import JSONResponse
+
+from uml_generator.domains.capabilities import ModelCatalog, ModelRole
 from uml_generator.domains.contracts.evaluation import (
+    CALIBRATIONS,
+    EvaluationJob,
     EvaluationReport,
     EvaluationRequest,
     MetricId,
     MetricResult,
     MetricsCatalog,
+    PiRequest,
+    PiResult,
+    find_calibration,
     metrics_catalog,
+    rogan_gladen,
 )
-from fastapi import Depends
-
-from uml_generator.domains.capabilities import ModelCatalog, ModelRole
-from uml_generator.services.common import NOT_IMPLEMENTED, create_service_app, get_model_catalog, not_implemented
+from uml_generator.evaluation_api.engine import EvaluationEngine, EvaluationInputError, JobStore
+from uml_generator.services.common import create_service_app, get_model_catalog
 
 app = create_service_app(
     "evaluation",
     title="CompoGen evaluation service",
     description="Syntactic, semantic and structural metrics with calibrated decisions (PLAN §2.5).",
 )
+
+_ENGINE: Any = None
+_JOBS: Any = None
+_LOCK = threading.Lock()
+
+
+def get_engine():
+    """FastAPI dependency: the process-wide evaluation engine (created on first use)."""
+    global _ENGINE
+    with _LOCK:
+        if _ENGINE is None:
+            get_model_catalog()  # loads the project .env once
+            _ENGINE = EvaluationEngine()
+        return _ENGINE
+
+
+def get_jobs():
+    global _JOBS
+    engine = get_engine()
+    with _LOCK:
+        if _JOBS is None:
+            _JOBS = JobStore(engine)
+        return _JOBS
+
+
+def set_engine(engine: Any) -> None:
+    """Replaces the engine (tests)."""
+    global _ENGINE, _JOBS
+    with _LOCK:
+        _ENGINE = engine
+        _JOBS = None
+
+
+@app.exception_handler(EvaluationInputError)
+async def _input_error(_request: Any, exc: EvaluationInputError) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
 
 
 @app.get("/v1/metrics", response_model=MetricsCatalog, tags=["evaluation"], summary="List the metrics")
@@ -40,20 +97,63 @@ def list_metrics(catalog: ModelCatalog = Depends(get_model_catalog)) -> MetricsC
 @app.post(
     "/v1/evaluate",
     response_model=EvaluationReport,
-    responses=NOT_IMPLEMENTED,
     tags=["evaluation"],
     summary="Run the selected metrics (default suite when none are selected)",
 )
-def evaluate(body: EvaluationRequest) -> EvaluationReport:
-    not_implemented("M3")
+def evaluate(body: EvaluationRequest, engine: Any = Depends(get_engine)) -> EvaluationReport:
+    """Runs the metrics concurrently; a metric over the per-metric timeout is reported as an error."""
+    return engine.evaluate(body)
+
+
+@app.post(
+    "/v1/evaluate/jobs",
+    response_model=EvaluationJob,
+    status_code=202,
+    tags=["evaluation"],
+    summary="Start an asynchronous evaluation",
+)
+def submit_job(body: EvaluationRequest, jobs: Any = Depends(get_jobs)) -> EvaluationJob:
+    return jobs.submit(body)
+
+
+@app.get("/v1/evaluate/jobs/{job_id}", response_model=EvaluationJob, tags=["evaluation"], summary="Poll a job")
+def get_job(job_id: str, jobs: Any = Depends(get_jobs)) -> EvaluationJob:
+    job = jobs.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"Unknown or expired job: {job_id}")
+    return job
 
 
 @app.post(
     "/v1/evaluate/{metric}",
     response_model=MetricResult,
-    responses=NOT_IMPLEMENTED,
     tags=["evaluation"],
     summary="Run a single metric",
 )
-def evaluate_metric(metric: MetricId, body: EvaluationRequest) -> MetricResult:
-    not_implemented("M3")
+def evaluate_metric(metric: MetricId, body: EvaluationRequest, engine: Any = Depends(get_engine)) -> MetricResult:
+    return engine.evaluate_metric(metric, body)
+
+
+@app.get("/v1/calibrations", tags=["evaluation"], summary="Calibration sets with their entries")
+def list_calibrations() -> list[dict[str, Any]]:
+    return [
+        {**c.model_dump(mode="json"), "entries": [e.model_dump(mode="json") for e in c.entries]}
+        for c in CALIBRATIONS
+    ]
+
+
+@app.post("/v1/calibrations/pi", response_model=PiResult, tags=["evaluation"], summary="Aggregate π over decisions")
+def aggregate_pi(body: PiRequest) -> PiResult:
+    """π = clip((rate − FPR)/(TPR − FPR), 0, 1) on the acceptance rate of a set of diagrams."""
+    found = find_calibration(body.metric, model=body.model, backend=body.backend, dataset=body.dataset)
+    if found is None:
+        raise HTTPException(status_code=404, detail="No calibration for this metric/model/backend/dataset.")
+    calibration, entry = found
+    if body.decisions is not None:
+        rate, n = sum(body.decisions) / len(body.decisions), len(body.decisions)
+    else:
+        rate, n = body.acceptance_rate, None
+    return PiResult(
+        metric=body.metric, acceptance_rate=rate, n=n, pi=rogan_gladen(rate, entry.tpr, entry.fpr),
+        calibration_id=calibration.id, calibration=entry,
+    )

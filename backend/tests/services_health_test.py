@@ -61,8 +61,7 @@ def test_generate_rejects_constraint_violation_with_422() -> None:
 
 
 def test_placeholders_return_501() -> None:
-    assert client("evaluation").post("/v1/evaluate", json={"candidate": "@startuml"}).status_code == 501
-    assert client("evaluation").post("/v1/evaluate/syntax", json={"candidate": "@startuml"}).status_code == 501
+    # evaluation endpoints are implemented since M3 (tests/m3_api_test.py)
     assert client("evaluation").get("/v1/metrics").json()["default_heuristics"][0] == "num_components"
     search = client("search")  # implemented in M2 (tests/m2_search_api_test.py); only the mode check here
     assert search.post("/v1/search/diagrams/from-text",
