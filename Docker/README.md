@@ -203,14 +203,21 @@ before the index exists). Every step must therefore be **idempotent**.
 - **A service stays `starting` / `unhealthy`**: `docker compose logs <service>`; `docker inspect
   --format '{{json .State.Health}}' <container>` shows the healthcheck output. `make health` calls every
   `/health` from inside the containers.
-- **`pip` / `npm` can't resolve hosts during the build** (`Temporary failure in name resolution`): the
-  host's bridge-network DNS doesn't work (common with `systemd-resolved` on `127.0.0.53` when the
-  fallback public DNS is blocked). Fix the Docker daemon DNS (`"dns": [...]` in
-  `/etc/docker/daemon.json`), or build on the host network with Buildx Bake, which reads `compose.yaml`
-  directly and accepts the `network.host` entitlement that `docker compose build` can't pass:
-  `COMPOGEN_BUILD_NETWORK=host docker buildx bake -f compose.yaml --allow network.host`
-  (then `docker compose up -d` without `--build`). The same DNS problem also stops the running services
-  from reaching an external LLM endpoint by name.
+- **`pip` / `npm` can't resolve hosts during the build** (`Temporary failure in name resolution`): builds
+  run on Docker's default bridge (`docker0`), while the stack runs on compose's own networks, so the
+  build can fail on a host where the stack itself works. Two common causes:
+  - the default bridge subnet (`172.17.0.0/16`) overlaps a host network (check `ip route` for a more
+    specific `172.17.x` route on another interface): replies to containers then leave through that
+    interface and the default bridge has no outbound traffic at all. Fix: move the bridge, e.g.
+    `"bip": "10.200.0.1/24"` (and, if compose networks also collide, `"default-address-pools"`) in
+    `/etc/docker/daemon.json`, then restart Docker;
+  - DNS only (`systemd-resolved` on `127.0.0.53` and the public fallback DNS blocked): set
+    `"dns": [...]` in `/etc/docker/daemon.json`.
+
+  Workaround without changing the host: build on the host network with Buildx Bake, which reads
+  `compose.yaml` directly and accepts the `network.host` entitlement that `docker compose build` can't
+  pass: `COMPOGEN_BUILD_NETWORK=host docker buildx bake -f compose.yaml --allow network.host`
+  (`make build-hostnet`), then `docker compose up -d` without `--build`.
 - **Elasticsearch exits with `max virtual memory areas vm.max_map_count [65530] is too low`**: on the
   host, `sudo sysctl -w vm.max_map_count=262144` (persist it in `/etc/sysctl.d/`).
 - **Elasticsearch is killed (exit 137)**: raise Docker's memory limit or lower `ELASTICSEARCH_HEAP`.
