@@ -4,7 +4,7 @@
  * Login/logout live in sibling routes because they set/clear the cookie.
  */
 import type { RequestHandler } from "./$types";
-import { gatewayFetch } from "$lib/server/gateway";
+import { gatewayFetch, json } from "$lib/server/gateway";
 
 const PASS_HEADERS = [
   "content-type",
@@ -15,6 +15,20 @@ const PASS_HEADERS = [
   "x-ratelimit-reset",
 ];
 
+/** Handled by sibling routes (they set/clear the session cookie); never proxied. */
+const RESERVED = new Set(["auth/login", "auth/logout"]);
+
+/**
+ * Rebuilds the gateway path from the decoded rest parameter: rejects dot/empty segments (which would
+ * let `..%2F` escape `/v1/` after URL normalization) and re-encodes each segment.
+ */
+function gatewayPath(raw: string): string | null {
+  const segments = raw.split("/");
+  if (segments.some((s) => s === "" || s === "." || s === "..")) return null;
+  if (RESERVED.has(segments.join("/").toLowerCase())) return null;
+  return `/v1/${segments.map(encodeURIComponent).join("/")}`;
+}
+
 const proxy: RequestHandler = async ({
   request,
   params,
@@ -22,6 +36,8 @@ const proxy: RequestHandler = async ({
   locals,
   getClientAddress,
 }) => {
+  const path = gatewayPath(params.path);
+  if (!path) return json({ detail: "Not found." }, 404);
   const method = request.method;
   const hasBody = !["GET", "HEAD", "DELETE"].includes(method);
   const headers: Record<string, string> = {
@@ -37,7 +53,7 @@ const proxy: RequestHandler = async ({
     clientAddress = undefined;
   }
 
-  const upstream = await gatewayFetch(`/v1/${params.path}${url.search}`, {
+  const upstream = await gatewayFetch(`${path}${url.search}`, {
     method,
     headers,
     body: hasBody ? await request.text() : undefined,

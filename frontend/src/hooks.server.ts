@@ -6,7 +6,26 @@ import { SESSION_COOKIE, clearSessionCookie } from "$lib/server/session";
 /** Paths that never need the session (avoids a gateway round-trip per diagram render). */
 const SESSIONLESS = ["/api/render"];
 
+const SAFE_METHODS = ["GET", "HEAD", "OPTIONS"];
+
 export const handle: Handle = async ({ event, resolve }) => {
+  // CSRF defense in depth for the JSON BFF routes (SvelteKit's checkOrigin only covers form
+  // content types; the session cookie is SameSite=Lax). Needs ORIGIN behind a reverse proxy.
+  const origin = event.request.headers.get("origin");
+  if (
+    origin &&
+    origin !== event.url.origin &&
+    event.url.pathname.startsWith("/api/") &&
+    !SAFE_METHODS.includes(event.request.method)
+  ) {
+    return new Response(
+      JSON.stringify({ detail: "Cross-origin request blocked." }),
+      {
+        status: 403,
+        headers: { "content-type": "application/json" },
+      },
+    );
+  }
   event.locals.token = null;
   event.locals.session = ANONYMOUS_SESSION;
 

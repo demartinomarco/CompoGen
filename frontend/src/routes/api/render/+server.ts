@@ -9,6 +9,13 @@ import { encodePlantUml } from "$lib/server/plantuml";
 
 const MAX_SOURCE = 64_000;
 
+/**
+ * Preprocessor directives that make the PlantUML server read files, URLs or its environment
+ * (SSRF / secret disclosure through the rendered image). Component diagrams never need them.
+ */
+const UNSAFE_DIRECTIVE =
+  /^\s*!(include\w*|import)\b|!theme\s+\S+\s+from\b|%(getenv|load_json|file_exists|dirpath|filename|get_all_stdlib)\b/im;
+
 export const POST: RequestHandler = async ({ request, fetch }) => {
   const { source } = (await request.json().catch(() => ({}))) as {
     source?: unknown;
@@ -20,6 +27,15 @@ export const POST: RequestHandler = async ({ request, fetch }) => {
     return json(
       { detail: "The diagram is too large to render." },
       { status: 413 },
+    );
+  }
+  if (UNSAFE_DIRECTIVE.test(source)) {
+    return json(
+      {
+        detail:
+          "The diagram uses PlantUML includes or environment functions, which are not rendered. Use the Graph view.",
+      },
+      { status: 422 },
     );
   }
   const server = plantumlServerUrl();
@@ -50,6 +66,10 @@ export const POST: RequestHandler = async ({ request, fetch }) => {
       headers: {
         "content-type": "image/svg+xml; charset=utf-8",
         "cache-control": "private, max-age=300",
+        // Same-origin SVG: never let it run scripts if opened directly.
+        "content-security-policy":
+          "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        "x-content-type-options": "nosniff",
       },
     });
   } catch {
