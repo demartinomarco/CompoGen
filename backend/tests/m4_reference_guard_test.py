@@ -101,6 +101,8 @@ def _presenter_edits(text: str) -> dict[str, str]:
         "other arrows": text.replace(" --( ", " ..> ").replace(" -- ", " - "),
         "interface naming": re.sub(r"(\w+)_I\b", lambda m: "I" + m.group(1).replace("_", ""), text),
         "every component renamed": renamed,
+        "aliases, padded": "\n".join([*aliased.splitlines()[:-1],
+                                      *(f"[Extra {k}] --( Extra_{k % 7}_I" for k in range(30)), "@enduml"]),
     }
 
 

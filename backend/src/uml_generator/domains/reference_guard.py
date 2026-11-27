@@ -10,7 +10,8 @@ Two checks, either one is a match:
 
 1. **Text.** Lowercase, drop markdown fences, ``@startuml`` / ``@enduml``, comments and all whitespace,
    then compare the sets of lines and of token 3-grams by containment (both directions; the smaller side
-   must have at least ``MIN_LINES`` lines / ``MIN_TRIGRAMS`` 3-grams). Match at ``TEXT_THRESHOLD``.
+   must have at least ``MIN_LINES`` lines / ``MIN_TRIGRAMS`` 3-grams); the normalised relation pairs of the
+   structural check (below, ``MIN_EDGES``) count as a third set. Match at ``TEXT_THRESHOLD``.
 2. **Structure.** Read the relations leniently (aliases resolved; notes, skinparams etc. skipped), normalise
    names (lowercase alphanumerics, interface markers dropped) and keep unordered ``{kind:name, kind:name}``
    pairs (direction / arrow style ignored). Renamed reference nodes are mapped back by shared neighbours
@@ -36,6 +37,7 @@ STRUCTURE_THRESHOLD = 0.5
 MIN_LINES = 3
 MIN_TRIGRAMS = 6
 MIN_TRIPLES = 2
+MIN_EDGES = 4
 ALIGN_MIN_SHARED = 2
 ALIGN_ROUNDS = 3
 
@@ -214,9 +216,11 @@ class Fingerprint:
 
 
 def similarity(reference: Fingerprint, other: Fingerprint) -> tuple[float, float]:
-    """(text score, structural score) of two diagrams."""
+    """(containment score, structural score) of two diagrams. Containment also covers the normalised relation
+    pairs, so a copy padded with invented relations (Jaccard diluted) is still caught."""
     text = max(_containment(reference.lines, other.lines, MIN_LINES),
-               _containment(reference.trigrams, other.trigrams, MIN_TRIGRAMS))
+               _containment(reference.trigrams, other.trigrams, MIN_TRIGRAMS),
+               _containment(reference.edges, other.edges, MIN_EDGES))
     return text, jaccard(aligned(reference.edges, other.edges), other.edges)
 
 

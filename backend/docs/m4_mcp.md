@@ -227,7 +227,8 @@ check fires:
 
 1. **Text:** lowercase; drop markdown fences, `@startuml`/`@enduml`, `'` and `/' '/` comments and all
    whitespace; compare the sets of lines and of token 3-grams by containment (shared fraction of the smaller
-   side, which must have ≥ 3 lines / ≥ 6 3-grams). Match at **0.75**.
+   side, which must have ≥ 3 lines / ≥ 6 3-grams); the normalised relation pairs of the structural check
+   (≥ 4) count as a third set, so a copy padded with invented relations is caught too. Match at **0.75**.
 2. **Structure:** read the relations leniently (any line `A <arrow> B`: `[C]`, `() I`, `"N"`, bare words and
    aliases declared with `component "N" as A` / `interface "N" as A`; notes, skinparams, packages and other
    lines are skipped), normalise names (lowercase alphanumerics; interface markers `_I`, `I…`, `Interface`
@@ -239,8 +240,8 @@ check fires:
 
 Thresholds come from the bundled data (109 diagrams, all variants, every pair of **different** items;
 `tests/m4_reference_guard_test.py` re-measures them): the maximum text score is **0.48** (two exam editions of
-the same course share interface lines) and the maximum structural score is **0.24** (0.125 before the
-neighbour mapping).
+the same course share interface lines; relation-pair containment alone: 0.22) and the maximum structural
+score is **0.24** (0.125 before the neighbour mapping).
 
 Where it runs:
 
@@ -255,7 +256,8 @@ Where it runs:
 Tests: exact copy, fenced copy, shuffled lines, the stored `rename` / `shuffle_rename` variants, whitespace /
 comment / case changes, a lightly edited copy (one component renamed, one relation dropped, one added), an
 unparsable copy and presenter edits (notes / skinparams, component aliases, swapped sides, other arrow styles,
-`ILogin`-style interface names, every component renamed) are rejected; an unrelated diagram and the closest different item (another exam of the same
+`ILogin`-style interface names, every component renamed, a disguised copy padded with 30 invented
+relations) are rejected; an unrelated diagram and the closest different item (another exam of the same
 course) are accepted.
 
 **Limitation:** both checks work on names, lines and neighbourhoods. A heavily rewritten copy evades them:
