@@ -71,6 +71,17 @@ x-gateway-env: &gateway-env
   RATE_LIMIT_AUTH: ${RATE_LIMIT_AUTH:-10/minute}
   GENERATION_TIMEOUT_SECONDS: ${GENERATION_TIMEOUT_SECONDS:-600}
   SERVICE_TIMEOUT_SECONDS: ${SERVICE_TIMEOUT_SECONDS:-120}
+  MAX_REQUEST_BYTES: ${MAX_REQUEST_BYTES:-}
+
+# Search service settings (M2): the search service and the init-search job.
+x-search-env: &search-env
+  SEARCH_INDEX_PREFIX: ${SEARCH_INDEX_PREFIX:-}
+  SEARCH_EMBEDDING_MODEL: ${SEARCH_EMBEDDING_MODEL:-}
+  SEARCH_STRUCTURAL_CANDIDATES: ${SEARCH_STRUCTURAL_CANDIDATES:-}
+  SEARCH_STRUCTURAL_STEPS: ${SEARCH_STRUCTURAL_STEPS:-}
+  SEARCH_STRUCTURAL_TIMEOUT_S: ${SEARCH_STRUCTURAL_TIMEOUT_S:-}
+  SEARCH_STRUCTURAL_WORKERS: ${SEARCH_STRUCTURAL_WORKERS:-}
+  EMBEDDING_CACHE_PATH: /data/embedding-cache/search.sqlite
 
 x-python-service: &python-service
   restart: unless-stopped
@@ -202,8 +213,7 @@ services:
       args:
         COMPOGEN_CODE_VERSION: ${COMPOGEN_CODE_VERSION:-unknown}
     environment:
-      <<: *backend-env
-      EMBEDDING_CACHE_PATH: /data/embedding-cache/search.sqlite
+      <<: [*backend-env, *search-env]
     volumes:
       - embedding-cache:/data/embedding-cache
     networks: [services, data]
@@ -262,8 +272,7 @@ services:
     command:
       - uml_generator.tools.build_search_index     # Elasticsearch indices + alias (M2)
     environment:
-      <<: *backend-env
-      EMBEDDING_CACHE_PATH: /data/embedding-cache/search.sqlite
+      <<: [*backend-env, *search-env]
     volumes:
       - ./Docker/init/run-steps.sh:/opt/compogen/run-steps.sh:ro
       - embedding-cache:/data/embedding-cache

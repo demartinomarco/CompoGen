@@ -55,13 +55,15 @@ documented list. What matters for Docker:
 | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY` | API models; providers without a key are hidden |
 | `DEFAULT_{GENERATION,JUDGE,EMBEDDING}_MODEL`, `COMPOGEN_MODEL*` | model catalog (PLAN §3.6) |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | database; `DATABASE_URL` is derived from them in compose |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ALLOW_REGISTRATION`, `SESSION_*`, `RATE_LIMIT_*`, `GATEWAY_AUTO_MIGRATE`, `*_TIMEOUT_SECONDS` | gateway (M5); set only on `api` and `init-db` (`x-gateway-env`) |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ALLOW_REGISTRATION`, `SESSION_*`, `RATE_LIMIT_*`, `GATEWAY_AUTO_MIGRATE`, `*_TIMEOUT_SECONDS`, `MAX_REQUEST_BYTES` | gateway (M5); set only on `api` and `init-db` (`x-gateway-env`). A placeholder `ADMIN_PASSWORD` (e.g. `change-me`) is refused (no admin is created) and a placeholder `SESSION_SECRET` is logged as a warning: set real values |
+| `SEARCH_INDEX_PREFIX`, `SEARCH_EMBEDDING_MODEL`, `SEARCH_STRUCTURAL_*` | search (M2); set on `search` and `init-search` (`x-search-env`). Compose always uses the Elasticsearch backend |
 | `FORWARDED_ALLOW_IPS` | proxies whose `X-Forwarded-For` the api trusts (uvicorn proxy headers are on; compose default `*`, the api isn't published) |
 | `RETRIEVAL_EMBEDDING_MODEL`, `GENERATION_SEARCH_SERVICE_URL` | generation (M1): retrieval embedding model; an empty `GENERATION_SEARCH_SERVICE_URL` switches generation to in-process retrieval |
 | `COMPOGEN_CODE_VERSION` | code version baked into the Python images (build arg; `make` passes the commit sha, default `unknown`) |
 | `PUBLIC_GITHUB_URL`, `PUBLIC_PROJECT_URL`, `PUBLIC_DOCS_URL` | top-bar links (empty = disabled) |
 | `WEB_BIND_ADDRESS`, `WEB_PORT`, `WEB_ORIGIN` | where `web` is published and its public URL (adapter-node `ORIGIN`) |
 | `ELASTICSEARCH_HEAP` | Elasticsearch JVM heap (default `512m`) |
+| `ELASTICSEARCH_DISK_THRESHOLD_ENABLED` | Elasticsearch disk watermarks (default `true`; `false` keeps a dev node writable on a nearly full disk) |
 | `COMPOGEN_IMAGE_PREFIX`, `COMPOGEN_IMAGE_TAG` | image names: `<prefix>/<service>:<tag>` |
 | `COMPOGEN_BUILD_NETWORK` | `host` to build with the host network (see troubleshooting) |
 
@@ -148,6 +150,7 @@ docker compose -f compose.yaml -f Docker/compose.local-llm.yaml -f Docker/compos
     `generation` (`GENERATION_REQUIREMENT_GROUPS`), evaluation: `evaluation`, search: `search`, mcp: `mcp`.
     A Dockerfile's `REQUIREMENT_GROUPS` build argument takes any list of `backend/requirements/*.txt`
     names.
+  - search: torch from the PyTorch CPU index too (structural re-rank with `isographs`).
   - evaluation: torch from the PyTorch CPU index (no CUDA wheels), the ICSA calibration tables
     extracted from `backend/results.tar.gz` into `/app/results` (`results/evaluation/calibration_*.csv`,
     `results/icsa2027/calibration_selection.csv`, `results/generation/eval_heuristics_groundtruth.csv`),

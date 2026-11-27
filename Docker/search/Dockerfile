@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1
 #
 # search: specification / diagram search over Elasticsearch (PLAN §3.1, M2).
+# The structural re-rank needs torch + isographs (requirements/search.txt): torch comes from the PyTorch
+# CPU index (no CUDA wheels), as in the evaluation image.
 #
 # Build context: backend/; named build context `python-base` (Docker/python-base/Dockerfile, wired by
 # compose). The api, generation, search and mcp Dockerfiles share this layout; only the header,
@@ -20,7 +22,7 @@ RUN pip wheel --no-deps --no-build-isolation --wheel-dir /wheel /src
 # --- wheels of the extra dependency groups (git for git+https requirements lives only here) ----------
 FROM python-base AS deps
 ARG REQUIREMENT_GROUPS="search"
-ARG PIP_EXTRA_INDEX_URL=""
+ARG PIP_EXTRA_INDEX_URL="https://download.pytorch.org/whl/cpu"
 RUN apt-get update && apt-get install -y --no-install-recommends git \
  && rm -rf /var/lib/apt/lists/*
 # /wheels/requirements.txt lists the groups' requirements with direct references (`name @ git+...`)
