@@ -3,11 +3,12 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field
 
 from uml_generator.domains.contracts.common import ContractModel
+from uml_generator.domains.contracts.evaluation import EvaluationReport
 from uml_generator.domains.contracts.generation import GenerationRecord
 
 
@@ -22,16 +23,27 @@ class FeedbackRating(str, Enum):
 
 
 class FeedbackCreate(ContractModel):
+    """Feedback on a generation or evaluation (logged-in, authorized users only).
+
+    ``target_id`` is the id of a saved generation/evaluation of the user (the feedback is then linked to it
+    and the gateway snapshots its configuration), or any client-side id of an unsaved result, in which case
+    ``snapshot`` must carry what the feedback refers to (e.g. the resolved config and the diagram).
+    """
+
     target_type: FeedbackTargetType
-    target_id: str
+    target_id: str = Field(min_length=1, max_length=128)
     rating: FeedbackRating
     comment: str | None = Field(default=None, max_length=4000)
+    snapshot: dict[str, Any] | None = Field(
+        default=None, description="Configuration/result snapshot for unsaved targets (ignored for saved ones)."
+    )
 
 
 class Feedback(FeedbackCreate):
     id: str
     user_id: str
     created_at: datetime
+    linked: bool = Field(default=False, description="The target is a saved generation/evaluation of the user.")
 
 
 # --- users / auth -----------------------------------------------------------------------------------
@@ -72,6 +84,17 @@ class SessionInfo(ContractModel):
 
     user: UserPublic | None = None
     can_save: bool = Field(description="False for anonymous and unauthorized users.")
+    expires_at: datetime | None = Field(default=None, description="Session expiry (sliding), when logged in.")
+
+
+class LoginResponse(SessionInfo):
+    """Response of ``POST /v1/auth/login``: the session info plus the opaque session token.
+
+    The SvelteKit BFF keeps ``token`` in an httpOnly cookie and sends it to the API as
+    ``Authorization: Bearer <token>``; it is never exposed to browser JavaScript.
+    """
+
+    token: str
 
 
 # --- saved data ---------------------------------------------------------------------------------------
@@ -93,8 +116,65 @@ class GenerationSummary(ContractModel):
     source_item_id: str | None = None
 
 
+class GenerationRename(ContractModel):
+    """Body of ``PATCH /v1/generations/{id}``."""
+
+    name: str = Field(min_length=1, max_length=200)
+
+
 class GenerationListQuery(ContractModel):
     sort: Literal["date", "title"] = "date"
     order: Literal["asc", "desc"] = "desc"
     page: int = Field(default=1, ge=1)
     page_size: int = Field(default=20, ge=1, le=100)
+
+
+class EvaluationSave(ContractModel):
+    """Save an evaluation report (``POST /v1/evaluations``), standalone or linked to a saved generation."""
+
+    report: EvaluationReport
+    generation_id: str | None = Field(default=None, description="Saved generation of the same user.")
+
+
+class SavedEvaluation(ContractModel):
+    """A saved evaluation (``GET /v1/evaluations/{id}``); ``report.id`` equals ``id``."""
+
+    id: str
+    created_at: datetime
+    generation_id: str | None = None
+    report: EvaluationReport
+
+
+class EvaluationSummary(ContractModel):
+    id: str
+    created_at: datetime
+    generation_id: str | None = None
+    source_item_id: str | None = None
+    reference_item_id: str | None = None
+    reference_diagram_id: str | None = None
+    has_reference_text: bool = False
+    metrics: list[str] = Field(default_factory=list, description="Metric ids in the report.")
+    calibration_version: str | None = None
+
+
+class EvaluationListQuery(ContractModel):
+    generation_id: str | None = None
+    order: Literal["asc", "desc"] = "desc"
+    page: int = Field(default=1, ge=1)
+    page_size: int = Field(default=20, ge=1, le=100)
+
+
+# --- datasets ---------------------------------------------------------------------------------------
+
+
+class DatasetItemInfo(ContractModel):
+    id: str = Field(description="`<dataset>_<item>`")
+    name: str
+    base_diagram_ids: list[str] = Field(description="Base diagram ids (`v<N>_base`); two for SE II items.")
+
+
+class DatasetInfo(ContractModel):
+    """Response item of ``GET /v1/datasets`` (seeded from ``resources/data``; for the demo picker)."""
+
+    name: str
+    items: list[DatasetItemInfo]

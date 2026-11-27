@@ -71,8 +71,8 @@ def test_placeholders_return_501() -> None:
     assert search.get("/v1/items/se2_exams_x").status_code == 501
     api = client("api")
     assert api.post("/v1/feedback", json={"target_type": "generation", "target_id": "g",
-                                          "rating": "down"}).status_code == 501
-    assert api.get("/v1/generations", params={"sort": "title"}).status_code == 501
+                                          "rating": "down"}).status_code == 401  # M5: login required
+    assert api.get("/v1/generations", params={"sort": "title"}).status_code == 401  # M5: login required
 
 
 def test_export_openapi(tmp_path) -> None:
