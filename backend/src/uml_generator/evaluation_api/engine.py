@@ -47,6 +47,7 @@ from uml_generator.domains.contracts.evaluation import (
     find_calibration,
     rogan_gladen,
 )
+from uml_generator.env import redact
 from uml_generator.evaluation_api.metrics import METRIC_FUNCTIONS, MetricConfig, MetricOutcome
 from uml_generator.evalutation.plantuml_parser.errors import ParserError
 
@@ -419,8 +420,9 @@ class EvaluationEngine:
             return MetricResult(**base, status=MetricStatus.ERROR, model=model,
                                 error=f"The candidate does not parse: {exc.message}")
         except Exception as exc:
-            logger.exception("Metric %s failed", metric.value)
-            return MetricResult(**base, status=MetricStatus.ERROR, model=model, error=f"{type(exc).__name__}: {exc}")
+            message = f"{type(exc).__name__}: {redact(str(exc))}"
+            logger.error("Metric %s failed: %s", metric.value, message)  # no traceback: client errors quote URLs
+            return MetricResult(**base, status=MetricStatus.ERROR, model=model, error=message)
 
         result = self._build_result(metric, resolved, outcomes, model)
         result.details["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 1)
@@ -595,6 +597,9 @@ class JobStore:
         self._executor.submit(self._run, job.id, request)
         return job
 
+    def shutdown(self) -> None:
+        self._executor.shutdown(wait=False, cancel_futures=True)
+
     def get(self, job_id: str) -> EvaluationJob | None:
         with self._lock:
             return self._jobs.get(job_id)
@@ -610,7 +615,7 @@ class JobStore:
             report = self._engine.evaluate(request, timeout=False)
             self._update(job_id, status=EvaluationJobStatus.DONE, report=report, finished_at=datetime.now(timezone.utc))
         except Exception as exc:
-            self._update(job_id, status=EvaluationJobStatus.ERROR, error=f"{type(exc).__name__}: {exc}",
+            self._update(job_id, status=EvaluationJobStatus.ERROR, error=f"{type(exc).__name__}: {redact(str(exc))}",
                          finished_at=datetime.now(timezone.utc))
 
     def _expire(self) -> None:

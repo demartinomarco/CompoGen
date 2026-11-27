@@ -78,6 +78,22 @@ def set_engine(engine: Any) -> None:
         _JOBS = None
 
 
+def _shutdown() -> None:
+    """Stops the engine's threads and the graph-similarity worker processes."""
+    import sys
+
+    if _ENGINE is not None:
+        _ENGINE.shutdown()
+    if _JOBS is not None:
+        _JOBS.shutdown()
+    graph_pool = sys.modules.get("uml_generator.evaluation_api.graph_pool")  # torch only if it was used
+    if graph_pool is not None:
+        graph_pool.shutdown_graph_pool()
+
+
+app.add_event_handler("shutdown", _shutdown)
+
+
 @app.exception_handler(EvaluationInputError)
 async def _input_error(_request: Any, exc: EvaluationInputError) -> JSONResponse:
     return JSONResponse(status_code=422, content={"detail": str(exc)})

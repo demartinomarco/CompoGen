@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, model_validator
 
@@ -323,17 +323,25 @@ def default_suite(has_reference: bool) -> list[MetricId]:
     ]
 
 
+MAX_DIAGRAM_CHARS = 50_000
+"""Size limit of candidate / reference diagrams (the expert diagrams are at most ~2.3k characters; graph
+matching cost grows quadratically with the number of nodes)."""
+MAX_SPECIFICATION_CHARS = 100_000
+"""Size limit of a specification (the dataset's longest is ~5.2k characters)."""
+
+
 class ReferenceInput(ContractModel):
     """A reference diagram: either a dataset diagram (item + diagram id) or free PlantUML text."""
 
-    item_id: str | None = None
+    item_id: str | None = Field(default=None, max_length=256)
     diagram_id: str | None = Field(
         default=None,
+        max_length=128,
         description="A base diagram of the item (e.g. `v0_base`). When omitted, the candidate is compared "
         "with every base diagram of the item and the best score is reported (ICSA rule: a diagram matching "
         "either expert diagram is accepted).",
     )
-    text: str | None = None
+    text: str | None = Field(default=None, min_length=1, max_length=MAX_DIAGRAM_CHARS)
 
     @model_validator(mode="after")
     def _one_source(self) -> "ReferenceInput":
@@ -345,14 +353,16 @@ class ReferenceInput(ContractModel):
 
 
 class EvaluationRequest(ContractModel):
-    candidate: str = Field(min_length=1, description="PlantUML of the diagram to evaluate.")
-    specification: str | None = Field(default=None, description="Required by intrinsic semantic metrics.")
-    source_item_id: str | None = None
+    candidate: str = Field(min_length=1, max_length=MAX_DIAGRAM_CHARS, description="PlantUML of the diagram to evaluate.")
+    specification: str | None = Field(
+        default=None, max_length=MAX_SPECIFICATION_CHARS, description="Required by intrinsic semantic metrics."
+    )
+    source_item_id: str | None = Field(default=None, max_length=256)
     reference: ReferenceInput | None = None
     metrics: list[MetricId] | None = Field(default=None, description="None = default suite.")
-    judge_model: str | None = Field(default=None, description="Catalog model id; None = default judge.")
-    embedding_model: str | None = Field(default=None, description="None = default embedding model.")
-    heuristics: list[str] | Literal["default", "all"] = "default"
+    judge_model: str | None = Field(default=None, max_length=256, description="Catalog model id; None = default judge.")
+    embedding_model: str | None = Field(default=None, max_length=256, description="None = default embedding model.")
+    heuristics: Annotated[list[str], Field(max_length=200)] | Literal["default", "all"] = "default"
     options: "EvaluationOptions | None" = Field(default=None, description="Latency/accuracy trade-offs.")
 
 
@@ -437,7 +447,7 @@ class PiRequest(ContractModel):
     model: str | None = None
     backend: CalibrationBackend | None = CalibrationBackend.LLAMACPP_GGUF
     dataset: str = "all"
-    decisions: list[bool] | None = Field(default=None, description="Per-diagram decisions.")
+    decisions: list[bool] | None = Field(default=None, max_length=1_000_000, description="Per-diagram decisions.")
     acceptance_rate: float | None = Field(default=None, ge=0, le=1, description="Or the acceptance rate.")
 
     @model_validator(mode="after")

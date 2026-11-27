@@ -10,7 +10,9 @@ Variables already set in the process environment always win over the file.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import find_dotenv, load_dotenv
 
@@ -110,3 +112,25 @@ def endpoint_identity(base_url: str) -> str:
     if not path.endswith("/v1"):
         path += "/v1"
     return f"{host}{path}"
+
+
+_URL_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*://[^\s'\"<>()\[\]]+")
+_HOST_KWARG_RE = re.compile(r"host=(['\"])[^'\"]*\1")
+_SECRET_VARIABLE_RE = re.compile(r"(_URL|_KEY|_TOKEN|_SECRET|_PASSWORD)$")
+
+
+def redact(message: str) -> str:
+    """Removes URLs, ``host='…'`` fragments and the values of secret-looking env variables from an error
+    message: client exceptions (``requests``, ``openai``) quote endpoint URLs, and error events and
+    responses reach browsers."""
+    for name, value in os.environ.items():
+        if not value or not _SECRET_VARIABLE_RE.search(name):
+            continue
+        secrets = [value]
+        if name.endswith("_URL"):
+            secrets.append(urlsplit(value if "://" in value else f"//{value}").hostname or "")
+        for secret in secrets:
+            if len(secret) >= 4 and secret in message:
+                message = message.replace(secret, "<redacted>")
+    message = _URL_RE.sub("<url>", message)
+    return _HOST_KWARG_RE.sub("host=<redacted>", message)

@@ -171,9 +171,10 @@ def make_judge(
         registry: Client registry (defaults to the process-wide one from the environment).
         prompt_formats: Formats the model supports (catalog).
         supports_gcd: Whether the endpoint accepts a grammar for this model.
-        prompt_format: Judge prompt format. Default for llama.cpp models: the text (completion) prompt when
-            the model supports it, as the ICSA Qwen3 judges (``make_local_family_eval_config``: no ``-it-``
-            in the name → text), otherwise the chat prompt.
+        prompt_format: Judge prompt format. Default for llama.cpp models: the ICSA rule of
+            ``make_local_family_eval_config`` (chat for instruction-tuned ``-it-`` models, text otherwise, so
+            the ICSA judge calibrations stay valid), falling back to the other format when the catalog says
+            the model does not support it.
 
     Raises:
         ValueError: For hosts without remote support (identity) or without a configured client.
@@ -182,10 +183,9 @@ def make_judge(
     registry = registry or get_provider_registry()
     if host == ModelHost.LLAMACPP:
         if prompt_format is None:
-            prompt_format = (
-                PromptFormat.TEXT if prompt_formats is None or PromptFormat.TEXT in prompt_formats
-                else PromptFormat.CHAT
-            )
+            prompt_format = PromptFormat.CHAT if "-it-" in model else PromptFormat.TEXT
+            if prompt_formats and prompt_format not in prompt_formats:
+                prompt_format = PromptFormat.TEXT if prompt_format == PromptFormat.CHAT else PromptFormat.CHAT
         config = make_llamacpp_judge_config(model, prompt_format=prompt_format, gcd=supports_gcd)
     elif host in (ModelHost.OPENAI, ModelHost.GEMINI, ModelHost.MISTRAL):
         config = replace(make_remote_eval_config(host, model))

@@ -25,7 +25,6 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 
 from uml_generator.domains.capabilities import ModelCatalog, ModelRole, get_catalog
 from uml_generator.domains.config_mapping import to_model_config, to_prompting_options
@@ -80,6 +79,7 @@ from uml_generator.domains.models import (
     PromptingOptions,
     TaskType,
 )
+from uml_generator.env import redact  # noqa: F401 (re-exported)
 from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
 from uml_generator.inference.prompt_serialization import prompt_request_as_dict
 from uml_generator.prompts.few_shot import ExampleReference
@@ -175,28 +175,6 @@ def template_hashes(prompt_builder: Any) -> dict[str, str]:
         if path.is_file():
             hashes[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
     return hashes
-
-
-_URL_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*://[^\s'\"<>()\[\]]+")
-_HOST_KWARG_RE = re.compile(r"host=(['\"])[^'\"]*\1")
-_SECRET_VARIABLE_RE = re.compile(r"(_URL|_KEY|_TOKEN|_SECRET|_PASSWORD)$")
-
-
-def redact(message: str) -> str:
-    """Removes URLs, ``host='…'`` fragments and the values of secret-looking env variables from an error
-    message: client exceptions (``requests``, ``openai``) quote endpoint URLs, and error events and
-    responses reach browsers."""
-    for name, value in os.environ.items():
-        if not value or not _SECRET_VARIABLE_RE.search(name):
-            continue
-        secrets = [value]
-        if name.endswith("_URL"):
-            secrets.append(urlsplit(value if "://" in value else f"//{value}").hostname or "")
-        for secret in secrets:
-            if len(secret) >= 4 and secret in message:
-                message = message.replace(secret, "<redacted>")
-    message = _URL_RE.sub("<url>", message)
-    return _HOST_KWARG_RE.sub("host=<redacted>", message)
 
 
 def public_generation_info(info: dict[str, Any] | None) -> dict[str, Any] | None:

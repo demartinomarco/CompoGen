@@ -37,7 +37,8 @@ Per metric (`MetricResult`): `raw_value`, `threshold`, `decision`, `pi`, `calibr
 `calibration_backend`, `calibration_status`, `provisional`, `model`, `heuristics` (name, value, direction,
 expert median, label, category, strict), `details` (TPR/FPR/precision/F1, calibration version,
 `per_reference`, `reference_id`, judge `raw_response`, `steps`, `elapsed_ms`, timeout flag, notes).
-Invalid input (unknown item/diagram, non-base reference, unknown heuristic) → 422.
+Invalid input (unknown item/diagram, non-base reference, unknown heuristic, candidate/reference over 50k or
+specification over 100k characters) → 422. Error messages and logs are redacted (no endpoint URLs/hosts/keys).
 
 Rules:
 - Reference item without `diagram_id`: the candidate is compared with every base diagram and the best
@@ -98,9 +99,10 @@ Cost: embeddings < 1 min; structural 547 pairs, estimated 26.5 min, ran in 39 mi
 concurrent pairs × 2 worker processes, CPU shared with other jobs); judge 2756 cases, 6.5 min
 (0.14 s/case wall, 4 concurrent).
 
-Judge prompt format: llama.cpp judges use the text (completion) prompt by default, as the ICSA Qwen3 judges
-(`make_local_family_eval_config`); `--prompt-format chat` / `make_judge(prompt_format=...)` select the chat
-prompt (not calibrated). Thinking is disabled; the GBNF `A: True|False.` grammar is sent.
+Judge prompt format: llama.cpp judges follow the ICSA rule of `make_local_family_eval_config` (chat prompt for
+instruction-tuned `-it-` models, text otherwise), so the ICSA judge calibrations (backend-independent) stay
+valid for the same models served remotely; qwen3.5-9b uses the text prompt. `--prompt-format` /
+`make_judge(prompt_format=...)` override it (not calibrated). Thinking is disabled; the GBNF `A: True|False.` grammar is sent.
 
 ## Equivalence with ICSA
 

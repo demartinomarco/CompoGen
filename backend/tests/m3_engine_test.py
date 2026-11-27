@@ -245,3 +245,43 @@ def test_errors_of_one_metric_do_not_fail_the_report() -> None:
     by_id = {r.metric: r for r in report.results}
     assert by_id[MetricId.EMBEDDING_SPEC].status == MetricStatus.ERROR
     assert by_id[MetricId.SYNTAX].status == MetricStatus.OK
+
+
+def test_metric_errors_do_not_leak_endpoint_urls() -> None:
+    e = engine()
+    e._embedder_factory = lambda model: (_ for _ in ()).throw(
+        ConnectionError("Server error for url 'http://10.0.0.7:8080/v1/embeddings'")
+    )
+    result = e.evaluate_metric(MetricId.EMBEDDING_SPEC, EvaluationRequest(candidate=DIAGRAM, specification=SPEC))
+    assert result.status == MetricStatus.ERROR
+    assert "10.0.0.7" not in result.error and "<url>" in result.error
+
+
+def test_oversized_inputs_are_rejected() -> None:
+    from pydantic import ValidationError
+
+    from uml_generator.domains.contracts.evaluation import MAX_DIAGRAM_CHARS
+
+    with pytest.raises(ValidationError):
+        EvaluationRequest(candidate="x" * (MAX_DIAGRAM_CHARS + 1))
+    with pytest.raises(ValidationError):
+        EvaluationRequest(candidate=DIAGRAM, reference={"text": "x" * (MAX_DIAGRAM_CHARS + 1)})
+
+
+@pytest.mark.parametrize("model, formats, expected", [
+    ("Qwen3-8B-Q4_K_M", None, "text"),            # ICSA Qwen3 judges: text prompt
+    ("gemma-3-27b-it-q4_0", None, "chat"),        # ICSA instruction-tuned judges: chat prompt
+    ("gemma-3-27b-it-q4_0", ["text"], "text"),    # catalog says chat is unsupported
+    ("qwen3.5-9b", ["chat", "text"], "text"),     # the recalibrated default judge (text prompt)
+])
+def test_llamacpp_judge_prompt_format_follows_the_icsa_rule(model: str, formats, expected: str) -> None:
+    from uml_generator.domains.models import ModelHost, PromptFormat
+    from uml_generator.evaluation_api.judges import make_judge
+
+    class Registry:
+        def registered_hosts(self):
+            return {ModelHost.LLAMACPP}
+
+    judge = make_judge(model, "llamacpp", registry=Registry(),
+                       prompt_formats=[PromptFormat(f) for f in formats] if formats else None)
+    assert judge.config.prompt_format == PromptFormat(expected)
