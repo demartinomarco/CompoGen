@@ -1,1 +1,6 @@
-# Search service (M2 adds the Elasticsearch client here).
+# Search service (M2): Elasticsearch 8 client; embeddings go through the remote endpoint (core).
+elasticsearch~=8.19.3
+# Structural re-rank (graph similarity: isographs on CPU torch), imported lazily by structural queries.
+torch~=2.9.1
+isographs @ git+https://github.com/vincenzo-scotti/graphs_alignment.git@3704c4c32c08214d41cf076a632976318f6521ed
+joblib~=1.6.0

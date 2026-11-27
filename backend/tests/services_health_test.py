@@ -64,11 +64,9 @@ def test_placeholders_return_501() -> None:
     assert client("evaluation").post("/v1/evaluate", json={"candidate": "@startuml"}).status_code == 501
     assert client("evaluation").post("/v1/evaluate/syntax", json={"candidate": "@startuml"}).status_code == 501
     assert client("evaluation").get("/v1/metrics").json()["default_heuristics"][0] == "num_components"
-    search = client("search")
-    assert search.post("/v1/search/specifications/from-text", json={"query": "shop"}).status_code == 501
+    search = client("search")  # implemented in M2 (tests/m2_search_api_test.py); only the mode check here
     assert search.post("/v1/search/diagrams/from-text",
                        json={"query": "shop", "mode": "structural"}).status_code == 422
-    assert search.get("/v1/items/se2_exams_x").status_code == 501
     api = client("api")
     assert api.post("/v1/feedback", json={"target_type": "generation", "target_id": "g",
                                           "rating": "down"}).status_code == 401  # M5: login required

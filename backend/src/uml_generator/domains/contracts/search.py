@@ -99,7 +99,12 @@ class SearchHit(ContractModel):
     kind: SearchHitKind
     title: str
     score: float
-    snippet: str | None = None
+    snippet: str | None = Field(
+        default=None,
+        description="HTML-safe snippet: escaped text, matches wrapped in `<mark>` tags.",
+    )
+    diagram_id: str | None = Field(default=None, description="Diagram hits: the diagram id (`v<N>_base`).")
+    source: str = Field(default="dataset", description="`dataset` (public datasets); `user` is reserved.")
     alternatives: list[str] = Field(
         default_factory=list, description="Diagram ids of the item's base alternatives."
     )
@@ -114,6 +119,8 @@ class SearchPage(ContractModel):
     page: int
     page_size: int
     index_version: str | None = None
+    embedding_model: str | None = Field(default=None, description="Embedding model of the index.")
+    warnings: list[str] = Field(default_factory=list)
 
 
 class ItemDiagram(ContractModel):
