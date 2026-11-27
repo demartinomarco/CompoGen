@@ -35,6 +35,8 @@ REMOTE_MODULES = (
     "uml_generator.evalutation.code_embedding",
     "uml_generator.evalutation.graph_similarity_pair",
     "uml_generator.inference.diagram_tools",
+    "uml_generator.inference.mcp_tool_provider",
+    "uml_generator.services.mcp.tools",
     # the service apps (PLAN M0.6: importable without the replication extra)
     "uml_generator.services.api.app",
     "uml_generator.services.generation.app",
@@ -117,8 +119,35 @@ def test_generation_service_without_endpoint(isolated_env: pytest.MonkeyPatch) -
     assert service.registered_hosts() == []
 
 
+def test_agentic_tools_of_the_service_default_to_mcp(isolated_env: pytest.MonkeyPatch) -> None:
+    from uml_generator.inference.mcp_tool_provider import McpToolProvider
+
+    isolated_env.delenv("AGENTIC_TOOL_BACKEND", raising=False)
+    isolated_env.setenv("MCP_SERVICE_URL", "http://mcp:8000/mcp")
+    service = GenerationService.create_default()
+    provider = service.chat_executor.tool_provider
+    assert isinstance(provider, McpToolProvider) and provider.url == "http://mcp:8000/mcp"
+
+
+EVALUATION_GROUP_MODULES = ("torch", "codebleu", "tree_sitter", "isographs", "sklearn", "scipy", "networkx")
+
+
+@pytest.mark.parametrize("module", ["uml_generator.services.generation.app", "uml_generator.services.mcp.app"])
+def test_generation_and_mcp_apps_need_no_evaluation_group(module: str) -> None:
+    """With MCP as the agentic backend, neither image needs the evaluation requirement group (M4)."""
+    script = (
+        f"import sys, importlib; importlib.import_module({module!r}); "
+        f"print(sorted(m for m in {EVALUATION_GROUP_MODULES!r} if m in sys.modules))"
+    )
+    result = subprocess.run([sys.executable, "-c", script], cwd=BACKEND_ROOT, capture_output=True,
+                            text=True, timeout=300)
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert result.stdout.strip().splitlines()[-1] == "[]"
+
+
 def test_agentic_tools_of_the_service_embed_remotely(isolated_env: pytest.MonkeyPatch) -> None:
     isolated_env.setenv("LLAMA_CPP_BASE_URL", "http://llm:8080")
+    isolated_env.setenv("AGENTIC_TOOL_BACKEND", "inprocess")
 
     service = GenerationService.create_default()
 

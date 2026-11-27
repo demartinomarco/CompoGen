@@ -14,7 +14,9 @@ from typing import Iterable, Union
 from pydantic import Field
 
 from uml_generator.domains.capabilities import CatalogDefaults, CatalogStatus, ModelCapabilities, ModelCatalog
+from uml_generator.domains.contracts.agent import AGENT_METRICS, AGENT_TOOL_IDS, AGENT_TOOLS, AgentToolInfo
 from uml_generator.domains.contracts.common import ContractModel
+from uml_generator.domains.contracts.evaluation import MetricId
 from uml_generator.domains.contracts.generation import (
     AGENTIC_MAX_ITERATIONS_MAX,
     FEW_SHOT_K_MAX,
@@ -85,6 +87,10 @@ RULES: tuple[ConstraintRule, ...] = (
     ConstraintRule(
         id="agentic_requires_chat", kind=_V, fields=["agentic.enabled", "prompting.format"],
         description="Agentic mode needs the chat prompt format.",
+    ),
+    ConstraintRule(
+        id="agentic_tools_known", kind=_V, fields=["agentic.tools"],
+        description="agentic.tools must be agent tools listed in `agent_tools` (MCP tools).",
     ),
     ConstraintRule(
         id="gcd_requires_llamacpp", kind=_V, fields=["prompting.gcd"],
@@ -272,6 +278,10 @@ def resolve_and_validate(
             if p.format != PromptFormat.CHAT:
                 issues.append(_violation("agentic_requires_chat", "agentic.enabled",
                                          "Agentic mode needs the chat prompt format."))
+        unknown_tools = sorted(set(resolved.agentic.tools or ()) - set(AGENT_TOOL_IDS))
+        if unknown_tools:
+            issues.append(_violation("agentic_tools_known", "agentic.tools",
+                                     f"Unknown agent tools: {', '.join(unknown_tools)}."))
 
     # --- GCD -------------------------------------------------------------------------------------
     if p.gcd:
@@ -376,6 +386,15 @@ class CapabilitiesResponse(ContractModel):
     rules: list[ConstraintRule]
     limits: Limits = Field(default_factory=Limits)
     search_modes: list[SearchModesRule]
+    agent_tools: list[AgentToolInfo] = Field(
+        default_factory=lambda: list(AGENT_TOOLS),
+        description="Tools the agent can use in agentic mode (MCP tools; `agentic.tools` takes their ids).",
+    )
+    agent_metrics: list[MetricId] = Field(
+        default_factory=lambda: list(AGENT_METRICS),
+        description="Metrics that can be allowed for the agent's evaluate_diagram tool (`agentic.metrics`): "
+        "the intrinsic ones (the target's reference diagram is hidden from the agent).",
+    )
 
 
 def capabilities_response(catalog: ModelCatalog) -> CapabilitiesResponse:

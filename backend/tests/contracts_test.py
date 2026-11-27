@@ -193,7 +193,7 @@ def test_few_shot_k_is_zero_when_disabled() -> None:
 
 
 def test_unsupported_features() -> None:
-    assert unsupported_features(full_request()) == ["few_shot_datasets", "agentic_metrics"]
+    assert unsupported_features(full_request()) == ["few_shot_datasets"]
     request = GenerationRequest.model_validate({
         "specification": "x", "model": {"host": "openai", "model": "m"},
         "prompting": {"rag": {"enabled": True}, "few_shot": {"enabled": True, "k": 1, "selection": "lexical"}},

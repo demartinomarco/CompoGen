@@ -12,7 +12,7 @@ import pytest
 from prompt_golden_support import PROMPT_CASES, PromptCase, render_prompt
 from uml_generator.domains.models import PromptFormat
 
-AGENTIC_GUIDELINE = "**Verification Loops (Tool Usage):**"
+AGENTIC_GUIDELINE = "**Tool Usage:** You have access to tools. Search tools (`search_specifications`, `search_diagrams`)"
 AGENTIC_FINAL_RESPONSE = "**Final Response Formatting constraints:**"
 AGENTIC_CHAT_SENTENCE = "Execute as little tool calls as possible"
 

@@ -215,6 +215,8 @@ class PromptingOptions:
         cot: Native thinking is on: few-shot examples go to the system message (chat) and the prompt
             asks to state the final diagram explicitly.
         exclude_item_ids: Items never used as examples (leak filter result).
+        session_id: Generation session id (agentic MCP tools, M4; None = a fresh id per run).
+        agentic_metrics: Metrics the agent's evaluation tool may run (``agentic.metrics``; None = any).
     """
 
     specification: str | None = None
@@ -228,6 +230,8 @@ class PromptingOptions:
     rag_target: str = "spec"
     cot: bool = False
     exclude_item_ids: tuple[str, ...] = ()
+    session_id: str | None = None
+    agentic_metrics: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)

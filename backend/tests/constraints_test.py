@@ -194,6 +194,7 @@ def test_exclude_ids_keep_client_values_and_dedupe(catalog: ModelCatalog) -> Non
         (NO_GCD, {"prompting": {"gcd": True}}, {"gcd_requires_llamacpp"}),
         (QWEN, {"prompting": {"gcd": True, "cot": {"enabled": True}}}, {"gcd_not_with_cot"}),
         (QWEN, {"prompting": {"gcd": True}, "agentic": {"enabled": True}}, {"gcd_not_with_agentic"}),
+        (QWEN, {"agentic": {"enabled": True, "tools": ["all_checks"]}}, {"agentic_tools_known"}),
         (GPT, {"prompting": {"gcd": True, "cot": {"enabled": True}}}, {"gcd_requires_llamacpp", "gcd_not_with_cot"}),
         (QWEN, {"decoding": {"max_tokens": 40000}}, {"max_tokens_within_context"}),
     ],
@@ -213,7 +214,7 @@ def test_violations(catalog: ModelCatalog, model, overrides, rules) -> None:
     [
         (QWEN, {"prompting": {"gcd": True, "grammar_prompting": True}}),
         (QWEN, {"prompting": {"cot": {"enabled": True}}}),
-        (QWEN, {"agentic": {"enabled": True, "tools": ["all_checks"], "metrics": ["syntax"]}}),
+        (QWEN, {"agentic": {"enabled": True, "tools": ["evaluate_diagram"], "metrics": ["syntax"]}}),
         (QWEN, {"prompting": {"cot": {"enabled": True}}, "agentic": {"enabled": True}}),
         (QWEN, {"decoding": {"max_tokens": 32768, "temperature": 0.0, "top_k": 1, "seed": 7}}),
         (GPT, {"prompting": {"cot": {"enabled": True}, "grammar_prompting": True}}),
@@ -338,7 +339,7 @@ def test_rules_are_unique_and_cover_every_emitted_rule(catalog: ModelCatalog) ->
     assert len(RULES_BY_ID) == len(RULES)
     emitted = {
         "model_known", "model_can_generate", "prompt_format_supported", "text_only_model",
-        "system_prompt_supported", "cot_requires_thinking", "cot_requires_chat", "agentic_requires_tools", "agentic_requires_chat",
+        "system_prompt_supported", "cot_requires_thinking", "cot_requires_chat", "agentic_requires_tools", "agentic_requires_chat", "agentic_tools_known",
         "gcd_requires_llamacpp", "gcd_not_with_cot", "gcd_not_with_agentic", "max_tokens_within_context",
         "rag_cot_forces_few_shot", "few_shot_k_zero", "few_shot_selection_follows_rag",
         "source_item_known",  # emitted by the generation service (needs the dataset store)

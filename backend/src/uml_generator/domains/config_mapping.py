@@ -79,8 +79,6 @@ def unsupported_features(request: GenerationRequest) -> list[str]:
     extra_exclusions = set(request.exclude_item_ids) - {request.source_item_id}
     if extra_exclusions:
         missing.append("exclude_item_ids")
-    if request.agentic.enabled and request.agentic.metrics is not None:
-        missing.append("agentic_metrics")
     return missing
 
 
@@ -88,7 +86,7 @@ def to_prompting_options(request: GenerationRequest) -> PromptingOptions:
     """The M1 prompting options of a **resolved** request (they go beside the ``ModelConfig``).
 
     Together, ``to_model_config`` + ``to_prompting_options`` express every feature listed by
-    ``unsupported_features`` except ``agentic_metrics`` (M4).
+    ``unsupported_features`` (``agentic.metrics`` goes to ``agentic_metrics``, M4).
     """
     p = request.prompting
     fs, rag = p.few_shot, p.rag
@@ -110,6 +108,10 @@ def to_prompting_options(request: GenerationRequest) -> PromptingOptions:
         rag_target=rag.target.value,
         cot=p.cot.enabled,
         exclude_item_ids=tuple(dict.fromkeys(exclude)),
+        agentic_metrics=(
+            tuple(m.value for m in request.agentic.metrics)
+            if request.agentic.enabled and request.agentic.metrics is not None else None
+        ),
     )
 
 

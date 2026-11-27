@@ -28,6 +28,9 @@ class DiagramToolContext:
         provider_registry: Registry of available model providers.
         embedding_model: Name or ID of the embedding model used.
         llm_eval_few_shot_k: Number of few-shot examples for LLM evaluation.
+        exclude_item_ids: Items the agent must never see (target + leak filter; MCP tools, M4).
+        session_id: Generation session id forwarded to the MCP server.
+        allowed_metrics: Metrics the evaluation tool may run (None = any).
     """
 
     reference_diagram: str | None = None
@@ -38,3 +41,6 @@ class DiagramToolContext:
     provider_registry: ProviderRegistry | None = None
     embedding_model: str | None = None
     llm_eval_few_shot_k: int = 0
+    exclude_item_ids: tuple[str, ...] = ()
+    session_id: str | None = None
+    allowed_metrics: tuple[str, ...] | None = None

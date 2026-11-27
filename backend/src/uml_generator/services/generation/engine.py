@@ -20,7 +20,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace as dataclass_replace
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -321,6 +321,9 @@ class GenerationEngine:
         started_at = _now()
         t0 = time.perf_counter()
         request, config, options = resolved.request, resolved.config, resolved.options
+        record_id = uuid.uuid4().hex
+        # The record id doubles as the session id of the agentic MCP tools (hidden context, M4).
+        options = dataclass_replace(options, session_id=record_id)
 
         yield StatusEvent(data=StatusData(
             stage=StatusStage.RESOLVED,
@@ -417,7 +420,7 @@ class GenerationEngine:
         finished_at = _now()
         usage = metadata.token_usage
         record = GenerationRecord(
-            id=uuid.uuid4().hex,
+            id=record_id,
             created_at=finished_at,
             config=request,
             adjustments=resolved.adjustments,

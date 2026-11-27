@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import time
+import uuid
 from dataclasses import dataclass, field, replace
 from typing import Any, Iterator, Sequence
 
@@ -21,10 +22,8 @@ from uml_generator.domains.models import (
     PromptingOptions,
     TaskType,
 )
-from uml_generator.inference.diagram_tools import (
-    DiagramToolContext,
-    DiagramToolProvider,
-)
+from uml_generator.inference.diagram_tools.context import DiagramToolContext
+from uml_generator.inference.mcp_tool_provider import tool_provider_from_env
 from uml_generator.inference.prompt_serialization import prompt_request_as_dict
 from uml_generator.inference.provider_registry import ProviderRegistry
 from uml_generator.inference.streaming import collect_generation_stream, messages_event
@@ -386,9 +385,11 @@ class AgenticGenerationExecutor(GenerationExecutor):
     """Executor for agentic generation, allowing the model to use tools to refine the output.
 
     Attributes:
-        tool_provider: Provider that handles the execution of diagram tools.
+        tool_provider: Provider of the agent tools (``tool_specs()`` / ``execute()``): the MCP client
+            adapter (``McpToolProvider``, services) or the in-process ``DiagramToolProvider``. The
+            default follows ``AGENTIC_TOOL_BACKEND`` and is in-process for offline CLI runs.
     """
-    tool_provider: DiagramToolProvider = field(default_factory=DiagramToolProvider)
+    tool_provider: Any = field(default_factory=lambda: tool_provider_from_env("inprocess"))
 
     def __call__(
         self,
@@ -489,6 +490,10 @@ class AgenticGenerationExecutor(GenerationExecutor):
             llm_eval_few_shot_k=(
                 config.agentic.llm_eval_few_shot_k if config.agentic else 0
             ),
+            # Hidden context of the MCP tools (M4): never part of the tool schemas.
+            exclude_item_ids=prepared.excluded_item_ids,
+            session_id=(options.session_id if options is not None else None) or uuid.uuid4().hex,
+            allowed_metrics=options.agentic_metrics if options is not None else None,
         )
 
         max_tool_iterations = (
@@ -579,18 +584,20 @@ class AgenticGenerationExecutor(GenerationExecutor):
         if request.messages is None:
             raise ValueError("Tool-use instructions require chat messages.")
 
-        tool_names = ", ".join(
-            tool.name for tool in self._tool_specs(enabled_tools=enabled_tools)
-        )
+        names = [tool.name for tool in self._tool_specs(enabled_tools=enabled_tools)]
+        tool_names = ", ".join(names)
 
-        instructions = (
-            "\n\nBefore returning the final answer, use the available tools to check "
-            f"the candidate PlantUML diagram. Available tools: {tool_names}. "
-            "Start with syntax_check. If syntax is valid, use the similarity "
-            "and evaluation tools to compare against the hidden reference. Use "
-            "tool feedback to revise the diagram if needed. When you are done, "
-            "return only the final PlantUML diagram and no explanation."
-        )
+        if hasattr(self.tool_provider, "tool_use_instructions"):
+            instructions = self.tool_provider.tool_use_instructions(names)
+        else:
+            instructions = (
+                "\n\nBefore returning the final answer, use the available tools to check "
+                f"the candidate PlantUML diagram. Available tools: {tool_names}. "
+                "Start with syntax_check. If syntax is valid, use the similarity "
+                "and evaluation tools to compare against the hidden reference. Use "
+                "tool feedback to revise the diagram if needed. When you are done, "
+                "return only the final PlantUML diagram and no explanation."
+            )
 
         messages = list(request.messages)
 
