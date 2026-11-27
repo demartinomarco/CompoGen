@@ -132,7 +132,9 @@ while revoking their authorization returns 422.
 
 Downstream errors pass through with their status and JSON body (e.g. the generation service's 422
 `ConstraintViolationResponse`). An unreachable service returns 503 and a timeout returns 504. If an
-SSE stream breaks mid-way, the gateway ends it with an `event: error` frame.
+SSE stream breaks mid-way, the gateway drops any partial frame and ends the stream with an `event: error`
+frame in the generation service's `ErrorEvent` envelope (`{"type": "error", "data": {"error_type":
+"UpstreamError", ...}}`).
 
 ## Schema
 

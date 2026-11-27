@@ -1,6 +1,8 @@
 """M5 gateway: routing to mocked downstream services (incl. SSE pass-through) and rate limits."""
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 
@@ -84,6 +86,24 @@ def test_generate_sse_relays_a_streamed_body(client, downstream) -> None:
                        headers={"Accept": "text/event-stream"}) as response:
         text = "".join(response.iter_text())
     assert text.count("event: thinking") == 3 and '"i": 2' in text
+
+
+def test_generate_sse_interrupted_stream_ends_with_an_error_event(client, downstream) -> None:
+    async def chunks():
+        yield b"id: 1\nevent: status\ndata: {\"type\": \"status\", \"data\": {}}\n\n"
+        yield b"id: 2\nevent: output\ndata: {\"type\": \"out"  # truncated frame
+        raise httpx.ReadError("connection reset")
+
+    downstream.on("POST", f"{GEN}/v1/generate",
+                  lambda _r: httpx.Response(200, headers={"content-type": "text/event-stream"}, content=chunks()))
+    with client.stream("POST", "/v1/generate", json=VALID_REQUEST,
+                       headers={"Accept": "text/event-stream"}) as response:
+        frames = [f for f in "".join(response.iter_text()).split("\n\n") if f]
+    assert len(frames) == 2 and "event: output" not in frames[1]  # the partial frame is dropped
+    event, data = frames[1].split("\n")
+    assert event == "event: error"
+    payload = json.loads(data.removeprefix("data: "))
+    assert payload["type"] == "error" and payload["data"]["error_type"] == "UpstreamError"
 
 
 def test_generate_sse_error_is_returned_as_json(client, downstream) -> None:

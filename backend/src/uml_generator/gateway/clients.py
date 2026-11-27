@@ -6,6 +6,7 @@ Unreachable services map to 503, timeouts to 504.
 """
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -21,6 +22,15 @@ logger = logging.getLogger(__name__)
 
 # Response headers worth passing through (hop-by-hop and length headers are recomputed).
 _PASS_HEADERS = ("content-type", "cache-control", "retry-after", "x-request-id")
+
+
+# Same envelope as the generation service's ``ErrorEvent`` (``{type: "error", data: ErrorData}``).
+_STREAM_ERROR_FRAME = (
+    "event: error\ndata: "
+    + json.dumps({"type": "error", "data": {"error_type": "UpstreamError",
+                                            "message": "The upstream stream was interrupted.", "status_code": 502}})
+    + "\n\n"
+).encode()
 
 
 class ServiceUnavailable(Exception):
@@ -73,13 +83,21 @@ class ServiceClient:
             return passthrough(upstream)
 
         async def body() -> AsyncIterator[bytes]:
+            # Relay whole frames only, so that an interruption never leaves a truncated frame on the wire.
+            buffer = b""
             try:
                 async for chunk in upstream.aiter_bytes():  # decoded: content-encoding is not relayed
-                    yield chunk
+                    buffer += chunk
+                    cut = max(buffer.rfind(b"\n\n"), buffer.rfind(b"\r\n\r\n"))
+                    if cut >= 0:
+                        end = cut + (4 if buffer.startswith(b"\r\n\r\n", cut) else 2)
+                        yield buffer[:end]
+                        buffer = buffer[end:]
+                if buffer:
+                    yield buffer
             except httpx.HTTPError as exc:  # the stream broke mid-way: report it as a final SSE event
                 logger.warning("%s stream interrupted: %s", self.name, type(exc).__name__)
-                yield (b'event: error\ndata: {"error_type": "UpstreamError", '
-                       b'"message": "The upstream stream was interrupted."}\n\n')
+                yield _STREAM_ERROR_FRAME
             finally:  # also on client disconnect: stop the downstream generation
                 await upstream.aclose()
 
