@@ -236,21 +236,38 @@ def test_http_example_retriever(client: TestClient) -> None:
     diagrams = HttpExampleRetriever("http://testserver", session=client, target="diagrams")
     best = diagrams.retrieve("loan manager library", k=3, mode="semantic", datasets=None, exclude_item_ids=[])
     assert best[0].item_id == "alpha_library" and len({e.item_id for e in best}) == 3
-    with pytest.raises(ValueError):
-        diagrams.retrieve("x", k=1, mode="lexical", datasets=None, exclude_item_ids=[])
+    # diagrams-from-text is semantic only: the client forces the mode (M1 contract handling)
+    assert diagrams.retrieve("loan manager library", k=1, mode="lexical")[0].item_id == "alpha_library"
     via_kwarg = retriever.retrieve("loan manager library", k=1, mode="semantic", target="diagram")
     assert via_kwarg[0].item_id == "alpha_library"
     assert retriever.retrieve("x", k=0, mode="lexical", datasets=None, exclude_item_ids=[]) == []
 
 
-def test_m1_http_retriever_works_against_this_service(client: TestClient) -> None:
-    retrieval = pytest.importorskip("uml_generator.prompts.retrieval")
-    if not hasattr(retrieval, "HttpExampleRetriever"):
-        pytest.skip("M1 HttpExampleRetriever not available")
-    retriever = retrieval.HttpExampleRetriever("http://testserver", session=client)
+def test_single_client_against_the_search_app(client: TestClient, monkeypatch) -> None:
+    """The one HTTP client (prompts.retrieval) against the real search app, as the generation service uses it."""
+    from uml_generator.prompts import retrieval
+    from uml_generator.search import client as client_alias
+
+    assert client_alias.HttpExampleRetriever is retrieval.HttpExampleRetriever
+    assert client_alias.RetrievedExample is retrieval.RetrievedExample
+    retriever = retrieval.get_example_retriever({"SEARCH_SERVICE_URL": "http://testserver"})
+    assert isinstance(retriever, retrieval.HttpExampleRetriever) and isinstance(retriever, retrieval.ExampleRetriever)
+    retriever.session = client
     examples = retriever.retrieve("books payment gateway", k=2, mode="lexical",
                                   exclude_item_ids=frozenset({"beta_bookshop"}))
     assert len(examples) == 2 and "beta_bookshop" not in {e.item_id for e in examples}
-    assert examples[0].diagram.startswith("@startuml")
+    assert examples[0].diagram.startswith("@startuml") and examples[0].diagram_id.endswith("_base")
+    assert retrieval.retriever_index_version(retriever) == retriever.last_index_version
     diagram = retriever.retrieve("loan manager library", k=1, mode="lexical", target="diagram")
     assert diagram[0].item_id == "alpha_library" and diagram[0].diagram_id.endswith("_base")
+
+    calls = []
+    original_get = client.get
+    monkeypatch.setattr(client, "get", lambda url, **kw: calls.append(url) or original_get(url, **kw))
+    retriever.retrieve("loan manager library", k=1, mode="lexical", target="diagram")
+    assert calls == []  # item details cached per index version
+
+    # error path: no index -> 503, reported without the URL
+    search_app.app.dependency_overrides[search_app.get_search_service] = lambda: SearchService(InMemoryBackend())
+    with pytest.raises(retrieval.SearchServiceError, match="HTTP 503"):
+        retrieval.HttpExampleRetriever("http://testserver", session=client).retrieve("x", k=1, mode="lexical")

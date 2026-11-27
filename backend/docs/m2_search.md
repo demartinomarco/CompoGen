@@ -220,24 +220,24 @@ machine.
 
 ## Retriever client (generation service, M1)
 
-`uml_generator.search.client.HttpExampleRetriever` matches M1's `ExampleRetriever` protocol:
+There is one HTTP client: `uml_generator.prompts.retrieval.HttpExampleRetriever`, M1's `ExampleRetriever`
+implementation (`uml_generator.search.client` re-exports it under the same name):
 
 ```python
-retriever = HttpExampleRetriever(base_url=None, *, target="specifications", timeout=30.0)  # SEARCH_SERVICE_URL
-retriever.retrieve(query_text, *, k, mode="lexical" | "semantic", datasets, exclude_item_ids,
-                   target=None | "spec" | "diagram")
+retriever = HttpExampleRetriever(base_url=None, *, target="spec", timeout=30.0)  # SEARCH_SERVICE_URL
+retriever.retrieve(query_text, *, k, mode="lexical" | "semantic", datasets=None, exclude_item_ids=(),
+                   target=None | "spec" | "diagram")   # "specifications" / "diagrams" accepted too
     -> list[RetrievedExample(item_id, diagram_id, score, specification, diagram)]
 ```
 
-M1's own `prompts.retrieval.HttpExampleRetriever` calls the same routes (`POST .../from-text`, then
-`GET /v1/items/{id}`) and works against this service as is (checked in `tests/m2_search_api_test.py` when
-it is importable). Diagram hits carry `diagram_id` and the hit id `<item_id>/<diagram_id>`, so clients
-can pick the matched base diagram.
-
-One example per item; with `target="specifications"` the example diagram is the item's first base diagram
-(`v0_base`); with `target="diagrams"` (semantic only) the best-matching base diagram of each item.
-`retriever.last_index_version` holds the index version of the last call (to store in generation records).
-Exclusions are enforced by the service and checked again by the client.
+`POST .../from-text`, then `GET /v1/items/{id}` (cached per index version). One example per item; more
+pages are fetched when exclusions or repeated items thin out a page. With `target="spec"` the example
+diagram is the item's first base diagram (`v0_base`); with `target="diagram"` (forced to semantic: the
+route is semantic only) the matched base diagram of each item (`diagram_id` of the hit, or the hit id
+`<item_id>/<diagram_id>`). `retriever.index_version` (alias `last_index_version`) holds the index version
+of the last call (stored in generation records). Exclusions and the dataset filter are enforced by the
+service and checked again by the client. HTTP errors raise `SearchServiceError` (status only, no URL).
+`get_example_retriever()` returns it when `SEARCH_SERVICE_URL` is set.
 
 ## Tests
 

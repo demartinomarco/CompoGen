@@ -7,7 +7,7 @@
 - ``indexer``: idempotent, versioned index builds (``python -m uml_generator.tools.build_search_index``).
 - ``structural``: graph-similarity re-ranking of kNN candidates.
 - ``service``: the request handling behind ``services/search/app.py``.
-- ``client``: ``HttpExampleRetriever``, the HTTP client used by the generation service (RAG examples).
+- ``client``: alias of ``prompts.retrieval.HttpExampleRetriever`` (the single HTTP client, RAG examples).
 
 The service import path stays light: no torch, llama_cpp or sentence-transformers at import time.
 """

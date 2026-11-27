@@ -70,10 +70,14 @@ attribute is copied into the record.
   cache. The model is `RETRIEVAL_EMBEDDING_MODEL`, else the catalog's default embedding model. For SE II
   items the corpus uses the first base diagram (`v0_base`), so the same input always gives the same
   prompt.
-- `HttpExampleRetriever`: the search service (M2), written against the M0 search contract
+- `HttpExampleRetriever`: the search service (M2), the **only** HTTP search client (M1's and M2's clients
+  were merged here; `uml_generator.search.client` re-exports it). M0 search contract
   (`POST /v1/search/{specifications|diagrams}/from-text` with `exclude_item_ids`/`datasets`, then
-  `GET /v1/items/{id}`). It is only unit-tested against a fake session. TODO(M2): check it against the
-  real service.
+  `GET /v1/items/{id}`); pages until `k` examples, one per item, base diagrams only (diagram hits use the
+  matched base diagram, spec hits `v0_base`), `target="diagram"` forced to semantic, item details cached
+  per index version, `index_version` / `last_index_version` of the last page. Errors raise
+  `SearchServiceError` with the HTTP status only (no URL). Tested against the real search app over
+  TestClient (`tests/m2_search_api_test.py::test_single_client_against_the_search_app`).
 - `get_example_retriever()`: returns the HTTP retriever when `SEARCH_SERVICE_URL` is set, else the
   in-process one.
 

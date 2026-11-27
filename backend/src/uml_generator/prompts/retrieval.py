@@ -6,7 +6,8 @@
   specifications, computed in the process. Used by the CLI and by the generation service when no search
   service is configured.
 - ``HttpExampleRetriever``: the M2 search service (``SEARCH_SERVICE_URL``), through the M0 search
-  contract (``POST /v1/search/{target}/from-text`` + ``GET /v1/items/{item_id}``).
+  contract (``POST /v1/search/{target}/from-text`` + ``GET /v1/items/{item_id}``). This is the only HTTP
+  search client; ``uml_generator.search.client`` re-exports it.
 
 ``get_example_retriever()`` picks one from the environment.
 
@@ -269,92 +270,147 @@ def _normalize(matrix: Any) -> Any:
     return matrix / norms
 
 
-@dataclass
+DEFAULT_SEARCH_SERVICE_URL = "http://search:8000"
+_TARGETS = {"spec": "specifications", "specifications": "specifications", "diagram": "diagrams", "diagrams": "diagrams"}
+
+
+class SearchServiceError(RuntimeError):
+    """The search service answered with an error status (the message has no URL or host)."""
+
+
 class HttpExampleRetriever:
-    """Retrieval through the search service (M2), using the M0 search contract.
+    """Retrieval through the search service (M2): the single HTTP implementation of ``ExampleRetriever``.
+
+    ``uml_generator.search.client`` re-exports it under the same name (the former M2 client was merged here).
 
     Flow: ``POST {base}/v1/search/{specifications|diagrams}/from-text`` with ``exclude_item_ids`` and
-    ``datasets``, then ``GET {base}/v1/items/{item_id}`` for the specification and the base diagram of
-    each hit (search hits carry no full text).
+    ``datasets``, then ``GET {base}/v1/items/{item_id}`` for the specification and the base diagrams of each
+    hit (search hits carry no full text; item details are cached per index version).
 
-    TODO(M2): verify against the real search service (score scale, ``index_version`` in the page, and
-    whether diagram hits from text return the ``v<N>_base`` diagram id to use instead of the first
-    alternative). Covered by unit tests with a fake session only.
+    - One example per item, best first; more pages are fetched when exclusions or repeated items thin out a
+      page.
+    - Only ``base`` diagrams: a diagram hit uses the matched base diagram (``diagram_id``, or the id suffix
+      ``<item_id>/<diagram_id>``); a specification hit uses the item's first base diagram (``v0_base``).
+    - ``target="diagram"`` searches the base diagrams from the text; that route is semantic only (M0
+      contract), so the mode is forced to ``semantic``.
+    - Exclusions and the dataset filter are enforced by the service and checked again here.
+    - ``index_version`` (alias ``last_index_version``) is the index version of the last page.
     """
 
-    base_url: str
-    timeout: float = 30.0
-    session: Any = None
-    index_version: str | None = None
-
-    def __post_init__(self) -> None:
-        self.base_url = self.base_url.rstrip("/")
-        if self.session is None:
+    def __init__(
+        self,
+        base_url: str | None = None,
+        *,
+        target: str = "spec",
+        timeout: float = 30.0,
+        session: Any = None,
+    ) -> None:
+        url = base_url or os.environ.get(SEARCH_SERVICE_URL_VARIABLE) or DEFAULT_SEARCH_SERVICE_URL
+        self.base_url = url.rstrip("/")
+        if target not in _TARGETS:
+            raise ValueError(f"Unknown retrieval target {target!r}.")
+        self.target = target
+        self.timeout = timeout
+        if session is None:
             import requests
 
-            self.session = requests.Session()
+            session = requests.Session()
+        self.session = session
+        self.index_version: str | None = None
+        self._items: dict[tuple[str | None, str], dict[str, Any]] = {}
+
+    @property
+    def last_index_version(self) -> str | None:
+        return self.index_version
+
+    @staticmethod
+    def _check(response: Any, what: str) -> Any:
+        status = getattr(response, "status_code", 200)
+        if status != 200:
+            raise SearchServiceError(f"Search service returned HTTP {status} for {what}.")
+        return response.json()
+
+    def _item(self, item_id: str) -> dict[str, Any]:
+        key = (self.index_version, item_id)
+        if key not in self._items:
+            response = self.session.get(f"{self.base_url}/v1/items/{item_id}", timeout=self.timeout)
+            self._items[key] = self._check(response, f"item {item_id!r}")
+        return self._items[key]
 
     def retrieve(
         self,
         query_text: str,
         *,
         k: int,
-        mode: RetrievalMode,
+        mode: RetrievalMode = "lexical",
         datasets: list[str] | None = None,
-        exclude_item_ids: set[str] | frozenset[str] = frozenset(),
-        target: RetrievalTarget = "spec",
+        exclude_item_ids: Iterable[str] = frozenset(),
+        target: str | None = None,
     ) -> list[RetrievedExample]:
+        """``target`` (``"spec"`` | ``"diagram"``) overrides the instance's default target."""
         if k <= 0:
             return []
-        search_target = "diagrams" if target == "diagram" else "specifications"
-        body = {
-            "query": query_text,
-            # diagrams-from-text is semantic only (cross-modal, M0 search contract)
-            "mode": "semantic" if target == "diagram" else mode,
-            "datasets": datasets,
-            "exclude_item_ids": sorted(exclude_item_ids),
-            "page": 1,
-            "page_size": min(50, max(k, 1) + len(exclude_item_ids)),
-            "with_snippets": False,
-        }
-        response = self.session.post(
-            f"{self.base_url}/v1/search/{search_target}/from-text", json=body, timeout=self.timeout
-        )
-        response.raise_for_status()
-        page = response.json()
-        self.index_version = page.get("index_version") or self.index_version
-
+        search_target = _TARGETS.get(target or self.target)
+        if search_target is None:
+            raise ValueError(f"Unknown retrieval target {target!r}.")
+        excluded = set(exclude_item_ids)
+        path = f"/v1/search/{search_target}/from-text"
+        page_size = min(50, max(k + len(excluded), 10))
         examples: list[RetrievedExample] = []
         seen: set[str] = set()
-        for hit in page.get("hits", []):
-            item_id = hit["item_id"]
-            if item_id in exclude_item_ids or item_id in seen:
-                continue
-            if datasets is not None and hit.get("dataset") not in datasets:
-                continue
-            detail = self.session.get(f"{self.base_url}/v1/items/{item_id}", timeout=self.timeout)
-            detail.raise_for_status()
-            item = detail.json()
-            diagrams = [d for d in item.get("diagrams", []) if str(d.get("diagram_id", "")).endswith("_base")]
-            if not diagrams:
-                continue
-            wanted = hit["id"].split("/", 1)[1] if "/" in hit.get("id", "") else None
-            chosen = next((d for d in diagrams if d["diagram_id"] == wanted), None) or sorted(
-                diagrams, key=lambda d: d["diagram_id"]
-            )[0]
-            seen.add(item_id)
-            examples.append(
-                RetrievedExample(
-                    item_id=item_id,
-                    diagram_id=chosen["diagram_id"],
-                    score=float(hit.get("score", 0.0)),
-                    specification=item["specification"],
-                    diagram=chosen["content"],
-                )
-            )
-            if len(examples) >= k:
+        page_number = 1
+        while len(examples) < k:
+            body = {
+                "query": query_text,
+                # diagrams-from-text is semantic only (cross-modal, M0 search contract)
+                "mode": "semantic" if search_target == "diagrams" else mode,
+                "datasets": list(datasets) if datasets is not None else None,
+                "exclude_item_ids": sorted(excluded),
+                "page": page_number,
+                "page_size": page_size,
+                "with_snippets": False,
+            }
+            response = self.session.post(f"{self.base_url}{path}", json=body, timeout=self.timeout)
+            page = self._check(response, path)
+            self.index_version = page.get("index_version") or self.index_version
+            hits = page.get("hits") or []
+            for hit in hits:
+                example = self._example(hit, excluded, seen, datasets)
+                if example is None:
+                    continue
+                seen.add(example.item_id)
+                examples.append(example)
+                if len(examples) >= k:
+                    break
+            if not hits or page_number * page_size >= int(page.get("total", len(hits))):
                 break
+            page_number += 1
         return examples
+
+    def _example(
+        self, hit: Mapping[str, Any], excluded: set[str], seen: set[str], datasets: list[str] | None
+    ) -> RetrievedExample | None:
+        item_id = hit["item_id"]
+        if item_id in excluded or item_id in seen:
+            return None
+        if datasets is not None and hit.get("dataset") not in datasets:
+            return None
+        item = self._item(item_id)
+        diagrams = [d for d in item.get("diagrams", []) if str(d.get("diagram_id", "")).endswith(f"_{BASE_TAG}")]
+        if not diagrams:
+            return None
+        hit_id = str(hit.get("id", ""))
+        wanted = hit.get("diagram_id") or (hit_id.split("/", 1)[1] if "/" in hit_id else None)
+        chosen = next((d for d in diagrams if d["diagram_id"] == wanted), None) or min(
+            diagrams, key=lambda d: d["diagram_id"]
+        )
+        return RetrievedExample(
+            item_id=item_id,
+            diagram_id=chosen["diagram_id"],
+            score=float(hit.get("score", 0.0)),
+            specification=item["specification"],
+            diagram=chosen["content"],
+        )
 
 
 _DEFAULT_RETRIEVER: ExampleRetriever | None = None
