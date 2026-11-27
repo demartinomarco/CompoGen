@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from uml_generator.domains.capabilities import ModelCatalog, ModelRole, get_catalog
 from uml_generator.domains.config_mapping import to_model_config, to_prompting_options
@@ -176,6 +177,28 @@ def template_hashes(prompt_builder: Any) -> dict[str, str]:
     return hashes
 
 
+_URL_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*://[^\s'\"<>()\[\]]+")
+_HOST_KWARG_RE = re.compile(r"host=(['\"])[^'\"]*\1")
+_SECRET_VARIABLE_RE = re.compile(r"(_URL|_KEY|_TOKEN|_SECRET|_PASSWORD)$")
+
+
+def redact(message: str) -> str:
+    """Removes URLs, ``host='…'`` fragments and the values of secret-looking env variables from an error
+    message: client exceptions (``requests``, ``openai``) quote endpoint URLs, and error events and
+    responses reach browsers."""
+    for name, value in os.environ.items():
+        if not value or not _SECRET_VARIABLE_RE.search(name):
+            continue
+        secrets = [value]
+        if name.endswith("_URL"):
+            secrets.append(urlsplit(value if "://" in value else f"//{value}").hostname or "")
+        for secret in secrets:
+            if len(secret) >= 4 and secret in message:
+                message = message.replace(secret, "<redacted>")
+    message = _URL_RE.sub("<url>", message)
+    return _HOST_KWARG_RE.sub("host=<redacted>", message)
+
+
 def public_generation_info(info: dict[str, Any] | None) -> dict[str, Any] | None:
     if info is None:
         return None
@@ -302,7 +325,21 @@ class GenerationEngine:
     # --- run -------------------------------------------------------------------------------------
 
     def run(self, resolved: ResolvedGeneration) -> Iterator[GenerationEvent]:
-        """Yields the SSE events of one generation; always ends with a ``record`` or ``error`` event."""
+        """Yields the SSE events of one generation; always ends with exactly one ``record`` or ``error``
+        event, also when building the record fails unexpectedly."""
+        events = self._run(resolved)
+        try:
+            for event in events:
+                yield event
+                if isinstance(event, (RecordEvent, ErrorEvent)):
+                    return
+        except Exception as exc:  # noqa: BLE001 - reported as an error event
+            logger.warning("Generation pipeline failed: %s", type(exc).__name__)
+            yield self._error(exc, 500)
+        finally:
+            events.close()  # also on client disconnect (GeneratorExit): closes the model stream
+
+    def _run(self, resolved: ResolvedGeneration) -> Iterator[GenerationEvent]:
         started_at = _now()
         t0 = time.perf_counter()
         request, config, options = resolved.request, resolved.config, resolved.options
@@ -436,7 +473,7 @@ class GenerationEngine:
 
     @staticmethod
     def _error(exc: Exception, status_code: int) -> ErrorEvent:
-        message = str(exc) or type(exc).__name__
+        message = redact(str(exc)) or type(exc).__name__
         return ErrorEvent(data=ErrorData(
             error_type=type(exc).__name__, message=message[:500], status_code=status_code
         ))

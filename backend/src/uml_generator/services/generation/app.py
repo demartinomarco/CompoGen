@@ -31,7 +31,7 @@ from uml_generator.domains.contracts.generation import (
 )
 from uml_generator.domains.contracts.issues import ConstraintViolationResponse
 from uml_generator.services.common import create_service_app, get_model_catalog
-from uml_generator.services.generation.engine import GenerationEngine, GenerationFailed
+from uml_generator.services.generation.engine import GenerationEngine, GenerationFailed, redact
 
 app = create_service_app(
     "generation",
@@ -122,5 +122,5 @@ def suggest_name(
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 - model call failures
         if "No inference client registered" in str(exc):
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+            raise HTTPException(status_code=503, detail=redact(str(exc))) from exc
         raise HTTPException(status_code=502, detail=f"Name suggestion failed ({type(exc).__name__}).") from exc

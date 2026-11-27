@@ -245,6 +245,30 @@ def test_sse_stream_ends_with_error_event(client, fake) -> None:
     assert "record" not in [e.type for e in events]
 
 
+def test_error_messages_never_carry_endpoint_urls(client, fake, monkeypatch) -> None:
+    monkeypatch.setenv("SEARCH_SERVICE_URL", "http://search-internal:8002")
+    fake.error = RuntimeError(
+        "HTTPConnectionPool(host='search-internal', port=8002): Max retries exceeded with url: "
+        "/v1/search (http://search-internal:8002/v1/search)"
+    )
+    response = client.post("/v1/generate", json=payload(), headers={"accept": "text/event-stream"})
+    message = sse_events(response.text)[-1].data.message
+    assert "search-internal" not in message and "http://" not in message
+    response = client.post("/v1/generate", json=payload())
+    assert response.status_code == 502 and "search-internal" not in response.json()["detail"]
+
+
+def test_sse_stream_ends_with_one_error_when_the_record_cannot_be_built(client, monkeypatch) -> None:
+    def broken(_builder):
+        raise OSError("template vanished")
+
+    monkeypatch.setattr("uml_generator.services.generation.engine.template_hashes", broken)
+    response = client.post("/v1/generate", json=payload(), headers={"accept": "text/event-stream"})
+    types = [e.type for e in sse_events(response.text)]
+    assert types[-1] == "error" and types.count("error") == 1 and "record" not in types
+    assert client.post("/v1/generate", json=payload()).status_code == 500
+
+
 def test_sse_constraint_violation_is_still_an_http_422(client) -> None:
     body = payload(gcd=True, cot={"enabled": True})
     response = client.post("/v1/generate", json=body, headers={"accept": "text/event-stream"})

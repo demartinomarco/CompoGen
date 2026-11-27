@@ -128,7 +128,9 @@ data: {"type": "<type>", "data": {...}}
 | `record` | `record: GenerationRecord` (terminal) |
 | `error` | `error_type`, `message`, `detail?`, `status_code?` (terminal) |
 
-Every stream ends with exactly one `record` or `error` event. Validation errors are still returned as
+Every stream ends with exactly one `record` or `error` event (an unexpected failure while building the
+record gives an `error` with `status_code` 500). Error messages are redacted: URLs, `host='…'`
+fragments and the values of `*_URL`/`*_KEY`/`*_TOKEN` env variables are removed. Validation errors are still returned as
 HTTP 422 before the stream starts.
 
 Compatibility with the legacy NDJSON stream (`api/app.py`, `frontend/.../generation-stream.ts`):
