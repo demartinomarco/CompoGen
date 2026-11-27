@@ -186,11 +186,19 @@ def list_calibrations() -> list[dict[str, Any]]:
 
 @app.post("/v1/calibrations/pi", response_model=PiResult, tags=["evaluation"], summary="Aggregate π over decisions")
 def aggregate_pi(body: PiRequest) -> PiResult:
-    """π = clip((rate − FPR)/(TPR − FPR), 0, 1) on the acceptance rate of a set of diagrams."""
+    """π = clip((rate − FPR)/(TPR − FPR), 0, 1) on the acceptance rate of a set of diagrams (409 when the
+    calibration is stale)."""
     found = find_calibration(body.metric, model=body.model, backend=body.backend, dataset=body.dataset)
     if found is None:
         raise HTTPException(status_code=404, detail="No calibration for this metric/model/backend/dataset.")
     calibration, entry = found
+    from uml_generator.domains.model_identity import served_model_identity
+    from uml_generator.storage.dataset_version import current_dataset_version
+
+    identity = served_model_identity(entry.model) if entry.backend == CalibrationBackend.LLAMACPP_GGUF else None
+    reason = stale_reason(entry, model_identity=identity, dataset_version=current_dataset_version())
+    if reason:  # no π from a stale calibration (same rule as the engine)
+        raise HTTPException(status_code=409, detail=f"Stale calibration: {reason}.")
     if body.decisions is not None:
         rate, n = sum(body.decisions) / len(body.decisions), len(body.decisions)
     else:

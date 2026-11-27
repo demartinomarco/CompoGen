@@ -32,7 +32,7 @@ torch is used only for the graph-matching math). Core code: `src/uml_generator/e
   (in-memory, finished jobs expire after 1 h).
 - `GET /v1/calibrations` — calibration sets with entries (each with `calibration_status` `calibrated` /
   `stale`, `calibration_reason`) and `current_dataset_version`; `POST /v1/calibrations/pi` — aggregate π over a
-  list of decisions or an acceptance rate.
+  list of decisions or an acceptance rate (409 when the calibration is `stale`).
 
 Per metric (`MetricResult`): `raw_value`, `threshold`, `decision`, `pi`, `calibration_id`,
 `calibration_backend`, `calibration_status`, `calibration_reason` (set when `stale`), `provisional`, `model`, `heuristics` (name, value, direction,

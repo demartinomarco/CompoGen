@@ -171,3 +171,10 @@ def test_metrics_catalog_and_calibrations_endpoint_expose_status(monkeypatch) ->
     assert all(e["calibration_status"] == "stale" for e in llamacpp["entries"])
     icsa = next(s for s in sets if s["id"] == "icsa2027-embedding")
     assert all(e["calibration_status"] == "calibrated" and e["calibration_reason"] is None for e in icsa["entries"])
+    pi = lambda backend, model: TestClient(evaluation_app.app).post(  # noqa: E731
+        "/v1/calibrations/pi",
+        json={"metric": "embedding_spec", "model": model, "backend": backend, "acceptance_rate": 0.5},
+    )
+    stale = pi("llamacpp-gguf", MODEL)
+    assert stale.status_code == 409 and "dataset version" in stale.json()["detail"]
+    assert pi("st-hf", "Qwen/Qwen3-Embedding-4B").status_code == 200  # ICSA: dataset version unknown
