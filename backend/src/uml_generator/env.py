@@ -116,6 +116,7 @@ def endpoint_identity(base_url: str) -> str:
 
 _URL_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*://[^\s'\"<>()\[\]]+")
 _HOST_KWARG_RE = re.compile(r"host=(['\"])[^'\"]*\1")
+_PORT_KWARG_RE = re.compile(r"\bport=\d+")
 _SECRET_VARIABLE_RE = re.compile(r"(_URL|_KEY|_TOKEN|_SECRET|_PASSWORD)$")
 
 
@@ -133,4 +134,5 @@ def redact(message: str) -> str:
             if len(secret) >= 4 and secret in message:
                 message = message.replace(secret, "<redacted>")
     message = _URL_RE.sub("<url>", message)
+    message = _PORT_KWARG_RE.sub("port=<redacted>", message)
     return _HOST_KWARG_RE.sub("host=<redacted>", message)

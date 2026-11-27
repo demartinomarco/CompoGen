@@ -67,10 +67,16 @@ def main(argv: list[str] | None = None) -> int:
         if snapshot.is_file():
             backend.load_snapshot(snapshot)
 
-    embedder = HashingEmbedder() if args.embedder == "hashing" else RemoteSearchEmbedder.from_env(args.embedding_model)
-    result = build_index(backend, embedder, data_root=args.data_root, force=args.force, drop_old=not args.keep_old)
-    if snapshot is not None and result.created:
-        backend.save_snapshot(snapshot)
+    try:
+        embedder = HashingEmbedder() if args.embedder == "hashing" else RemoteSearchEmbedder.from_env(args.embedding_model)
+        result = build_index(backend, embedder, data_root=args.data_root, force=args.force, drop_old=not args.keep_old)
+        if snapshot is not None and result.created:
+            backend.save_snapshot(snapshot)
+    except Exception as exc:  # noqa: BLE001 - client errors quote endpoint hosts: never print them raw
+        from uml_generator.env import redact
+
+        print(f"build_search_index failed: {type(exc).__name__}: {redact(str(exc))}", file=sys.stderr)
+        return 1
 
     print(json.dumps({"created": result.created, "backend": backend_name, "prefix": prefix, **result.info.to_dict()}))
     return 0
