@@ -10,6 +10,7 @@
   import CheckIcon from "@lucide/svelte/icons/check";
   import XIcon from "@lucide/svelte/icons/x";
   import MinusIcon from "@lucide/svelte/icons/minus";
+  import { staleNotice } from "$lib/evaluation/calibration";
 
   let {
     report,
@@ -78,8 +79,18 @@
 </script>
 
 {#snippet decision(r: MetricResult)}
+  {@const stale = staleNotice(r)}
   {#if r.status !== "ok"}
     <Badge variant="outline" class="text-[10px]">{r.status}</Badge>
+  {:else if stale}
+    <span
+      class="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400"
+      title={stale.note}
+    >
+      {#if r.decision === true}<CheckIcon class="size-4" /> yes ·
+      {:else if r.decision === false}<XIcon class="size-4" /> no ·
+      {/if}{stale.label}
+    </span>
   {:else if r.decision === true}
     <span
       class="inline-flex items-center gap-1 text-green-700 dark:text-green-400"
@@ -136,8 +147,8 @@
                       {/snippet}
                     </Tooltip.Trigger>
                     <Tooltip.Content class="max-w-64">
-                      {r.calibration_reason ?? 'Recalibration needed'}: raw score
-                      only.
+                      {r.calibration_reason ?? "Recalibration needed"}: no
+                      threshold or π; the verdict or score is uncalibrated.
                     </Tooltip.Content>
                   </Tooltip.Root>
                 {/if}
@@ -148,10 +159,20 @@
             </div>
             <div class="shrink-0 text-sm">{@render decision(r)}</div>
           </div>
+          {#if staleNotice(r)}
+            <p
+              class="mt-2 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300"
+            >
+              {staleNotice(r)?.note}
+            </p>
+          {/if}
           {#if r.status === "ok"}
             <dl class="mt-2 grid grid-cols-3 gap-2 text-xs">
               <div>
-                <dt class="text-muted-foreground">Raw value</dt>
+                <dt class="text-muted-foreground">
+                  Raw value{#if r.calibration_status === "stale"}
+                    (uncalibrated){/if}
+                </dt>
                 <dd class="font-mono text-sm">{fmt(r.raw_value)}</dd>
               </div>
               <div>

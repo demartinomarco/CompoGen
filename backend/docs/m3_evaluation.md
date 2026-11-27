@@ -94,6 +94,12 @@ may carry a `provenance_note`.
   hashed; code version and model identity unknown (see each set's `provenance_note`).
 - `run_remote_calibration` writes all three fields on new entries.
 
+**Stale results in the UI.** A stale LLM judge still returns its own yes/no verdict (`decision`), with
+`threshold`/`pi` null; other stale metrics return only the raw score. The verdict is not a calibrated
+classifier decision, so the frontend metric report (`MetricReport.svelte`, `src/lib/evaluation/calibration.ts`)
+labels it "uncalibrated verdict (stale calibration)" (raw scores: "uncalibrated score", "Raw value
+(uncalibrated)") and shows the `calibration_reason` with a note that recalibration is needed.
+
 Sets: `icsa2027-codebleu`, `icsa2027-embedding` (st-hf; embedding metrics + structural with the
 Qwen3-Embedding-4B mask), `icsa2027-llm-judge` (13 judges), `llamacpp-gguf-embedding-embeddinggemma-2`,
 `llamacpp-gguf-judge-qwen3.5-9b`.
