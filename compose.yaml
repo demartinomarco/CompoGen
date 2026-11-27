@@ -173,6 +173,8 @@ services:
       <<: *python-build
       dockerfile: ../Docker/generation/Dockerfile
       args:
+        # generation.txt includes the MCP client of the agentic tools (M4); the evaluation group is only
+        # needed with AGENTIC_TOOL_BACKEND=inprocess.
         REQUIREMENT_GROUPS: ${GENERATION_REQUIREMENT_GROUPS:-generation}
         PIP_EXTRA_INDEX_URL: ${GENERATION_PIP_EXTRA_INDEX_URL:-}
         COMPOGEN_CODE_VERSION: ${COMPOGEN_CODE_VERSION:-unknown}
@@ -182,6 +184,8 @@ services:
       # RAG / similarity few-shot retrieval through the search service. Set
       # GENERATION_SEARCH_SERVICE_URL= (empty) in .env to use the in-process retrieval instead (M1).
       SEARCH_SERVICE_URL: ${GENERATION_SEARCH_SERVICE_URL-http://search:8000}
+      # Agentic tools: the mcp service at MCP_SERVICE_URL (default) or the in-process tools (M4).
+      AGENTIC_TOOL_BACKEND: ${AGENTIC_TOOL_BACKEND:-mcp}
     volumes:
       - embedding-cache:/data/embedding-cache
     depends_on:
@@ -231,9 +235,14 @@ services:
       <<: *python-build
       dockerfile: ../Docker/mcp/Dockerfile
       args:
+        REQUIREMENT_GROUPS: mcp
         COMPOGEN_CODE_VERSION: ${COMPOGEN_CODE_VERSION:-unknown}
     environment:
       <<: *backend-env
+      # The tools call these services (also in x-backend-env; listed here as the service's contract).
+      SEARCH_SERVICE_URL: http://search:8000
+      EVALUATION_SERVICE_URL: http://evaluation:8000
+      MCP_EVALUATION_TIMEOUT_SECONDS: ${MCP_EVALUATION_TIMEOUT_SECONDS:-}
     depends_on:
       search:
         condition: service_healthy

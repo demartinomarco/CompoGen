@@ -61,6 +61,8 @@ documented list. What matters for Docker:
 | `SEARCH_INDEX_PREFIX`, `SEARCH_EMBEDDING_MODEL`, `SEARCH_AUTO_INDEX`, `SEARCH_INDEX_RETRY_SECONDS`, `SEARCH_STRUCTURAL_*` | search (M2); set on `search` and `init-search` (`x-search-env`). Compose always uses the Elasticsearch backend |
 | `FORWARDED_ALLOW_IPS` | proxies whose `X-Forwarded-For` the api trusts (uvicorn proxy headers are on; compose default `*`, the api isn't published) |
 | `RETRIEVAL_EMBEDDING_MODEL`, `GENERATION_SEARCH_SERVICE_URL` | generation (M1): retrieval embedding model; an empty `GENERATION_SEARCH_SERVICE_URL` switches generation to in-process retrieval |
+| `AGENTIC_TOOL_BACKEND` | generation (M4): agentic tools through the `mcp` service (`mcp`, default) or in-process (`inprocess`, needs the evaluation group, see below) |
+| `MCP_EVALUATION_TIMEOUT_SECONDS`, `MCP_ALLOWED_HOSTS` | mcp (M4): time budget of one `evaluate_diagram` call (default 180 s); optional `host:port` allow-list that turns on DNS-rebinding protection (off by default: internal network only) |
 | `COMPOGEN_CODE_VERSION` | code version baked into the Python images (build arg; `make` passes the commit sha, default `unknown`) |
 | `PUBLIC_GITHUB_URL`, `PUBLIC_PROJECT_URL`, `PUBLIC_DOCS_URL` | top-bar links (empty = disabled) |
 | `WEB_BIND_ADDRESS`, `WEB_PORT`, `WEB_ORIGIN` | where `web` is published and its public URL (adapter-node `ORIGIN`, default `http://localhost:$WEB_PORT`) |
@@ -160,9 +162,12 @@ docker compose -f compose.yaml -f Docker/compose.local-llm.yaml -f Docker/compos
     calibration sets ship as package data (`uml_generator/data/calibration_*.json`), so no results files
     are copied. `COMPOGEN_EVAL_METRIC_TIMEOUT_SECONDS` / `COMPOGEN_EVAL_GRAPH_WORKERS` tune the service. The tree-sitter grammar ships as a wheel and the service code uses
     no NLTK data, so nothing is downloaded at build or run time.
-  - generation with the in-process agentic tools (until M4 moves them behind MCP): set
-    `GENERATION_REQUIREMENT_GROUPS="generation evaluation"` and
+  - generation: `generation.txt` includes the MCP client SDK; agentic tools go through the `mcp` service
+    (`MCP_SERVICE_URL=http://mcp:8000/mcp`), so no evaluation dependencies. Only for
+    `AGENTIC_TOOL_BACKEND=inprocess` set `GENERATION_REQUIREMENT_GROUPS="generation evaluation"` and
     `GENERATION_PIP_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cpu`.
+  - mcp: the MCP SDK (`mcp.txt`); the MCP endpoint is `POST /mcp` (streamable HTTP), `/health` as usual.
+    Its tools call `search` and `evaluation` (see `backend/docs/m4_mcp.md`).
 - `web`: Node 24 slim, `npm ci` → `npm run build` → runtime with the production `node_modules` and
   `build/`, user `node`, `node build` on port 3000, healthcheck `GET /health`.
 - `llm`: see above.

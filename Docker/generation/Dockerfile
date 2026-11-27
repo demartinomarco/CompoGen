@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 #
 # generation: prompting (few-shot / CoT / RAG), direct and agentic generation (PLAN §3.1, M1/M4).
-# Until M4 moves the in-process agentic tools behind MCP, agentic runs with the CodeBLEU / embedding /
-# graph-similarity tools also need the "evaluation" group (+ the PyTorch CPU index, see Docker/README.md).
+# Agentic tools go through the mcp service (M4), whose client SDK is in the "generation" group; the
+# "evaluation" group is not needed; only AGENTIC_TOOL_BACKEND=inprocess needs it (+ the PyTorch CPU index).
 #
 # Build context: backend/; named build context `python-base` (Docker/python-base/Dockerfile, wired by
 # compose). The api, generation, search and mcp Dockerfiles share this layout; only the header,

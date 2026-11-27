@@ -1,3 +1,5 @@
 # Generation service. The remote LLM clients are in core.txt.
-# Until M4 moves the in-process agentic tools behind MCP, agentic generation with the
-# CodeBLEU / embedding / graph-similarity tools also needs evaluation.txt.
+# Agentic tools go through the MCP server (M4): the MCP client SDK, same pin as mcp.txt (kept here so
+# an image built with only the "generation" group works). AGENTIC_TOOL_BACKEND=inprocess (in-process
+# CodeBLEU / embedding / graph-similarity tools) also needs evaluation.txt.
+mcp==1.30.0
