@@ -150,14 +150,16 @@ class McpToolProvider:
         return self.tool_specs()
 
     def tool_use_instructions(self, tool_names: list[str]) -> str:
-        """The instructions the executor appends to the last user message."""
-        return (
-            "\n\nAvailable tools: " + ", ".join(tool_names) + ". Use the search tools to look up similar "
-            "reference systems and diagrams if helpful, and call evaluate_diagram on your candidate diagram "
-            "(start with metrics=[\"syntax\"]) to check it against the specification. Revise the diagram "
-            "based on the tool feedback. When you are done, return only the final PlantUML diagram and no "
-            "explanation."
-        )
+        """The instructions the executor appends to the last user message (only the available tools)."""
+        parts = ["\n\nAvailable tools: " + ", ".join(tool_names) + "."]
+        if any(name.startswith("search_") for name in tool_names):
+            parts.append("Use the search tools to look up similar reference systems and diagrams if helpful.")
+        if "evaluate_diagram" in tool_names:
+            parts.append("Call evaluate_diagram on your candidate diagram (start with metrics=[\"syntax\"]) to "
+                         "check it against the specification.")
+        parts.append("Revise the diagram based on the tool feedback. When you are done, return only the final "
+                     "PlantUML diagram and no explanation.")
+        return " ".join(parts)
 
     # --- execute -----------------------------------------------------------------------------------
 

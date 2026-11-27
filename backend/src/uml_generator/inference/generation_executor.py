@@ -340,7 +340,7 @@ class GenerationExecutor:
             }
         )
 
-        variables: dict[str, Any] = {"data": prompt_data}
+        variables: dict[str, Any] = {"data": prompt_data, **self._extra_prompt_variables(config)}
         if options is not None:
             variables["cot"] = cot
             variables["rag_examples"] = [_sample(i + 1, e) for i, e in enumerate(rag_examples)]
@@ -366,6 +366,10 @@ class GenerationExecutor:
             retrieval_ms=retrieval_ms,
             index_version=index_version,
         )
+
+    def _extra_prompt_variables(self, config: ModelConfig) -> dict[str, Any]:
+        """Template variables beyond the ICSA ones (only used inside conditional template blocks)."""
+        return {}
 
     @staticmethod
     def _serialize_request(request: PromptRequest) -> str:
@@ -546,6 +550,14 @@ class AgenticGenerationExecutor(GenerationExecutor):
         )
 
         print("Agentic generation done")
+
+    def _extra_prompt_variables(self, config: ModelConfig) -> dict[str, Any]:
+        """``agent_tools``: the names of the tools the agent actually gets (MCP or in-process), so the
+        agentic prompt block names only those (``base.jinja``, inside ``{% if agentic %}``)."""
+        if not config.agentic or config.agentic.mode == AgenticMode.OFF:
+            return {}
+        names = [t.name for t in self._tool_specs(enabled_tools=config.agentic.enabled_tools)]
+        return {"agent_tools": names}
 
     def _tool_specs(
         self,

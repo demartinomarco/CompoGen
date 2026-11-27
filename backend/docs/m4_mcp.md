@@ -103,8 +103,12 @@ How it is enforced:
 
 ## Prompt
 
-Only the text inside `{% if agentic %}` in `base.jinja` changed (guideline 12, "Tool Usage"). It describes
-the search and evaluation tools. Agentic-off prompts are byte-identical to the ICSA goldens
+Only the text inside `{% if agentic %}` in `base.jinja` changed (guideline 12, "Tool Usage"). It names only
+the tools the agent actually gets: `AgenticGenerationExecutor` sets the template variable `agent_tools` from
+the active provider's specs (after `agentic.tools`), passed to `component_guidelines(..., tools=agent_tools)`.
+Search tools are described only when present, `evaluate_diagram` / `list_metrics` likewise, and other tools
+(the in-process `syntax_check`, `all_checks`, ...) are listed by name. Without the variable (`None`) the MCP
+tool set is assumed. `McpToolProvider.tool_use_instructions` follows the same rule. Agentic-off prompts are byte-identical to the ICSA goldens
 (`tests/prompt_golden_test.py`).
 
 ## Capabilities and constraints

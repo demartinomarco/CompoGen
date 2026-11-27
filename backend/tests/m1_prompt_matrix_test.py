@@ -167,3 +167,38 @@ def test_edited_specification_of_a_dataset_item_replaces_its_text() -> None:
     prepared = prepare(c, specification="Edited text of the system.")
     assert prepared.request.messages[-1].content == "Edited text of the system."
     assert prepared.excluded_item_ids == (SOURCE_ITEM_ID,)
+
+
+@pytest.mark.parametrize("backend", ["inprocess", "mcp"])
+def test_agentic_prompt_names_only_the_available_tools(backend: str) -> None:
+    from types import SimpleNamespace
+
+    from uml_generator.inference.generation_executor import AgenticGenerationExecutor
+
+    base = make_executor(PromptFormat.CHAT)
+    names = (["all_checks", "syntax_check", "codebleu_check"] if backend == "inprocess"
+             else ["search_specifications", "evaluate_diagram"])
+
+    class Provider:
+        def tool_specs(self, enabled_tools=None):
+            return [SimpleNamespace(name=n) for n in names]
+
+    executor = AgenticGenerationExecutor(
+        dataset_store=base.dataset_store, prompt_builder=base.prompt_builder,
+        provider_registry=base.provider_registry, few_shot_selector=base.few_shot_selector,
+        retriever=base.retriever, tool_provider=Provider(),
+    )
+    c = case("fs")
+    config = replace(c.config(), agentic=AgenticConfig(mode=AgenticMode.MODEL_TOOLS))
+    system = executor.prepare_prompt(config, c.row.options).request.messages[0].content
+    if backend == "inprocess":
+        assert "search_" not in system and "evaluate_diagram" not in system and "list_metrics" not in system
+        assert "You have access to tools: `all_checks`, `syntax_check`, `codebleu_check`." in system
+        assert "You MUST call the tools to double-check" in system
+    else:
+        assert "Search tools (`search_specifications`) retrieve" in system and "search_diagrams" not in system
+        assert "The evaluation tool (`evaluate_diagram`)" in system and "list_metrics" not in system
+    # agentic off: the same executor renders the ICSA prompt (no tool text)
+    off = executor.prepare_prompt(c.config(), c.row.options).request.messages[0].content
+    assert off == make_executor(PromptFormat.CHAT).prepare_prompt(c.config(), c.row.options).request.messages[0].content
+    assert "Tool Usage" not in off

@@ -103,6 +103,8 @@ class JinjaPromptBuilder(PromptBuilder, ABC):
         variables.setdefault("cot", False)
         variables.setdefault("rag_examples", [])
         variables.setdefault("examples_in_system", [])
+        # Agentic tool names (the active provider's specs, set by the executor); None = the MCP tools.
+        variables.setdefault("agent_tools", None)
         variables["grammar"] = self._load_grammar() if config.grammar_prompting else None
         variables["supports_system_message"] = config.supports_system_prompt
         variables["agentic"] = (
