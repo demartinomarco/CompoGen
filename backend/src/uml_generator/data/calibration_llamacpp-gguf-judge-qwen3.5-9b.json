@@ -5,6 +5,7 @@
   "version": "2026-11-27",
   "method": "presets/evaluation/llm_calibration.py cases judged through the remote endpoint (ICSA prompt/grammar)",
   "source": "python -m uml_generator.tools.run_remote_calibration",
+  "provenance_note": "Backfilled: dataset version computed for the data the run used (resources/data is unchanged since 2026-11-05); code version = parent of the commit that added the entries; model identity not recorded (the run predates provenance tracking; the endpoint is not reachable to backfill it).",
   "entries": [
     {
       "metric": "llm_judge_spec",
@@ -20,7 +21,9 @@
       "accuracy": 0.9595375722543352,
       "support_positive": 109,
       "support_negative": 1275,
-      "selected": true
+      "selected": true,
+      "dataset_version": "ds1-13bbfa3744f7e7d8",
+      "code_version": "05d9fb2"
     },
     {
       "metric": "llm_judge_spec",
@@ -35,7 +38,9 @@
       "f1": 0.8888888888888888,
       "accuracy": 0.96875,
       "support_positive": 5,
-      "support_negative": 27
+      "support_negative": 27,
+      "dataset_version": "ds1-13bbfa3744f7e7d8",
+      "code_version": "05d9fb2"
     },
     {
       "metric": "llm_judge_spec",
@@ -50,7 +55,9 @@
       "f1": 0.7791164658634538,
       "accuracy": 0.959319526627219,
       "support_positive": 104,
-      "support_negative": 1248
+      "support_negative": 1248,
+      "dataset_version": "ds1-13bbfa3744f7e7d8",
+      "code_version": "05d9fb2"
     },
     {
       "metric": "llm_judge_reference",
@@ -66,7 +73,9 @@
       "accuracy": 0.9723032069970845,
       "support_positive": 106,
       "support_negative": 1266,
-      "selected": true
+      "selected": true,
+      "dataset_version": "ds1-13bbfa3744f7e7d8",
+      "code_version": "05d9fb2"
     },
     {
       "metric": "llm_judge_reference",
@@ -81,7 +90,9 @@
       "f1": 0.6666666666666666,
       "accuracy": 0.95,
       "support_positive": 2,
-      "support_negative": 18
+      "support_negative": 18,
+      "dataset_version": "ds1-13bbfa3744f7e7d8",
+      "code_version": "05d9fb2"
     },
     {
       "metric": "llm_judge_reference",
@@ -96,7 +107,9 @@
       "f1": 0.7955801104972375,
       "accuracy": 0.9726331360946746,
       "support_positive": 104,
-      "support_negative": 1248
+      "support_negative": 1248,
+      "dataset_version": "ds1-13bbfa3744f7e7d8",
+      "code_version": "05d9fb2"
     }
   ]
 }

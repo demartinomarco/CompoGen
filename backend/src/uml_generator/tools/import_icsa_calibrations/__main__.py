@@ -20,6 +20,12 @@ from uml_generator.evaluation_api.calibration_io import DATA_DIR, entry_from_row
 
 ICSA_VERSION = "2026-10-06"
 GRAPH_EMBEDDING_MODEL = "Qwen/Qwen3-Embedding-4B"  # node-name mask model of the structural calibration
+ICSA_PROVENANCE_NOTE = (
+    "Dataset version unknown: resources/data changed after the ICSA calibration run (2026-10-06): "
+    "specifications edited and added on 2026-11-05 (commits 6095356, 5e3486c), so the inputs of this run "
+    "cannot be hashed. Model identity unknown (in-process st-hf / llama-cpp-python and provider APIs). "
+    "Code version unknown (ICSA results archive)."
+)
 METHOD = "5-fold CV (seed 42) x 500 bootstrap PR-optimal thresholds, median; out-of-fold TPR/FPR"
 
 
@@ -36,7 +42,7 @@ def import_calibrations(results_dir: Path, out_dir: Path = DATA_DIR) -> list[Pat
     written.append(write_calibration_set(
         out_dir / "calibration_icsa2027-codebleu.json", id="icsa2027-codebleu",
         description="ICSA 2027 CodeBLEU threshold (model-independent; not selected in the paper, F1 < 0.7).",
-        backend=None, version=ICSA_VERSION, method=METHOD,
+        backend=None, version=ICSA_VERSION, provenance_note=ICSA_PROVENANCE_NOTE, method=METHOD,
         source="results/evaluation/calibration_codebleu.csv", entries=codebleu,
     ))
 
@@ -49,7 +55,7 @@ def import_calibrations(results_dir: Path, out_dir: Path = DATA_DIR) -> list[Pat
         out_dir / "calibration_icsa2027-embedding.json", id="icsa2027-embedding",
         description="ICSA 2027 thresholds of the embedding metrics and of the structural graph similarity "
         "(node-name mask from Qwen3-Embedding-4B), computed with in-process sentence-transformers.",
-        backend="st-hf", version=ICSA_VERSION, method=METHOD,
+        backend="st-hf", version=ICSA_VERSION, provenance_note=ICSA_PROVENANCE_NOTE, method=METHOD,
         source="results/evaluation/calibration_embedding.csv, calibration_structural.csv", entries=embedding,
     ))
 
@@ -63,7 +69,7 @@ def import_calibrations(results_dir: Path, out_dir: Path = DATA_DIR) -> list[Pat
         out_dir / "calibration_icsa2027-llm-judge.json", id="icsa2027-llm-judge",
         description="ICSA 2027 LLM-judge calibration (in-process llama.cpp and provider APIs; binary output, "
         "no threshold).",
-        backend=None, version=ICSA_VERSION,
+        backend=None, version=ICSA_VERSION, provenance_note=ICSA_PROVENANCE_NOTE,
         method="judge decisions on the calibration pairs (presets/evaluation/llm_calibration.py)",
         source="results/evaluation/calibration_llm.csv", entries=judges,
     ))

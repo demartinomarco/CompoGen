@@ -58,6 +58,9 @@ class MetricInfo(ContractModel):
     provisional: bool = Field(
         default=False, description="Shortcut for calibration_status == provisional."
     )
+    calibration_reason: str | None = Field(
+        default=None, description="Why the status is `stale` (dataset version or served model changed)."
+    )
     calibrated_models: list[str] = Field(
         default_factory=list,
         description="Judge / embedding models with a calibration valid for the catalog's backend "
@@ -167,6 +170,16 @@ class CalibrationEntry(ContractModel):
     selected: bool | None = Field(
         default=None, description="ICSA selection rule: out-of-fold F1 >= 0.7 (dataset `all` only)."
     )
+    model_identity: dict[str, Any] | None = Field(
+        default=None,
+        description="Identity of the model as reported by the llama.cpp endpoint when calibrated "
+        "(`domains/model_identity.py`: served id, file, quantization, size, ...); None = unknown.",
+    )
+    dataset_version: str | None = Field(
+        default=None,
+        description="Dataset version of the calibration inputs (`storage/dataset_version.py`); None = unknown.",
+    )
+    code_version: str | None = Field(default=None, description="Code version (git commit) that computed it.")
 
 
 class CalibrationInfo(ContractModel):
@@ -183,6 +196,9 @@ class CalibrationInfo(ContractModel):
     )
     version: str | None = Field(default=None, description="Calibration data version (date of the run).")
     method: str | None = None
+    provenance_note: str | None = Field(
+        default=None, description="Notes on the provenance fields (e.g. why the dataset version is unknown)."
+    )
     entries: list[CalibrationEntry] = Field(default_factory=list, exclude=True)
 
 
@@ -260,12 +276,55 @@ def find_calibration(
     return None
 
 
+def stale_reason(
+    entry: CalibrationEntry,
+    *,
+    model_identity: dict[str, Any] | None = None,
+    dataset_version: str | None = None,
+) -> str | None:
+    """Why a calibration entry is stale for the current model identity / dataset version, or None.
+
+    Each check only applies when both sides are known: an unknown recorded or current value never makes a
+    calibration stale (e.g. ICSA in-process calibrations, or an unreachable endpoint).
+    """
+    from uml_generator.domains.model_identity import compare_identities
+
+    reasons = []
+    if entry.dataset_version and dataset_version and entry.dataset_version != dataset_version:
+        reasons.append(f"dataset version changed ({entry.dataset_version} -> {dataset_version})")
+    identity = compare_identities(entry.model_identity, model_identity)
+    if identity:
+        reasons.append(identity)
+    return ("; ".join(reasons) + "; recalibration needed") if reasons else None
+
+
+def calibration_lookup(
+    metric: MetricId,
+    *,
+    model: str | None = None,
+    backend: CalibrationBackend | None = CalibrationBackend.LLAMACPP_GGUF,
+    model_identity: dict[str, Any] | None = None,
+    dataset_version: str | None = None,
+    calibrations: tuple[CalibrationInfo, ...] | None = None,
+) -> tuple[CalibrationStatus, tuple[CalibrationInfo, CalibrationEntry] | None, str | None]:
+    """(status, calibration found, stale reason) of a metric for a model, served identity and dataset."""
+    if not METRICS[metric].calibrated:
+        return CalibrationStatus.NOT_APPLICABLE, None, None
+    found = find_calibration(metric, model=model, backend=backend, calibrations=calibrations)
+    if found is None:
+        return CalibrationStatus.PROVISIONAL, None, None
+    reason = stale_reason(found[1], model_identity=model_identity, dataset_version=dataset_version)
+    return (CalibrationStatus.STALE if reason else CalibrationStatus.CALIBRATED), found, reason
+
+
 def calibration_status(
     metric: MetricId,
     *,
     judge_model: str | None = None,
     embedding_model: str | None = None,
     embedding_backend: CalibrationBackend = CalibrationBackend.LLAMACPP_GGUF,
+    model_identity: dict[str, Any] | None = None,
+    dataset_version: str | None = None,
 ) -> CalibrationStatus:
     """Calibration status of a metric for the given judge / embedding model.
 
@@ -274,17 +333,20 @@ def calibration_status(
         judge_model: The LLM judge model (for the judge metrics).
         embedding_model: The embedding model (for the embedding and graph-similarity metrics).
         embedding_backend: The serving backend; services always use the remote ``llamacpp-gguf``.
+        model_identity: Identity of the model as served now (None = unknown, not compared).
+        dataset_version: Current dataset version (None = unknown, not compared).
 
     Returns:
-        ``calibrated``, ``provisional`` (needs a calibration that does not exist for this model), or
-        ``not_applicable`` (the metric has no calibrated threshold).
+        ``calibrated``, ``stale`` (calibrated on another dataset version / served model), ``provisional``
+        (needs a calibration that does not exist for this model), or ``not_applicable`` (the metric has no
+        calibrated threshold).
     """
-    info = METRICS[metric]
-    if not info.calibrated:
-        return CalibrationStatus.NOT_APPLICABLE
-    model = judge_model if info.needs_judge else embedding_model
-    found = find_calibration(metric, model=model, backend=embedding_backend)
-    return CalibrationStatus.CALIBRATED if found else CalibrationStatus.PROVISIONAL
+    model = judge_model if METRICS[metric].needs_judge else embedding_model
+    status, _, _ = calibration_lookup(
+        metric, model=model, backend=embedding_backend, model_identity=model_identity,
+        dataset_version=dataset_version,
+    )
+    return status
 
 
 def calibrated_models(metric: MetricId, backend: CalibrationBackend | None = None) -> list[str]:
@@ -416,6 +478,9 @@ class MetricResult(ContractModel):
     calibration_backend: CalibrationBackend | None = None
     provisional: bool = Field(default=False, description="Threshold not yet recalibrated for this backend.")
     calibration_status: CalibrationStatus | None = None
+    calibration_reason: str | None = Field(
+        default=None, description="Why the status is `stale`: no decision/π from the stale threshold."
+    )
     model: str | None = Field(default=None, description="Judge or embedding model used.")
     heuristics: list[HeuristicValue] | None = None
     details: dict[str, Any] = Field(default_factory=dict)
@@ -494,16 +559,26 @@ def metrics_catalog(
     judge_model: str | None = None,
     embedding_model: str | None = None,
     embedding_backend: CalibrationBackend = CalibrationBackend.LLAMACPP_GGUF,
+    *,
+    model_identity: Any = None,
+    dataset_version: str | None = None,
 ) -> MetricsCatalog:
-    """The metric registry with calibration statuses for the given (default) judge / embedding model."""
+    """The metric registry with calibration statuses for the given (default) judge / embedding model.
+
+    ``model_identity`` maps a model id to its served identity (callable, None = unknown);
+    ``dataset_version`` is the current dataset version (None = unknown).
+    """
     metrics = []
     for info in METRICS.values():
-        status = calibration_status(
-            info.id, judge_model=judge_model, embedding_model=embedding_model,
-            embedding_backend=embedding_backend,
+        model = judge_model if info.needs_judge else embedding_model
+        identity = model_identity(model) if (model_identity is not None and model) else None
+        status, _, reason = calibration_lookup(
+            info.id, model=model, backend=embedding_backend, model_identity=identity,
+            dataset_version=dataset_version,
         )
         metrics.append(info.model_copy(update={
             "calibration_status": status, "provisional": status == CalibrationStatus.PROVISIONAL,
+            "calibration_reason": reason,
             "calibrated_models": calibrated_models(info.id, embedding_backend) if info.calibrated else [],
         }))
     return MetricsCatalog(

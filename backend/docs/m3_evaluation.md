@@ -30,11 +30,12 @@ torch is used only for the graph-matching math). Core code: `src/uml_generator/e
 - `POST /v1/evaluate/{metric}` — one metric (`MetricResult`).
 - `POST /v1/evaluate/jobs` (202) + `GET /v1/evaluate/jobs/{id}` — asynchronous run without timeouts
   (in-memory, finished jobs expire after 1 h).
-- `GET /v1/calibrations` — calibration sets with entries; `POST /v1/calibrations/pi` — aggregate π over a
+- `GET /v1/calibrations` — calibration sets with entries (each with `calibration_status` `calibrated` /
+  `stale`, `calibration_reason`) and `current_dataset_version`; `POST /v1/calibrations/pi` — aggregate π over a
   list of decisions or an acceptance rate.
 
 Per metric (`MetricResult`): `raw_value`, `threshold`, `decision`, `pi`, `calibration_id`,
-`calibration_backend`, `calibration_status`, `provisional`, `model`, `heuristics` (name, value, direction,
+`calibration_backend`, `calibration_status`, `calibration_reason` (set when `stale`), `provisional`, `model`, `heuristics` (name, value, direction,
 expert median, label, category, strict), `details` (TPR/FPR/precision/F1, calibration version,
 `per_reference`, `reference_id`, judge `raw_response`, `steps`, `elapsed_ms`, timeout flag, notes).
 Invalid input (unknown item/diagram, non-base reference, unknown heuristic, candidate/reference over 50k or
@@ -62,6 +63,36 @@ dataset `all`. For embedding-based metrics the backend must match (an `st-hf` th
 to remote scores); judge calibrations without backend match any backend. No entry → `provisional`: raw
 score only (no threshold, decision for continuous metrics, or π; judges keep their binary answer).
 Graph similarity with reduced steps is always `provisional`.
+
+### Provenance and stale calibrations
+
+Every entry records `model_identity`, `dataset_version` and `code_version` (plus `model`/`backend`); a set
+may carry a `provenance_note`.
+
+- **Dataset version** (`storage/dataset_version.py`, `dataset_version(items)` / `current_dataset_version()`):
+  `ds1-<sha256[:16]>` over every dataset item (sorted): specification text and every diagram — base diagrams
+  and calibration variants — as `(version, tag, content)`. The calibration pairs and labels are built by the
+  presets from these roles (`base_0`, `rename_1`, …), so the hash covers them through the roles; the constant
+  `CALIBRATION_PAIRS_RULES` is hashed too and must be bumped when the pair/label construction changes. The
+  search indexer uses the same function.
+- **Model identity** (`domains/model_identity.py`): from the endpoint's `GET /v1/models` entry of the model
+  (llama-swap / llama-server): `served_model`, `file` (basename only), `quantization` (reported or parsed from
+  the file name, e.g. `Q4_K_M`), `n_params`, `size_bytes`, `n_embd`, `n_vocab`, `n_ctx_train`. `created`,
+  `owned_by` and the server build are not part of it. Cached 5 min (failures 1 min); unknown when the endpoint
+  is unreachable. API judges and the ICSA in-process calibrations have no identity (`null`).
+- **Rule.** At lookup (engine, `GET /v1/metrics`, `GET /v1/calibrations`) the entry is `stale` when its dataset
+  version differs from the current one, or its model identity differs from the served one on a field both
+  identities know. An unknown value on either side is never compared (no false stale). Stale → raw score,
+  `threshold`/`pi` null, no decision from the threshold (judges keep their own binary answer),
+  `calibration_reason` (e.g. `dataset version changed (ds1-… -> ds1-…); recalibration needed`),
+  `details.stale_threshold`.
+- **Backfill.** `llamacpp-gguf-*`: dataset version of the current data (`resources/data` is unchanged since
+  2026-11-05, before the 2026-11-27 run), code version `05d9fb2` (parent of the commit that added them), model
+  identity `null` (not recorded at the time; the endpoint is not reachable to backfill it — recalibrating
+  records it). ICSA sets: dataset version `null`: the data changed after the ICSA run of 2026-10-06
+  (specifications edited/added on 2026-11-05, commits `6095356`, `5e3486c`), so the run's inputs can't be
+  hashed; code version and model identity unknown (see each set's `provenance_note`).
+- `run_remote_calibration` writes all three fields on new entries.
 
 Sets: `icsa2027-codebleu`, `icsa2027-embedding` (st-hf; embedding metrics + structural with the
 Qwen3-Embedding-4B mask), `icsa2027-llm-judge` (13 judges), `llamacpp-gguf-embedding-embeddinggemma-2`,

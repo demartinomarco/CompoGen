@@ -580,6 +580,77 @@ export interface components {
          */
         CalibrationBackend: "st-hf" | "llamacpp-gguf";
         /**
+         * CalibrationEntry
+         * @description One calibrated classifier: the binarisation threshold of a metric for a model/backend and its
+         *     out-of-fold rates on the calibration set (PLAN §2.5).
+         */
+        CalibrationEntry: {
+            metric: components["schemas"]["MetricId"];
+            mode: components["schemas"]["MetricMode"];
+            /**
+             * Model
+             * @description Judge or embedding model; None = model-independent.
+             */
+            model?: string | null;
+            /**
+             * Model Host
+             * @description Host of a judge model (llamacpp, gemini, ...).
+             */
+            model_host?: string | null;
+            /** @description Serving backend (embedding metrics: st-hf or llamacpp-gguf). */
+            backend?: components["schemas"]["CalibrationBackend"] | null;
+            /**
+             * Dataset
+             * @description `all` (the calibration) or a per-dataset breakdown.
+             * @default all
+             */
+            dataset: string;
+            /**
+             * Threshold
+             * @description None for LLM judges (binary output).
+             */
+            threshold?: number | null;
+            /** Tpr */
+            tpr: number;
+            /** Fpr */
+            fpr: number;
+            /**
+             * Precision
+             * @description Positive predictive value of the classifier.
+             */
+            precision?: number | null;
+            /** F1 */
+            f1?: number | null;
+            /** Accuracy */
+            accuracy?: number | null;
+            /** Support Positive */
+            support_positive?: number | null;
+            /** Support Negative */
+            support_negative?: number | null;
+            /**
+             * Selected
+             * @description ICSA selection rule: out-of-fold F1 >= 0.7 (dataset `all` only).
+             */
+            selected?: boolean | null;
+            /**
+             * Model Identity
+             * @description Identity of the model as reported by the llama.cpp endpoint when calibrated (`domains/model_identity.py`: served id, file, quantization, size, ...); None = unknown.
+             */
+            model_identity?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Dataset Version
+             * @description Dataset version of the calibration inputs (`storage/dataset_version.py`); None = unknown.
+             */
+            dataset_version?: string | null;
+            /**
+             * Code Version
+             * @description Code version (git commit) that computed it.
+             */
+            code_version?: string | null;
+        };
+        /**
          * CalibrationInfo
          * @description A set of calibrated thresholds and the models / embedding backend they are valid for.
          */
@@ -597,13 +668,27 @@ export interface components {
             models?: string[];
             /** @description Embedding backend the calibration was computed with (embedding metrics). */
             backend?: components["schemas"]["CalibrationBackend"] | null;
+            /**
+             * Version
+             * @description Calibration data version (date of the run).
+             */
+            version?: string | null;
+            /** Method */
+            method?: string | null;
+            /**
+             * Provenance Note
+             * @description Notes on the provenance fields (e.g. why the dataset version is unknown).
+             */
+            provenance_note?: string | null;
+            /** Entries */
+            entries?: components["schemas"]["CalibrationEntry"][];
         };
         /**
          * CalibrationStatus
          * @description Whether a metric's threshold is calibrated for the model (and embedding backend) in use.
          * @enum {string}
          */
-        CalibrationStatus: "calibrated" | "provisional" | "not_applicable";
+        CalibrationStatus: "calibrated" | "provisional" | "stale" | "not_applicable";
         /**
          * CapabilitiesResponse
          * @description Response of ``GET /v1/capabilities``.
@@ -785,7 +870,7 @@ export interface components {
              */
             available: boolean;
             /**
-             * @description For the judge and embedding roles: whether the metrics using this model are calibrated. `provisional` until M3 recalibrates them for the remote backend.
+             * @description For the judge and embedding roles: whether the metrics using this model are calibrated. `provisional` when the model has no calibration for the remote `llamacpp-gguf` backend (the M3 recalibrations cover `embeddinggemma-2` and `qwen3.5-9b`; see `GET /v1/calibrations`).
              * @default not_applicable
              */
             calibration_status: components["schemas"]["CalibrationStatus"];
@@ -801,6 +886,22 @@ export interface components {
         ErrorDetail: {
             /** Detail */
             detail: string;
+        };
+        /**
+         * EvaluationOptions
+         * @description Run options of an evaluation (all optional; defaults keep the ICSA computation).
+         */
+        EvaluationOptions: {
+            /**
+             * Graph Similarity Steps
+             * @description Optimisation steps of the graph matching. None = 5000 (ICSA, the calibrated setting, about 20 s of CPU per direction and reference). Fewer steps are faster but shift the score; the result is then flagged provisional (see docs/m3_evaluation.md).
+             */
+            graph_similarity_steps?: number | null;
+            /**
+             * Metric Timeout Seconds
+             * @description Per-metric time limit of a synchronous request (service default otherwise). A metric that runs over is reported with status `error` and `details.timeout = true`.
+             */
+            metric_timeout_seconds?: number | null;
         };
         /** EvaluationReport */
         EvaluationReport: {
@@ -851,6 +952,8 @@ export interface components {
              * @default default
              */
             heuristics: string[] | ("default" | "all");
+            /** @description Latency/accuracy trade-offs. */
+            options?: components["schemas"]["EvaluationOptions"] | null;
         };
         /**
          * EvaluationSave
@@ -1150,8 +1253,20 @@ export interface components {
             value: number | null;
             /** Direction */
             direction?: ("higher_better" | "lower_better" | "neutral") | null;
-            /** Expert Median */
+            /**
+             * Expert Median
+             * @description Median over the expert (`base`) diagrams of all datasets.
+             */
             expert_median?: number | null;
+            /** Label */
+            label?: string | null;
+            /** Category */
+            category?: string | null;
+            /**
+             * Strict
+             * @description False when the direction is only usually preferable (starred in the table).
+             */
+            strict?: boolean | null;
         };
         /**
          * ItemDetail
@@ -1281,6 +1396,16 @@ export interface components {
              * @default false
              */
             provisional: boolean;
+            /**
+             * Calibration Reason
+             * @description Why the status is `stale` (dataset version or served model changed).
+             */
+            calibration_reason?: string | null;
+            /**
+             * Calibrated Models
+             * @description Judge / embedding models with a calibration valid for the catalog's backend (filled by `GET /v1/metrics`).
+             */
+            calibrated_models?: string[];
         };
         /**
          * MetricMode
@@ -1317,6 +1442,12 @@ export interface components {
              * @default false
              */
             provisional: boolean;
+            calibration_status?: components["schemas"]["CalibrationStatus"] | null;
+            /**
+             * Calibration Reason
+             * @description Why the status is `stale`: no decision/π from the stale threshold.
+             */
+            calibration_reason?: string | null;
             /**
              * Model
              * @description Judge or embedding model used.
@@ -1347,7 +1478,7 @@ export interface components {
             default_heuristics: string[];
             /**
              * Calibrations
-             * @description Available calibrations (M3 adds the llamacpp-gguf ones).
+             * @description Available calibrations (ICSA st-hf and M3 llamacpp-gguf sets).
              */
             calibrations?: components["schemas"]["CalibrationInfo"][];
             /**
@@ -1556,7 +1687,7 @@ export interface components {
             item_id?: string | null;
             /**
              * Diagram Id
-             * @description Defaults to the item's first base diagram.
+             * @description A base diagram of the item (e.g. `v0_base`). When omitted, the candidate is compared with every base diagram of the item and the best score is reported (ICSA rule: a diagram matching either expert diagram is accepted).
              */
             diagram_id?: string | null;
             /** Text */
@@ -1617,8 +1748,22 @@ export interface components {
             title: string;
             /** Score */
             score: number;
-            /** Snippet */
+            /**
+             * Snippet
+             * @description HTML-safe snippet: escaped text, matches wrapped in `<mark>` tags.
+             */
             snippet?: string | null;
+            /**
+             * Diagram Id
+             * @description Diagram hits: the diagram id (`v<N>_base`).
+             */
+            diagram_id?: string | null;
+            /**
+             * Source
+             * @description `dataset` (public datasets); `user` is reserved.
+             * @default dataset
+             */
+            source: string;
             /**
              * Alternatives
              * @description Diagram ids of the item's base alternatives.
@@ -1658,6 +1803,13 @@ export interface components {
             page_size: number;
             /** Index Version */
             index_version?: string | null;
+            /**
+             * Embedding Model
+             * @description Embedding model of the index.
+             */
+            embedding_model?: string | null;
+            /** Warnings */
+            warnings?: string[];
         };
         /**
          * SearchQuery

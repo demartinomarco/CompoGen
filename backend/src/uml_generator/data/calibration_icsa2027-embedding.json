@@ -5,6 +5,7 @@
   "version": "2026-10-06",
   "method": "5-fold CV (seed 42) x 500 bootstrap PR-optimal thresholds, median; out-of-fold TPR/FPR",
   "source": "results/evaluation/calibration_embedding.csv, calibration_structural.csv",
+  "provenance_note": "Dataset version unknown: resources/data changed after the ICSA calibration run (2026-10-06): specifications edited and added on 2026-11-05 (commits 6095356, 5e3486c), so the inputs of this run cannot be hashed. Model identity unknown (in-process st-hf / llama-cpp-python and provider APIs). Code version unknown (ICSA results archive).",
   "entries": [
     {
       "metric": "embedding_spec",

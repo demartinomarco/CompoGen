@@ -67,6 +67,22 @@ def slug(model: str) -> str:
     return model.replace("/", "_")
 
 
+def provenance(model: str) -> dict[str, Any]:
+    """Provenance fields recorded on every new entry: the model identity reported by the endpoint now
+    (``/v1/models``; None when unavailable), the dataset version of the calibration inputs and the code version."""
+    from uml_generator.domains.model_identity import served_model_identity
+    from uml_generator.evaluation_api.engine import _code_version
+    from uml_generator.storage.dataset_version import current_dataset_version
+
+    return {"model_identity": served_model_identity(model), "dataset_version": current_dataset_version(),
+            "code_version": _code_version()}
+
+
+def _with_provenance(entries: list[CalibrationEntry], model: str) -> list[CalibrationEntry]:
+    fields = provenance(model)
+    return [e.model_copy(update=fields) for e in entries]
+
+
 def calibration_path(kind: str, model: str, out_dir: Path = DATA_DIR) -> Path:
     return out_dir / f"calibration_{BACKEND}-{kind}-{slug(model)}.json"
 
@@ -77,7 +93,8 @@ def merge_entries(path: Path, entries: list[CalibrationEntry], replace_metrics: 
     if path.exists():
         raw = json.loads(path.read_text())
         existing = [CalibrationEntry.model_validate(e) for e in raw.get("entries", [])]
-        meta = {**{k: raw[k] for k in ("id", "description", "backend", "version", "method", "source") if k in raw}, **meta}
+        keys = ("$comment", "id", "description", "backend", "version", "method", "source", "provenance_note")
+        meta = {**{k.lstrip("$"): raw[k] for k in keys if k in raw}, **meta}
     kept = [e for e in existing if e.metric not in replace_metrics]
     return write_calibration_set(path, entries=kept + entries, **meta)
 
@@ -124,7 +141,7 @@ def calibrate_embedding(model: str, *, embedder: Any = None, work_dir: Path, out
         scores, labels, groups = fit.pairs_for(matrices, mode)
         _, mode_rows = fit.calibrate(scores, labels, groups, metric="embedding", model=model, mode=mode)
         rows.extend(mode_rows)
-    entries = [entry_from_row(r, model=model, backend=BACKEND) for r in rows]
+    entries = _with_provenance([entry_from_row(r, model=model, backend=BACKEND) for r in rows], model)
     merge_entries(
         calibration_path("embedding", model, out_dir), entries, {MetricId.EMBEDDING_SPEC, MetricId.EMBEDDING_REFERENCE},
         id=f"{BACKEND}-embedding-{slug(model)}",
@@ -229,7 +246,7 @@ def calibrate_structural(
     scores, labels, groups = fit.pairs_by_dataset(list(matrices.values()), "extrinsic")
     _, rows = fit.calibrate(scores, labels, groups, metric="structural", model=model, mode="extrinsic")
     if limit is None:
-        entries = [entry_from_row(r, model=model, backend=BACKEND) for r in rows]
+        entries = _with_provenance([entry_from_row(r, model=model, backend=BACKEND) for r in rows], model)
         merge_entries(
             calibration_path("embedding", model, out_dir), entries, {MetricId.GRAPH_SIMILARITY},
             id=f"{BACKEND}-embedding-{slug(model)}",
@@ -309,7 +326,9 @@ def calibrate_judge(
     for row in rows:
         row["unparsed"] = unparsed
     if limit is None:
-        entries = [entry_from_row(r, model=model, model_host="llamacpp", backend=BACKEND) for r in rows]
+        entries = _with_provenance(
+            [entry_from_row(r, model=model, model_host="llamacpp", backend=BACKEND) for r in rows], model
+        )
         merge_entries(
             calibration_path("judge", model, out_dir), entries, {MetricId.LLM_JUDGE_SPEC, MetricId.LLM_JUDGE_REFERENCE},
             id=f"{BACKEND}-judge-{slug(model)}",

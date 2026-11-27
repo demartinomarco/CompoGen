@@ -5,6 +5,7 @@
   "version": "2026-11-27",
   "method": "presets/evaluation/embedding_calibration.py matrices with the remote embedder; 5-fold CV (seed 42) x 500 bootstrap PR-optimal thresholds, median; out-of-fold TPR/FPR | structural: presets/evaluation/graph_similarity_calibration.py role pairs (cross-role, non-shuffle cells used by the fit), masks from the remote embedder, 5000 matching steps; same fit as the embedding metrics",
   "source": "python -m uml_generator.tools.run_remote_calibration",
+  "provenance_note": "Backfilled: dataset version computed for the data the run used (resources/data is unchanged since 2026-11-05); code version = parent of the commit that added the entries; model identity not recorded (the run predates provenance tracking; the endpoint is not reachable to backfill it).",
   "entries": [
     {
       "metric": "embedding_spec",
@@ -20,7 +21,9 @@
       "accuracy": 0.9683908045977011,
       "support_positive": 57,
       "support_negative": 639,
-      "selected": true
+      "selected": true,
+      "dataset_version": "ds1-13bbfa3744f7e7d8",
+      "code_version": "05d9fb2"
     },
     {
       "metric": "embedding_spec",
@@ -35,7 +38,9 @@
       "f1": 0.75,
       "accuracy": 0.9,
       "support_positive": 5,
-      "support_negative": 15
+      "support_negative": 15,
+      "dataset_version": "ds1-13bbfa3744f7e7d8",
+      "code_version": "05d9fb2"
     },
     {
       "metric": "embedding_spec",
@@ -50,7 +55,9 @@
       "f1": 0.8113207547169812,
       "accuracy": 0.9704142011834319,
       "support_positive": 52,
-      "support_negative": 624
+      "support_negative": 624,
+      "dataset_version": "ds1-13bbfa3744f7e7d8",
+      "code_version": "05d9fb2"
     },
     {
       "metric": "embedding_reference",
@@ -66,7 +73,9 @@
       "accuracy": 0.8963636363636364,
       "support_positive": 79,
       "support_negative": 471,
-      "selected": false
+      "selected": false,
+      "dataset_version": "ds1-13bbfa3744f7e7d8",
+      "code_version": "05d9fb2"
     },
     {
       "metric": "embedding_reference",
@@ -81,7 +90,9 @@
       "f1": 0.0,
       "accuracy": 0.75,
       "support_positive": 1,
-      "support_negative": 3
+      "support_negative": 3,
+      "dataset_version": "ds1-13bbfa3744f7e7d8",
+      "code_version": "05d9fb2"
     },
     {
       "metric": "embedding_reference",
@@ -96,7 +107,9 @@
       "f1": 0.654320987654321,
       "accuracy": 0.8974358974358975,
       "support_positive": 78,
-      "support_negative": 468
+      "support_negative": 468,
+      "dataset_version": "ds1-13bbfa3744f7e7d8",
+      "code_version": "05d9fb2"
     },
     {
       "metric": "graph_similarity",
@@ -112,7 +125,9 @@
       "accuracy": 0.8811700182815356,
       "support_positive": 79,
       "support_negative": 468,
-      "selected": false
+      "selected": false,
+      "dataset_version": "ds1-13bbfa3744f7e7d8",
+      "code_version": "05d9fb2"
     },
     {
       "metric": "graph_similarity",
@@ -127,7 +142,9 @@
       "f1": 0.0,
       "accuracy": 0.0,
       "support_positive": 1,
-      "support_negative": 0
+      "support_negative": 0,
+      "dataset_version": "ds1-13bbfa3744f7e7d8",
+      "code_version": "05d9fb2"
     },
     {
       "metric": "graph_similarity",
@@ -142,7 +159,9 @@
       "f1": 0.5616438356164384,
       "accuracy": 0.8827838827838828,
       "support_positive": 78,
-      "support_negative": 468
+      "support_negative": 468,
+      "dataset_version": "ds1-13bbfa3744f7e7d8",
+      "code_version": "05d9fb2"
     }
   ]
 }

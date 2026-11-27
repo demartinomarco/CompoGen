@@ -126,6 +126,20 @@
                       are indicative.
                     </Tooltip.Content>
                   </Tooltip.Root>
+                {:else if r.calibration_status === 'stale'}
+                  <Tooltip.Root>
+                    <Tooltip.Trigger>
+                      {#snippet child({ props })}
+                        <Badge {...props} variant="outline" class="text-[10px]"
+                          >stale calibration</Badge
+                        >
+                      {/snippet}
+                    </Tooltip.Trigger>
+                    <Tooltip.Content class="max-w-64">
+                      {r.calibration_reason ?? 'Recalibration needed'}: raw score
+                      only.
+                    </Tooltip.Content>
+                  </Tooltip.Root>
                 {/if}
               </div>
               {#if r.model}<div class="text-xs text-muted-foreground">

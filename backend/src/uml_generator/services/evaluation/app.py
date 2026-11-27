@@ -23,6 +23,7 @@ from fastapi import Depends, HTTPException
 from fastapi.responses import JSONResponse
 
 from uml_generator.domains.capabilities import ModelCatalog, ModelRole
+from uml_generator.domains.contracts.common import CalibrationBackend
 from uml_generator.domains.contracts.evaluation import (
     CALIBRATIONS,
     EvaluationJob,
@@ -35,6 +36,7 @@ from uml_generator.domains.contracts.evaluation import (
     PiResult,
     find_calibration,
     metrics_catalog,
+    stale_reason,
     rogan_gladen,
 )
 from uml_generator.evaluation_api.engine import EvaluationEngine, EvaluationInputError, JobStore
@@ -104,9 +106,20 @@ def list_metrics(catalog: ModelCatalog = Depends(get_model_catalog)) -> MetricsC
     """The metrics, with calibration statuses for the catalog's default judge and embedding models."""
     judge = catalog.default(ModelRole.JUDGE)
     embedding = catalog.default(ModelRole.EMBEDDING)
+    from uml_generator.domains.model_identity import served_model_identity
+    from uml_generator.storage.dataset_version import current_dataset_version
+
+    embedding_model = embedding.model if embedding else None
+    llamacpp_judge = judge.model if judge and (not judge.model_host or judge.model_host.value == "llamacpp") else None
+
+    def identity(model: str) -> dict | None:  # served identity of the llama.cpp models only
+        return served_model_identity(model) if model in (embedding_model, llamacpp_judge) else None
+
     return metrics_catalog(
         judge_model=judge.model if judge else None,
-        embedding_model=embedding.model if embedding else None,
+        embedding_model=embedding_model,
+        model_identity=identity,
+        dataset_version=current_dataset_version(),
     )
 
 
@@ -152,8 +165,21 @@ def evaluate_metric(metric: MetricId, body: EvaluationRequest, engine: Any = Dep
 
 @app.get("/v1/calibrations", tags=["evaluation"], summary="Calibration sets with their entries")
 def list_calibrations() -> list[dict[str, Any]]:
+    """Every entry carries ``calibration_status`` (``calibrated`` / ``stale``) and ``calibration_reason``,
+    checked against the current dataset version and, for ``llamacpp-gguf`` entries, the served model identity."""
+    from uml_generator.domains.model_identity import served_model_identity
+    from uml_generator.storage.dataset_version import current_dataset_version
+
+    version = current_dataset_version()
+
+    def entry(e: Any) -> dict[str, Any]:
+        identity = served_model_identity(e.model) if e.backend == CalibrationBackend.LLAMACPP_GGUF else None
+        reason = stale_reason(e, model_identity=identity, dataset_version=version)
+        return {**e.model_dump(mode="json"), "calibration_status": "stale" if reason else "calibrated",
+                "calibration_reason": reason}
+
     return [
-        {**c.model_dump(mode="json"), "entries": [e.model_dump(mode="json") for e in c.entries]}
+        {**c.model_dump(mode="json"), "current_dataset_version": version, "entries": [entry(e) for e in c.entries]}
         for c in CALIBRATIONS
     ]
 

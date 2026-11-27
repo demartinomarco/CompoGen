@@ -47,6 +47,9 @@ class CalibrationStatus(str, Enum):
     CALIBRATED = "calibrated"
     PROVISIONAL = "provisional"
     """The metric needs a calibration that does not exist yet for this model/backend (M3 recalibrates)."""
+    STALE = "stale"
+    """A calibration exists but was computed on another dataset version or another served model (model
+    identity reported by the endpoint): the raw score is reported, no decision/π from its threshold."""
     NOT_APPLICABLE = "not_applicable"
     """The metric has no calibrated threshold (e.g. syntax check, heuristics) or is not a metric role."""
 

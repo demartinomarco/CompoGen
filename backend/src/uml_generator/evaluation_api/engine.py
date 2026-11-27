@@ -42,9 +42,8 @@ from uml_generator.domains.contracts.evaluation import (
     MetricId,
     MetricResult,
     MetricStatus,
-    calibration_status,
+    calibration_lookup,
     default_suite,
-    find_calibration,
     rogan_gladen,
 )
 from uml_generator.env import redact
@@ -274,6 +273,8 @@ class EvaluationEngine:
         dataset_store: Callable[[], dict] | None = None,
         metric_timeout: float | None = None,
         max_workers: int = 16,
+        identity_provider: Callable[[str], dict | None] | None = None,
+        dataset_version: Callable[[], str | None] | None = None,
     ) -> None:
         self._embedder_factory = embedder_factory or _default_embedder_factory
         self._judge_factory = judge_factory or _default_judge_factory
@@ -284,6 +285,12 @@ class EvaluationEngine:
 
             dataset_store = get_dataset_store
         self._dataset_store = dataset_store
+        if identity_provider is None:
+            from uml_generator.domains.model_identity import served_model_identity as identity_provider
+        self._identity_provider = identity_provider
+        if dataset_version is None:
+            from uml_generator.storage.dataset_version import current_dataset_version as dataset_version
+        self._dataset_version = dataset_version
         self.metric_timeout = metric_timeout or float(
             os.environ.get(METRIC_TIMEOUT_ENV) or DEFAULT_METRIC_TIMEOUT_SECONDS
         )
@@ -482,15 +489,22 @@ class EvaluationEngine:
         status = CalibrationStatus.NOT_APPLICABLE
         provisional = False
 
+        reason = None
         if info.calibrated:
-            found = find_calibration(metric, model=model, backend=SERVICE_BACKEND)
-            status = calibration_status(
-                metric,
-                judge_model=model if info.needs_judge else None,
-                embedding_model=model if info.needs_embedding else None,
-                embedding_backend=SERVICE_BACKEND,
+            status, found, reason = calibration_lookup(
+                metric, model=model, backend=SERVICE_BACKEND,
+                model_identity=self._served_identity(model, resolved.judge_host if info.needs_judge else "llamacpp"),
+                dataset_version=self._safe_dataset_version(),
             )
-            if found is not None:
+            if found is not None and reason is not None:
+                calibration, entry = found
+                calibration_id = calibration.id
+                backend = entry.backend
+                if entry.threshold is not None:
+                    decision = None  # no decision from a stale threshold (judges keep their own answer)
+                details.update(stale_threshold=entry.threshold, calibration_version=calibration.version,
+                               calibration_note=f"Stale calibration: {reason}. Raw score only.")
+            elif found is not None:
                 calibration, entry = found
                 calibration_id = calibration.id
                 backend = entry.backend
@@ -522,8 +536,24 @@ class EvaluationEngine:
         return MetricResult(
             metric=metric, family=info.family, mode=info.mode, raw_value=raw, threshold=threshold,
             decision=decision, pi=pi, calibration_id=calibration_id, calibration_backend=backend,
-            provisional=provisional, calibration_status=status, model=model, details=details,
+            provisional=provisional, calibration_status=status, calibration_reason=reason if status == CalibrationStatus.STALE else None, model=model,
+            details=details,
         )
+
+    def _served_identity(self, model: str | None, host: str | None) -> dict | None:
+        """Identity of a llama.cpp model as served now (None for API judges or when unknown)."""
+        if not model or (host or "llamacpp") != "llamacpp":
+            return None
+        try:
+            return self._identity_provider(model)
+        except Exception:  # noqa: BLE001 - unknown identity
+            return None
+
+    def _safe_dataset_version(self) -> str | None:
+        try:
+            return self._dataset_version()
+        except Exception:  # noqa: BLE001
+            return None
 
     # ------------------------------------------------------------------ requests
 

@@ -86,6 +86,7 @@ def write_calibration_set(
     source: str,
     entries: Iterable[CalibrationEntry],
     comment: list[str] | None = None,
+    provenance_note: str | None = None,
 ) -> Path:
     """Writes a calibration set file (stable formatting, entries in the given order)."""
     payload: dict[str, Any] = {}
@@ -93,6 +94,7 @@ def write_calibration_set(
         payload["$comment"] = comment
     payload.update(
         id=id, description=description, backend=backend, version=version, method=method, source=source,
+        **({"provenance_note": provenance_note} if provenance_note else {}),
         entries=[e.model_dump(mode="json", exclude_none=True) for e in entries],
     )
     path.parent.mkdir(parents=True, exist_ok=True)
