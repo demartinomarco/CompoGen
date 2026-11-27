@@ -14,7 +14,7 @@ LOCAL_LLM := -f compose.yaml -f Docker/compose.local-llm.yaml
 GPU := $(LOCAL_LLM) -f Docker/compose.gpu.yaml
 SERVICES := api generation evaluation search mcp
 
-.PHONY: config build build-hostnet up up-local-llm up-gpu ps logs health init down clean
+.PHONY: config build build-hostnet up up-local-llm up-gpu ps logs health init prebuild-index down clean
 
 config:
 	$(COMPOSE) config --quiet && echo "compose.yaml is valid"
@@ -48,9 +48,13 @@ health:
 	    || echo unhealthy; \
 	done
 
-# Re-run the one-shot init jobs (migrations, seeding, search index).
+# Re-run the one-shot init job (migrations, seeding). The search service indexes at startup.
 init:
-	$(COMPOSE) up --no-deps init-db init-search
+	$(COMPOSE) up --no-deps init-db
+
+# Optional explicit prebuild of the search index (compose profile prebuild-index).
+prebuild-index:
+	$(COMPOSE) --profile prebuild-index up --no-deps init-search
 
 down:
 	$(COMPOSE) down

@@ -16,7 +16,7 @@ holds one folder per component with its `Dockerfile` (and config files), plus co
 | `elasticsearch` | `elasticsearch:8.19.x` (single node) | BM25 + kNN indices | `http://elasticsearch:9200` |
 | `redis` | `redis:7-alpine` | rate-limit counters, caches | `redis:6379` |
 | `llm` (profile `local-llm`) | `Docker/llm` (llama-swap + llama-server) | optional bundled LLM endpoint | `http://llm:8080/v1` |
-| `init-db`, `init-search` | api / search images | one-shot init jobs | — |
+| `init-db`, `init-search` | api / search images | one-shot init jobs (`init-search`: optional profile `prebuild-index`) | — |
 
 Every Python service has `GET /health`, which the image healthcheck calls. Only `web` is published
 (on `127.0.0.1` by default); everything else is reachable only on the compose networks:
@@ -183,7 +183,8 @@ of `llm`.
 
 ## Init jobs
 
-Two one-shot services run on every `docker compose up` and exit:
+One-shot services that exit when done: `init-db` runs on every `docker compose up`; `init-search` only
+when its profile is enabled (see below):
 
 | Job | Image | Steps (`python -m …`, in order) | Provided by |
 |---|---|---|---|
@@ -196,7 +197,10 @@ are merged. A module that exists and fails makes the job fail. `api` starts only
 completed successfully; nothing waits for `init-search` (indexing may take a while, and search can run
 before the index exists). Every step must therefore be **idempotent**.
 
-`init-search` is an optional prebuild: the `search` service itself checks the index at startup and, if it is
+`init-search` is an optional prebuild in the compose profile `prebuild-index`, so `docker compose up`
+does not start it (running it next to the search service's own startup build races). Run it explicitly
+with `docker compose --profile prebuild-index up --no-deps init-search` (`make prebuild-index`), e.g. to
+build the index before starting `search` with `SEARCH_AUTO_INDEX=0`. The `search` service itself checks the index at startup and, if it is
 missing or stale (dataset version, embedding model, schema), builds it in a background thread. Meanwhile its
 `/health` answers 200 with `status: indexing` (the container stays healthy; search routes answer 503 until
 an index exists). When the embedding endpoint is unreachable (e.g. off the KIT network) it builds a
@@ -206,7 +210,8 @@ every `SEARCH_INDEX_RETRY_SECONDS` (default 600). `SEARCH_AUTO_INDEX=0` turns th
 
 - Extra arguments: `INIT_ARGS_<module with dots as underscores>`, e.g.
   `INIT_ARGS_uml_generator_tools_build_search_index=--recreate` (add it to the job's `environment`).
-- Re-run the jobs: `docker compose up --no-deps init-db init-search` (`make init`).
+- Re-run the jobs: `docker compose up --no-deps init-db` (`make init`); the index prebuild with
+  `make prebuild-index`.
 - Logs: `docker compose logs init-db init-search`.
 - To add a step, append the module to the job's `command` list in `compose.yaml`.
 

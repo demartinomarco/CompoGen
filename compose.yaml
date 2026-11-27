@@ -266,8 +266,11 @@ services:
       postgres:
         condition: service_healthy
 
+  # Optional prebuild of the search index (the search service builds/refreshes it at startup; running both
+  # races). Not started by `docker compose up`: `docker compose --profile prebuild-index up --no-deps init-search`.
   init-search:
     image: ${COMPOGEN_IMAGE_PREFIX:-compogen}/search:${COMPOGEN_IMAGE_TAG:-latest}
+    profiles: ["prebuild-index"]
     restart: "no"
     # Built by the api / search services; never pulled from a registry.
     pull_policy: never
