@@ -73,7 +73,7 @@ function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-/** Best-matching sentence with `<em>` highlights (the ES highlight format). */
+/** Best-matching sentence, HTML-escaped, with `<mark>` highlights (the M2 snippet format). */
 export function snippet(text: string, query: string, maxLength = 240): string {
   const q = termSet(query);
   const sentences = text.split(/(?<=[.!?])\s+/);
@@ -93,7 +93,7 @@ export function snippet(text: string, query: string, maxLength = 240): string {
     .map((word) => {
       const tokens = tokenize(word);
       const hit = tokens.length > 0 && tokens.some((t) => q.has(t));
-      return hit ? `<em>${escapeHtml(word)}</em>` : escapeHtml(word);
+      return hit ? `<mark>${escapeHtml(word)}</mark>` : escapeHtml(word);
     })
     .join("");
 }

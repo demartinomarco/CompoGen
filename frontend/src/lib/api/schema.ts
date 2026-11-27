@@ -47,8 +47,19 @@ export type ReferenceInput = S["ReferenceInput"];
 
 export type SearchRequest = S["SearchRequest"];
 export type SearchQuery = S["SearchQuery"];
-export type SearchPage = S["SearchPage"];
-export type SearchHit = S["SearchHit"];
+/**
+ * M2 search fields (merged on dev-icsa-artifact, not yet in the exported gateway OpenAPI, gap G6).
+ * Remove the intersections once `npm run gen:api-types` picks them up.
+ */
+export type SearchHit = S["SearchHit"] & {
+  diagram_id?: string | null;
+  source?: string;
+};
+export type SearchPage = Omit<S["SearchPage"], "hits"> & {
+  hits: SearchHit[];
+  embedding_model?: string | null;
+  warnings?: string[];
+};
 export type SearchTarget = S["SearchTarget"];
 export type SearchMode = S["SearchMode"];
 export type QueryType = S["QueryType"];

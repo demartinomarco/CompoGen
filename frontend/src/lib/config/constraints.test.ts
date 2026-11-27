@@ -1,0 +1,219 @@
+import { describe, expect, it } from "vitest";
+import capabilitiesFixture from "$lib/server/mock/fixtures/capabilities.json";
+import type { CapabilitiesResponse } from "$lib/api/schema";
+import {
+  coerceConfig,
+  controlStates,
+  defaultGenerationConfig,
+  validateConfig,
+  type GenerationConfig,
+} from "./constraints";
+
+const base = capabilitiesFixture as unknown as CapabilitiesResponse;
+const caps: CapabilitiesResponse = {
+  ...base,
+  models: [
+    ...base.models,
+    {
+      location: "local",
+      model_host: "llamacpp",
+      group: "gemma",
+      name: "PT",
+      model: "pt-model",
+      supports_system_prompt: false,
+      supports_thinking: false,
+      supports_tools: false,
+      supports_gcd: true,
+      prompt_formats: ["text"],
+      embedding: false,
+      available: true,
+      unverified: false,
+    },
+    {
+      location: "remote",
+      model_host: "gemini",
+      group: "gemini",
+      name: "Gemini",
+      model: "gemini-x",
+      supports_system_prompt: true,
+      supports_thinking: true,
+      supports_tools: true,
+      supports_gcd: false,
+      prompt_formats: ["chat"],
+      embedding: false,
+      available: true,
+      unverified: true,
+    },
+  ],
+};
+
+function config(
+  mutate: (c: GenerationConfig) => void,
+  model = "qwen3.5-9b",
+): GenerationConfig {
+  const c = defaultGenerationConfig(caps);
+  const m = caps.models.find((x) => x.model === model)!;
+  c.model = { host: m.model_host, model: m.model, location: m.location };
+  mutate(c);
+  return c;
+}
+
+describe("defaults", () => {
+  it("uses the catalog's default generation model", () => {
+    expect(defaultGenerationConfig(caps).model.model).toBe("qwen3.5-9b");
+  });
+});
+
+describe("controlStates", () => {
+  it("disables CoT for models without thinking, with the rule description as reason", () => {
+    const states = controlStates(
+      config(() => {}, "qwen2.5-7b-instruct"),
+      caps,
+    );
+    expect(states.cot.disabled).toBe(true);
+    expect(states.cot.rule).toBe("cot_requires_thinking");
+    expect(states.cot.reason).toBe(
+      caps.rules.find((r) => r.id === "cot_requires_thinking")!.description,
+    );
+    expect(states.agentic.disabled).toBe(false);
+  });
+
+  it("text-only models: no system prompt, CoT or agentic", () => {
+    const states = controlStates(
+      config(() => {}, "pt-model"),
+      caps,
+    );
+    expect(states.system_prompt.rule).toBe("text_only_model");
+    expect(states.cot.rule).toBe("text_only_model");
+    expect(states.agentic.rule).toBe("text_only_model");
+    expect(states["format.chat"].disabled).toBe(true);
+  });
+
+  it("GCD: only llama.cpp models with supports_gcd, and not with CoT or agentic", () => {
+    expect(
+      controlStates(
+        config(() => {}, "gemini-x"),
+        caps,
+      ).gcd.rule,
+    ).toBe("gcd_requires_llamacpp");
+    expect(
+      controlStates(
+        config(() => {}, "gpt-oss-20b"),
+        caps,
+      ).gcd.disabled,
+    ).toBe(true);
+    expect(
+      controlStates(
+        config((c) => (c.prompting.cot.enabled = true)),
+        caps,
+      ).gcd.rule,
+    ).toBe("gcd_not_with_cot");
+    expect(
+      controlStates(
+        config((c) => (c.agentic.enabled = true)),
+        caps,
+      ).gcd.rule,
+    ).toBe("gcd_not_with_agentic");
+  });
+
+  it("agentic needs the chat format", () => {
+    const states = controlStates(
+      config((c) => (c.prompting.format = "text")),
+      caps,
+    );
+    expect(states.agentic.rule).toBe("agentic_requires_chat");
+  });
+});
+
+describe("coerceConfig", () => {
+  it("RAG + CoT forces few-shot with k = min(rag.k, 3) and selection = RAG mode", () => {
+    const { config: out, adjustments } = coerceConfig(
+      config((c) => {
+        c.prompting.rag = {
+          ...c.prompting.rag,
+          enabled: true,
+          k: 5,
+          mode: "semantic",
+        };
+        c.prompting.cot.enabled = true;
+      }),
+      caps,
+    );
+    expect(out.prompting.few_shot.enabled).toBe(true);
+    expect(out.prompting.few_shot.k).toBe(3);
+    expect(out.prompting.few_shot.selection).toBe("semantic");
+    expect(adjustments.map((a) => a.rule)).toContain("rag_cot_forces_few_shot");
+  });
+
+  it("few-shot with k = 0 is turned off; selection is random without RAG", () => {
+    const { config: out, adjustments } = coerceConfig(
+      config((c) => {
+        c.prompting.few_shot.enabled = true;
+        c.prompting.few_shot.k = 0;
+      }),
+      caps,
+    );
+    expect(out.prompting.few_shot.enabled).toBe(false);
+    expect(out.prompting.few_shot.selection).toBe("random");
+    expect(adjustments.map((a) => a.rule)).toContain("few_shot_k_zero");
+  });
+
+  it("switching to a model without thinking turns CoT off; CoT turns GCD off", () => {
+    const withCot = config((c) => {
+      c.prompting.cot.enabled = true;
+      c.prompting.gcd = true;
+    });
+    const first = coerceConfig(withCot, caps);
+    expect(first.config.prompting.gcd).toBe(false);
+    expect(first.config.prompting.cot.enabled).toBe(true);
+
+    const switched = structuredClone(first.config);
+    switched.model = {
+      host: "llamacpp",
+      model: "qwen2.5-7b-instruct",
+      location: "local",
+    };
+    const second = coerceConfig(switched, caps);
+    expect(second.config.prompting.cot.enabled).toBe(false);
+    expect(second.adjustments.map((a) => a.rule)).toContain(
+      "cot_requires_thinking",
+    );
+  });
+
+  it("clamps k values to the limits", () => {
+    const { config: out } = coerceConfig(
+      config((c) => {
+        c.prompting.few_shot = { ...c.prompting.few_shot, enabled: true, k: 9 };
+        c.prompting.rag.k = 0;
+      }),
+      caps,
+    );
+    expect(out.prompting.few_shot.k).toBe(caps.limits?.few_shot_k_max ?? 3);
+    expect(out.prompting.rag.k).toBe(caps.limits?.rag_k_min ?? 1);
+  });
+});
+
+describe("validateConfig", () => {
+  it("reports what the backend would reject", () => {
+    const violations = validateConfig(
+      config((c) => (c.prompting.cot.enabled = true), "qwen2.5-7b-instruct"),
+      caps,
+    );
+    expect(violations.map((v) => v.rule)).toEqual(["cot_requires_thinking"]);
+    expect(
+      validateConfig(
+        config(() => {}),
+        caps,
+      ),
+    ).toEqual([]);
+    expect(
+      validateConfig(
+        config(
+          (c) =>
+            (c.model = { host: "llamacpp", model: "nope", location: null }),
+        ),
+        caps,
+      )[0].rule,
+    ).toBe("model_known");
+  });
+});

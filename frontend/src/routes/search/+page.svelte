@@ -123,7 +123,10 @@
     viewerLoading = true;
     viewerError = "";
     viewerItem = null;
-    viewerSelected = hit.kind === "diagram" ? hit.id.split("/")[1] : undefined;
+    viewerSelected =
+      hit.kind === "diagram"
+        ? (hit.diagram_id ?? hit.id.split("/")[1])
+        : undefined;
     try {
       viewerItem = await getItem(hit.item_id);
     } catch (e) {
@@ -282,9 +285,13 @@
       <span>
         {result.total} result{result.total === 1 ? "" : "s"} · {result.mode}
         {#if result.index_version}· index {result.index_version}{/if}
+        {#if result.embedding_model}· {result.embedding_model}{/if}
       </span>
       <span>Page {result.page} of {totalPages}</span>
     </div>
+    {#each result.warnings ?? [] as warning, i (i)}
+      <p class="text-xs text-amber-700 dark:text-amber-400">{warning}</p>
+    {/each}
     {#if result.hits.length === 0}
       <p class="text-sm text-muted-foreground">No results.</p>
     {:else}

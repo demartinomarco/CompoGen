@@ -59,9 +59,11 @@ export function search(request: SearchRequest): SearchPage | { error: string } {
       item_id: item.item_id,
       dataset: item.dataset,
       kind: "specification" as const,
+      source: "dataset",
       title: item.title,
       score: round(scores[idx]),
-      snippet: request.with_snippets ? snippet(item.specification, q) : null,
+      snippet:
+        request.with_snippets !== false ? snippet(item.specification, q) : null,
       alternatives: item.diagrams.map((d) => d.diagram_id),
     }));
   } else {
@@ -102,16 +104,19 @@ export function search(request: SearchRequest): SearchPage | { error: string } {
           item_id: item.item_id,
           dataset: item.dataset,
           kind: "diagram",
+          diagram_id: diagram.diagram_id,
+          source: "dataset",
           title: `${item.title} · ${diagram.diagram_id}`,
           score: round(score),
-          snippet: request.with_snippets
-            ? matched.length
-              ? `Matched: ${matched
-                  .slice(0, 8)
-                  .map((t) => `<em>${t.replace(/[<>&]/g, "")}</em>`)
-                  .join(", ")}`
-              : `${parsed.components.length} components, ${parsed.interfaces.length} interfaces`
-            : null,
+          snippet:
+            request.with_snippets !== false
+              ? matched.length
+                ? `Matched: ${matched
+                    .slice(0, 8)
+                    .map((t) => `<mark>${t.replace(/[<>&"']/g, "")}</mark>`)
+                    .join(", ")}`
+                : `${parsed.components.length} components, ${parsed.interfaces.length} interfaces`
+              : null,
           alternatives: item.diagrams.map((d) => d.diagram_id),
         });
       }
@@ -129,5 +134,7 @@ export function search(request: SearchRequest): SearchPage | { error: string } {
     page,
     page_size: size,
     index_version: "mock-1",
+    embedding_model: mode === "lexical" ? null : "embeddinggemma-2",
+    warnings: [],
   };
 }
