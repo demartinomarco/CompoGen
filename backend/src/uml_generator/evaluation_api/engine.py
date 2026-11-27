@@ -384,18 +384,23 @@ class EvaluationEngine:
         function = METRIC_FUNCTIONS[metric]
         if not METRICS[metric].needs_reference:
             return [(None, function(resolved.specification, resolved.candidate, None, cfg))]
-        outcomes = []
-        for reference in resolved.references:
-            if metric == MetricId.GRAPH_SIMILARITY:
-                key = ("graph", getattr(cfg.embedder, "cache_key", resolved.embedding_model), resolved.graph_steps,
-                       _digest(resolved.candidate, reference.text))
-                outcome = self._cache.get(key)
-                if outcome is None:
-                    outcome = function(resolved.specification, resolved.candidate, reference.text, cfg)
-                    self._cache.put(key, outcome)
-            else:
+        def one(reference: Reference) -> tuple[Reference, MetricOutcome]:
+            if metric != MetricId.GRAPH_SIMILARITY:
+                return reference, function(resolved.specification, resolved.candidate, reference.text, cfg)
+            key = ("graph", getattr(cfg.embedder, "cache_key", resolved.embedding_model), resolved.graph_steps,
+                   _digest(resolved.candidate, reference.text))
+            outcome = self._cache.get(key)
+            if outcome is None:
                 outcome = function(resolved.specification, resolved.candidate, reference.text, cfg)
-            outcomes.append((reference, outcome))
+                self._cache.put(key, outcome)
+            return reference, outcome
+
+        if len(resolved.references) == 1:
+            return [one(resolved.references[0])]
+        # several references (e.g. both expert diagrams): score them concurrently (graph matchings run in
+        # worker processes, judge/embedding calls are remote)
+        with ThreadPoolExecutor(max_workers=len(resolved.references)) as pool:
+            outcomes = list(pool.map(one, resolved.references))
         return outcomes
 
     def run_metric(self, metric: MetricId, resolved: ResolvedRequest) -> MetricResult:
