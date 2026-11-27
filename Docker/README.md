@@ -21,7 +21,9 @@ holds one folder per component with its `Dockerfile` (and config files), plus co
 Every Python service has `GET /health`, which the image healthcheck calls. Only `web` is published
 (on `127.0.0.1` by default); everything else is reachable only on the compose networks:
 
-- `edge`: `web`, `api`, `plantuml`;
+- `edge`: `web`, `api`;
+- `render`: `web`, `plantuml` (`internal`; plantuml runs with `PLANTUML_SECURITY_PROFILE=SANDBOX`, so
+  diagram sources can't read files, URLs or environment variables);
 - `services`: the Python services and `llm` (outbound traffic allowed, for the LLM endpoint and the
   provider APIs);
 - `data`: `postgres`, `elasticsearch`, `redis`, `api`, `search` and the init jobs (`internal`: no
@@ -70,7 +72,7 @@ documented list. What matters for Docker:
 
 Service-to-service URLs are **fixed in compose** (`API_URL=http://api:8000`,
 `GENERATION_SERVICE_URL=http://generation:8000`, `EVALUATION_SERVICE_URL`, `SEARCH_SERVICE_URL`,
-`MCP_SERVICE_URL=http://mcp:8000/mcp`, `PLANTUML_SERVER_URL=http://plantuml:8080`,
+`MCP_SERVICE_URL=http://mcp:8000/mcp`, `PLANTUML_SERVER_URL=http://plantuml:8080` (web only),
 `ELASTICSEARCH_URL`, `REDIS_URL`, `DATABASE_URL`). The `localhost` values in `.env.example` are for
 running the services outside Docker. A new variable a service needs must be added to the `x-backend-env`
 block of `compose.yaml` (and documented in `.env.example`).

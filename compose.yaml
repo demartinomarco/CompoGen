@@ -45,7 +45,6 @@ x-backend-env: &backend-env
   EVALUATION_SERVICE_URL: http://evaluation:8000
   SEARCH_SERVICE_URL: http://search:8000
   MCP_SERVICE_URL: http://mcp:8000/mcp
-  PLANTUML_SERVER_URL: http://plantuml:8080
   ELASTICSEARCH_URL: http://elasticsearch:9200
   REDIS_URL: redis://redis:6379/0
   # Remote embeddings: persistent cache (set per service below), retrieval model (M1)
@@ -124,7 +123,7 @@ services:
       # adapter-node: public URL of the app (CSRF origin check of form actions).
       ORIGIN: ${WEB_ORIGIN:-http://localhost:${WEB_PORT:-3000}}
       BODY_SIZE_LIMIT: ${WEB_BODY_SIZE_LIMIT:-1M}
-    networks: [edge]
+    networks: [edge, render]
     depends_on:
       api:
         condition: service_healthy
@@ -286,7 +285,12 @@ services:
   plantuml:
     image: plantuml/plantuml-server:${PLANTUML_SERVER_TAG:-jetty}
     restart: unless-stopped
-    networks: [edge, services]
+    environment:
+      # No file / URL / environment access from diagram sources (!include, %getenv, ...): the web app
+      # filters them too, the sandbox profile is the second line of defence against SSRF / disclosure.
+      PLANTUML_SECURITY_PROFILE: SANDBOX
+    # Internal network shared with web only: no route to the internet or to the other services.
+    networks: [render]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
       interval: 15s
@@ -371,8 +375,11 @@ services:
     networks: [services]
 
 networks:
-  # web, api and plantuml.
+  # web and api (web is published here).
   edge: {}
+  # web and plantuml only; internal: plantuml has no outbound traffic.
+  render:
+    internal: true
   # Python services and the optional llm container. Not internal: the services reach external LLM
   # endpoints and provider APIs.
   services: {}
