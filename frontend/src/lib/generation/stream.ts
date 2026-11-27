@@ -392,10 +392,14 @@ export async function streamGeneration(
     : parser.flush();
   for (const event of rest) state = applyEvent(state, event);
   if (!state.done)
+    // No terminal `record`/`error` event: the connection dropped before the result.
     state = {
       ...state,
       done: true,
-      status: state.error ? state.status : "Done",
+      error:
+        state.error ||
+        "The generation stream ended before the result arrived. Try again.",
+      status: "Generation failed",
     };
   onState(state);
   return state;

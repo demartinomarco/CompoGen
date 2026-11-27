@@ -79,6 +79,7 @@ const FALLBACK_REASONS: Record<string, string> = {
     "A system prompt needs chat format and a model that supports system prompts.",
   cot_requires_thinking:
     "CoT is native thinking and needs a model with thinking support.",
+  cot_requires_chat: "CoT (native thinking) needs the chat prompt format.",
   agentic_requires_tools: "Agentic mode needs a model with tool support.",
   agentic_requires_chat: "Agentic mode needs the chat prompt format.",
   gcd_requires_llamacpp:
@@ -197,6 +198,7 @@ export function controlStates(
 
   if (textOnly) states.cot = off("text_only_model");
   else if (!model.supports_thinking) states.cot = off("cot_requires_thinking");
+  else if (format !== "chat") states.cot = off("cot_requires_chat");
 
   if (textOnly) states.agentic = off("text_only_model");
   else if (!model.supports_tools)

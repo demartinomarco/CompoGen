@@ -123,6 +123,17 @@ describe("controlStates", () => {
     );
     expect(states.agentic.rule).toBe("agentic_requires_chat");
   });
+
+  it("CoT needs the chat format (backend rule cot_requires_chat)", () => {
+    const c = config((c) => {
+      c.prompting.format = "text";
+      c.prompting.cot.enabled = true;
+    });
+    expect(controlStates(c, caps).cot.rule).toBe("cot_requires_chat");
+    expect(validateConfig(c, caps).map((v) => v.rule)).toContain(
+      "cot_requires_chat",
+    );
+  });
 });
 
 describe("coerceConfig", () => {
