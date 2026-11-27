@@ -511,5 +511,33 @@
    ],
    "default": "semantic"
   }
+ ],
+ "agent_tools": [
+  {
+   "id": "search_specifications",
+   "label": "Search specifications",
+   "description": "Find dataset systems whose specification matches a text query (lexical or semantic); returns their specification excerpt and expert diagram."
+  },
+  {
+   "id": "search_diagrams",
+   "label": "Search diagrams",
+   "description": "Find expert diagrams similar to a text query or to a PlantUML diagram (semantic or structural)."
+  },
+  {
+   "id": "evaluate_diagram",
+   "label": "Evaluate diagram",
+   "description": "Check a candidate PlantUML diagram: syntax, semantic fit to the target specification, structural heuristics (default suite or selected metrics)."
+  },
+  {
+   "id": "list_metrics",
+   "label": "List metrics",
+   "description": "List the metrics evaluate_diagram can compute."
+  }
+ ],
+ "agent_metrics": [
+  "syntax",
+  "embedding_spec",
+  "llm_judge_spec",
+  "heuristics"
  ]
 }

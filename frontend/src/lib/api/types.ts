@@ -550,6 +550,18 @@ export interface components {
             /** Message */
             message: string;
         };
+        /**
+         * AgentToolInfo
+         * @description An agent (MCP) tool as listed in ``GET /v1/capabilities``.
+         */
+        AgentToolInfo: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
+        };
         /** AgenticSettings */
         AgenticSettings: {
             /**
@@ -705,6 +717,16 @@ export interface components {
             limits?: components["schemas"]["Limits"];
             /** Search Modes */
             search_modes: components["schemas"]["SearchModesRule"][];
+            /**
+             * Agent Tools
+             * @description Tools the agent can use in agentic mode (MCP tools; `agentic.tools` takes their ids).
+             */
+            agent_tools?: components["schemas"]["AgentToolInfo"][];
+            /**
+             * Agent Metrics
+             * @description Metrics that can be allowed for the agent's evaluate_diagram tool (`agentic.metrics`): the intrinsic ones (the target's reference diagram is hidden from the agent).
+             */
+            agent_metrics?: components["schemas"]["MetricId"][];
         };
         /** CatalogDefaults */
         CatalogDefaults: {

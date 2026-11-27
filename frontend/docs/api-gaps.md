@@ -8,7 +8,6 @@ at the end for reference.
 
 | #   | Owner   | Gap                                                                                                                                                                                                     | Frontend behaviour now                                                                                                                                                                                               |
 | --- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| G4  | M4 / M5 | `GET /v1/capabilities` does not list the agent tools (MCP tool names) or which metrics the agent may use.                                                                                               | The config panel hard-codes `search_specifications`, `search_diagrams`, `evaluate_diagram`, `list_metrics` (`GenerationConfigForm.svelte`, `AGENT_TOOLS`). Add e.g. `capabilities.agent_tools: [{id, description}]`. |
 | G5  | M3      | "Heuristics: all" has no catalogue in `GET /v1/metrics` (only `default_heuristics`).                                                                                                                    | The panel offers `default` / `all` only. A `heuristics_catalog` list would allow picking individual heuristics.                                                                                                      |
 | G6  | M2 / M5 | The M2 search fields (`SearchHit.diagram_id`, `SearchHit.source`, `SearchPage.embedding_model`, `SearchPage.warnings`) are in `domains/contracts/search.py` but not in the exported `api.openapi.json`. | `src/lib/api/schema.ts` extends the generated types with these optional fields; remove the extension after re-exporting the contracts and running `npm run gen:api-types`.                                           |
 | G7  | M1      | The graph view parses PlantUML client-side (`src/lib/plantuml/parse.ts`, component subset). PLAN M6d mentions a backend parser returning `{components, interfaces, provides, requires}`.                | Client-side parse. An endpoint (e.g. `POST /v1/diagrams/parse`) would keep the two parsers consistent; the frontend shape already matches.                                                                           |
@@ -16,7 +15,11 @@ at the end for reference.
 | G9  | M5      | `GenerationRecord.id` from `/v1/generate` is the transient record id; feedback on an unsaved result sends it (or a client UUID) as `target_id` with the record as `snapshot`.                           | Works with M5 (`snapshot` is accepted for unsaved targets). If the gateway prefers a dedicated id, document it.                                                                                                      |
 | G10 | M5      | No endpoint lists the evaluations of a saved generation together with the generation (Data page only shows generations).                                                                                | The Data page has View / Evaluate / Rename / Delete. `GET /v1/evaluations?generation_id=` exists and could be shown in the viewer later.                                                                             |
 
-## Resolved (aligned with M5 / M1 / M2)
+## Resolved (aligned with M5 / M1 / M2 / M4)
+
+- **G4 agent tools**: `GET /v1/capabilities` lists `agent_tools: [{id, label, description}]` (the MCP tools) and
+  `agent_metrics` (metric ids the agent may be allowed to use). The config panel renders both from the
+  capabilities (`GenerationConfigForm.svelte`).
 
 - **G1 dataset listing**: `GET /v1/datasets` → `[{name, items: [{id, name, base_diagram_ids}]}]` feeds the demo
   picker and the dataset filters.

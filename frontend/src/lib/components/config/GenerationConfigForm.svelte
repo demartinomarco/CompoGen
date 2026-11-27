@@ -23,14 +23,6 @@
     MetricsCatalog,
   } from "$lib/api/schema";
 
-  /** Agent tools exposed by the MCP server (PLAN M4); see docs/api-gaps.md (capabilities should list them). */
-  const AGENT_TOOLS = [
-    { id: "search_specifications", label: "Search specifications" },
-    { id: "search_diagrams", label: "Search diagrams" },
-    { id: "evaluate_diagram", label: "Evaluate diagram" },
-    { id: "list_metrics", label: "List metrics" },
-  ];
-
   let {
     config = $bindable(),
     caps,
@@ -53,6 +45,17 @@
   const groups = $derived([...new Set(models.map((m) => m.group))]);
   const limits = $derived(caps?.limits);
   const p = $derived(config.prompting);
+  /** Agent (MCP) tools and the metrics the agent may use, from GET /v1/capabilities (PLAN M4). */
+  const agentTools = $derived(caps?.agent_tools ?? []);
+  const agentMetrics = $derived(
+    metrics
+      ? metrics.metrics.filter((m) =>
+          caps?.agent_metrics
+            ? caps.agent_metrics.includes(m.id)
+            : !m.needs_reference,
+        )
+      : [],
+  );
 
   /** Applies a change, then the constraint coercions; reports what was adjusted. */
   function update(mutate: (draft: GenerationConfig) => void) {
@@ -391,7 +394,7 @@
           aria-label="Max iterations"
         />
         <span class="text-xs font-medium">Tools</span>
-        {#each AGENT_TOOLS as tool (tool.id)}
+        {#each agentTools as tool (tool.id)}
           <div class="flex items-center gap-2">
             <Checkbox
               id="cfg-tool-{tool.id}"
@@ -400,23 +403,25 @@
               onCheckedChange={(c) =>
                 update((d) => {
                   const current =
-                    d.agentic.tools ?? AGENT_TOOLS.map((t) => t.id);
+                    d.agentic.tools ?? agentTools.map((t) => t.id);
                   const next = c
                     ? [...new Set([...current, tool.id])]
                     : current.filter((t) => t !== tool.id);
                   d.agentic.tools =
-                    next.length === AGENT_TOOLS.length ? null : next;
+                    next.length === agentTools.length ? null : next;
                 })}
             />
-            <Label for="cfg-tool-{tool.id}" class="text-xs font-normal"
-              >{tool.label}</Label
+            <Label
+              for="cfg-tool-{tool.id}"
+              class="text-xs font-normal"
+              title={tool.description}>{tool.label}</Label
             >
           </div>
         {/each}
         {#if metrics}
           <span class="mt-1 text-xs font-medium">Metrics the agent may use</span
           >
-          {#each metrics.metrics.filter((m) => !m.needs_reference) as metric (metric.id)}
+          {#each agentMetrics as metric (metric.id)}
             <div class="flex items-center gap-2">
               <Checkbox
                 id="cfg-agent-metric-{metric.id}"
@@ -427,8 +432,8 @@
                   update((d) => {
                     const current =
                       d.agentic.metrics ??
-                      metrics.metrics
-                        .filter((m) => m.in_default_suite && !m.needs_reference)
+                      agentMetrics
+                        .filter((m) => m.in_default_suite)
                         .map((m) => m.id);
                     d.agentic.metrics = c
                       ? [...new Set([...current, metric.id])]
