@@ -53,7 +53,7 @@ def test_thresholds_are_well_above_cross_item_similarity() -> None:
                 t, s = guard.similarity(a, b)
                 text, structure = max(text, t), max(structure, s)
     assert text < guard.TEXT_THRESHOLD - 0.2, text  # measured: 0.48
-    assert structure < guard.STRUCTURE_THRESHOLD - 0.3, structure  # measured: 0.125
+    assert structure < guard.STRUCTURE_THRESHOLD - 0.25, structure  # measured: 0.24 (0.125 without renaming)
 
 
 def test_copies_of_excluded_diagrams_are_detected() -> None:
@@ -75,6 +75,38 @@ def test_copies_of_excluded_diagrams_are_detected() -> None:
     store_key = next(k for k, i in get_dataset_store().items() if i.make_item_id() == ITEM)
     assert guard.reference_matches_excluded(BASE, [store_key])
     assert guard.reference_matches_excluded(BASE.replace("--(", "-->>(("), [ITEM])
+
+
+def _presenter_edits(text: str) -> dict[str, str]:
+    """Light edits a presenter might make to the expert diagram (all must still be caught)."""
+    lines = text.splitlines()
+    comps = sorted(set(re.findall(r"\[([^\]]+)\]", text)))
+    aliases = {c: f"C{k}" for k, c in enumerate(comps)}
+    aliased = text
+    for c, a in aliases.items():
+        aliased = aliased.replace(f"[{c}]", a)
+    aliased = "\n".join(["@startuml", *(f'component "{c}" as {a}' for c, a in aliases.items()),
+                         *aliased.splitlines()[1:]])
+    swapped = re.sub(r"^(\[[^\]]+\]) (--\(?) (\w+)$",
+                     lambda m: f"{m.group(3)} {')--' if m.group(2) == '--(' else '--'} {m.group(1)}",
+                     text, flags=re.MULTILINE)
+    renamed = text
+    for k, c in enumerate(comps):
+        renamed = renamed.replace(f"[{c}]", f"[Part {k}]")
+    return {
+        "notes and skinparams": "\n".join([lines[0], "skinparam monochrome true", "left to right direction",
+                                           f"note right of [{comps[0]}] : a note", *lines[1:]]),
+        "component aliases": aliased,
+        "swapped sides": swapped,
+        "other arrows": text.replace(" --( ", " ..> ").replace(" -- ", " - "),
+        "interface naming": re.sub(r"(\w+)_I\b", lambda m: "I" + m.group(1).replace("_", ""), text),
+        "every component renamed": renamed,
+    }
+
+
+def test_presenter_edits_of_the_expert_diagram_are_detected() -> None:
+    for name, reference in _presenter_edits(BASE).items():
+        assert guard.reference_matches_excluded(reference, [ITEM]), name
 
 
 def test_unrelated_and_other_items_are_accepted() -> None:

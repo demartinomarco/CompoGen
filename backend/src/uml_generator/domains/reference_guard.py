@@ -11,18 +11,18 @@ Two checks, either one is a match:
 1. **Text.** Lowercase, drop markdown fences, ``@startuml`` / ``@enduml``, comments and all whitespace,
    then compare the sets of lines and of token 3-grams by containment (both directions; the smaller side
    must have at least ``MIN_LINES`` lines / ``MIN_TRIGRAMS`` 3-grams). Match at ``TEXT_THRESHOLD``.
-2. **Structure.** Parse both diagrams with the project PlantUML parser, normalise names (lowercase, drop the
-   ``_I`` interface suffix, keep only alphanumerics) and compare the relation triples
-   ``(source, relation, target)`` by Jaccard. Match at ``STRUCTURE_THRESHOLD``. When the reference cannot
-   be parsed only the text check applies.
+2. **Structure.** Read the relations leniently (aliases resolved; notes, skinparams etc. skipped), normalise
+   names (lowercase alphanumerics, interface markers dropped) and keep unordered ``{kind:name, kind:name}``
+   pairs (direction / arrow style ignored). Renamed reference nodes are mapped back by shared neighbours
+   (``aligned``), then the pairs are compared by Jaccard. Match at ``STRUCTURE_THRESHOLD``.
 
 Thresholds (measured on the bundled datasets, ``tests/m4_reference_guard_test.py``): the largest
 similarity between diagrams of **different** items (109 diagrams, all variants, all pairs) is 0.48 for the text
 check (two exam editions of the same course share interface lines) and
-0.125 for the structural check; the thresholds are set well above (0.75 and 0.5).
+0.24 for the structural check; the thresholds are set well above (0.75 and 0.5).
 
 Limitation (documented in ``docs/m4_mcp.md``): both checks are lexical/structural over names. A heavily
-rewritten copy (e.g. every component renamed by the user) can evade them.
+rewritten copy (every component and interface renamed by the user) can evade them.
 """
 from __future__ import annotations
 
@@ -36,6 +36,8 @@ STRUCTURE_THRESHOLD = 0.5
 MIN_LINES = 3
 MIN_TRIGRAMS = 6
 MIN_TRIPLES = 2
+ALIGN_MIN_SHARED = 2
+ALIGN_ROUNDS = 3
 
 RULE_ID = "reference_matches_excluded_item"
 MESSAGE = (
@@ -87,22 +89,111 @@ def _containment(a: set[Any], b: set[Any], minimum: int) -> float:
     return len(a & b) / small
 
 
+# --- structure ----------------------------------------------------------------------------------------
+# A lenient reader of component-diagram relations (the project parser accepts only the dataset syntax, so
+# notes, skinparams, aliases, swapped sides or other arrow styles would switch the structural check off).
+_ENDPOINT = r'(?:\[[^\]]+\]|\(\)\s*"[^"]+"|\(\)\s*[\w.]+|"[^"]+"|[\w.]+)'
+_ARROW = r'[-.<>()o0*#|+=^]{0,4}[-.](?:[-.<>()o0*#|+=^]|up|down|left|right|\[[^\]]*\]){0,12}'
+_REL_RE = re.compile(rf"^({_ENDPOINT})\s*({_ARROW})\s*({_ENDPOINT})\s*(?::.*)?$", re.IGNORECASE)
+_DECL_RE = re.compile(
+    rf"^(component|interface|port|portin|portout|node|rectangle|database|queue|artifact)?\s*({_ENDPOINT})"
+    rf"\s+as\s+({_ENDPOINT})", re.IGNORECASE)
+_DECORATION_RE = re.compile(r"<<[^>]*>>|#\w+\s*$")
+_COMPONENT_KEYWORDS = {"component", "node", "rectangle", "database", "queue", "artifact"}
+MAX_LINE_CHARS = 300  # longer lines are not relations (bounds the regex work on user input)
+
+
 def normalize_name(name: str) -> str:
-    name = name.strip().lower()
-    if name.endswith("_i"):
-        name = name[:-2]
-    return re.sub(r"[^a-z0-9]", "", name)
+    """Lowercase alphanumerics; interface markers dropped (``Login_I``, ``ILogin``, ``Login Interface``)."""
+    name = re.sub(r"^I(?=[A-Z][a-z])", "", name.strip())
+    name = re.sub(r"[^a-z0-9]+", " ", name.lower()).strip()
+    name = re.sub(r"(?:^|\s)(?:i|if|itf|interface)$", "", name)
+    return re.sub(r"interface$", "", name.replace(" ", ""))
 
 
-def relation_triples(text: str) -> set[tuple[str, str, str]] | None:
-    """Normalised ``(source, relation, target)`` triples, or None when the diagram does not parse."""
-    from uml_generator.evalutation.plantuml_parser import Parser
+def _endpoint(token: str, kind: str | None = None) -> tuple[str | None, str]:
+    token = token.strip()
+    if token.startswith("["):
+        return "c", token[1:-1]
+    if token.startswith("()"):
+        return "i", token[2:].strip().strip('"')
+    if token.startswith('"'):
+        return kind or "i", token[1:-1]
+    return kind, token
 
-    try:
-        diagram = Parser(text=_strip_fences(text).strip()).parse()
-    except Exception:  # noqa: BLE001 - any parser failure: text check only
-        return None
-    return {(normalize_name(e.source), e.relation.value, normalize_name(e.target)) for e in diagram.edges}
+
+def relation_edges(text: str) -> set[frozenset[str]]:
+    """Unordered ``{kind:name, kind:name}`` relation pairs (kind ``c`` component, ``i`` interface).
+    Direction, arrow style and relation type are ignored, aliases are resolved."""
+    aliases: dict[str, tuple[str, str]] = {}
+    edges: set[frozenset[str]] = set()
+    for raw in _BLOCK_COMMENT_RE.sub("", _strip_fences(text)).splitlines():
+        line = _DECORATION_RE.sub("", raw).strip().rstrip("{").strip()
+        if not line or line.startswith("'") or len(line) > MAX_LINE_CHARS:
+            continue
+        decl = _DECL_RE.match(line)
+        if decl:
+            keyword = (decl.group(1) or "").lower()
+            hint = "c" if keyword in _COMPONENT_KEYWORDS else ("i" if keyword else None)
+            shown, alias = decl.group(2), decl.group(3)
+            if shown[0] not in '["(' and alias[0] in '["':  # `component A as "Name"`
+                shown, alias = alias, shown
+            kind, name = _endpoint(shown, hint)
+            aliases[alias.strip().strip('"').lower()] = (kind or "c", name)
+            continue
+        rel = _REL_RE.match(line)
+        if not rel:
+            continue
+        ends = []
+        for token in (rel.group(1), rel.group(3)):
+            kind, name = _endpoint(token)
+            if kind is None:  # bare word: an alias, else an interface (dataset syntax)
+                kind, name = aliases.get(name.lower(), ("i", name))
+            ends.append(f"{kind}:{normalize_name(name)}")
+        if ends[0] != ends[1]:
+            edges.add(frozenset(ends))
+    return edges
+
+
+def _adjacency(edges: Iterable[frozenset[str]]) -> dict[str, set[str]]:
+    adj: dict[str, set[str]] = {}
+    for edge in edges:
+        a, b = tuple(edge)
+        adj.setdefault(a, set()).add(b)
+        adj.setdefault(b, set()).add(a)
+    return adj
+
+
+def aligned(reference: set[frozenset[str]], other: set[frozenset[str]]) -> set[frozenset[str]]:
+    """The reference edges with renamed nodes mapped back: a reference node absent from ``other`` is renamed
+    to the node of ``other`` (same kind, also absent from the reference) it shares the most neighbours with,
+    at least ``ALIGN_MIN_SHARED``, when that pairing is the unique best for both. A few rounds, so renamed
+    components anchor renamed interfaces and vice versa."""
+    adj_other = _adjacency(other)
+    current = reference
+    for _ in range(ALIGN_ROUNDS):
+        adj_ref = _adjacency(current)
+        free_ref = [u for u in adj_ref if u not in adj_other]
+        free_other = [v for v in adj_other if v not in adj_ref]
+        candidates = [
+            (shared, u, v) for u in free_ref for v in free_other
+            if u[0] == v[0] and (shared := len(adj_ref[u] & adj_other[v])) >= ALIGN_MIN_SHARED
+        ]
+        best_u: dict[str, list[int]] = {}
+        best_v: dict[str, list[int]] = {}
+        for shared, u, v in candidates:
+            for best, key in ((best_u, u), (best_v, v)):
+                top = best.setdefault(key, [0, 0])
+                if shared > top[0]:
+                    best[key] = [shared, 1]
+                elif shared == top[0]:
+                    top[1] += 1
+        step = {u: v for shared, u, v in candidates
+                if best_u[u] == [shared, 1] and best_v[v] == [shared, 1]}
+        if not step:
+            break
+        current = {frozenset(step.get(x, x) for x in e) for e in current}
+    return current
 
 
 def jaccard(a: set[Any], b: set[Any]) -> float:
@@ -115,21 +206,18 @@ def jaccard(a: set[Any], b: set[Any]) -> float:
 class Fingerprint:
     lines: set[str]
     trigrams: set[tuple[str, ...]]
-    triples: set[tuple[str, str, str]] | None
+    edges: set[frozenset[str]]
 
     @classmethod
     def of(cls, text: str) -> "Fingerprint":
-        return cls(set(normalized_lines(text)), _trigrams(text), relation_triples(text))
+        return cls(set(normalized_lines(text)), _trigrams(text), relation_edges(text))
 
 
 def similarity(reference: Fingerprint, other: Fingerprint) -> tuple[float, float]:
     """(text score, structural score) of two diagrams."""
     text = max(_containment(reference.lines, other.lines, MIN_LINES),
                _containment(reference.trigrams, other.trigrams, MIN_TRIGRAMS))
-    structure = 0.0
-    if reference.triples is not None and other.triples is not None:
-        structure = jaccard(reference.triples, other.triples)
-    return text, structure
+    return text, jaccard(aligned(reference.edges, other.edges), other.edges)
 
 
 def matches(reference: str | Fingerprint, diagram: str | Fingerprint) -> bool:

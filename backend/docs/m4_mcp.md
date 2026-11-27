@@ -228,13 +228,19 @@ check fires:
 1. **Text:** lowercase; drop markdown fences, `@startuml`/`@enduml`, `'` and `/' '/` comments and all
    whitespace; compare the sets of lines and of token 3-grams by containment (shared fraction of the smaller
    side, which must have ≥ 3 lines / ≥ 6 3-grams). Match at **0.75**.
-2. **Structure:** parse both diagrams with the project PlantUML parser, normalise names (lowercase, drop the
-   `_I` suffix, keep alphanumerics) and compare the `(source, relation, target)` triples by Jaccard (≥ 2
-   triples each). Match at **0.5**. If the reference does not parse, only the text check applies.
+2. **Structure:** read the relations leniently (any line `A <arrow> B`: `[C]`, `() I`, `"N"`, bare words and
+   aliases declared with `component "N" as A` / `interface "N" as A`; notes, skinparams, packages and other
+   lines are skipped), normalise names (lowercase alphanumerics; interface markers `_I`, `I…`, `Interface`
+   dropped) and keep unordered `{kind:name, kind:name}` pairs (direction, arrow style and relation type
+   ignored). Reference nodes absent from the excluded diagram are then mapped to the excluded node of the
+   same kind they share the most neighbours with (≥ 2, unique best on both sides, 3 rounds), so renamed
+   components are re-anchored by their interfaces and vice versa. Jaccard of the pairs (≥ 2 each); match at
+   **0.5**.
 
 Thresholds come from the bundled data (109 diagrams, all variants, every pair of **different** items;
 `tests/m4_reference_guard_test.py` re-measures them): the maximum text score is **0.48** (two exam editions of
-the same course share interface lines) and the maximum structural score is **0.125**.
+the same course share interface lines) and the maximum structural score is **0.24** (0.125 before the
+neighbour mapping).
 
 Where it runs:
 
@@ -247,12 +253,16 @@ Where it runs:
   not told why.
 
 Tests: exact copy, fenced copy, shuffled lines, the stored `rename` / `shuffle_rename` variants, whitespace /
-comment / case changes, a lightly edited copy (one component renamed, one relation dropped, one added) and an
-unparsable copy are rejected; an unrelated diagram and the closest different item (another exam of the same
+comment / case changes, a lightly edited copy (one component renamed, one relation dropped, one added), an
+unparsable copy and presenter edits (notes / skinparams, component aliases, swapped sides, other arrow styles,
+`ILogin`-style interface names, every component renamed) are rejected; an unrelated diagram and the closest different item (another exam of the same
 course) are accepted.
 
-**Limitation:** both checks work on names and lines. A heavily rewritten copy (for example every component
-and interface renamed by hand, or the structure re-expressed with other names) can evade them. The guard stops
+**Limitation:** both checks work on names, lines and neighbourhoods. A heavily rewritten copy evades them:
+every component **and** every interface renamed (no anchor left), or about half of both renamed on diagrams
+whose interfaces have few neighbours (measured: still caught on `se2_exams_20200904`, evaded on
+`se2_exams_20230113` and `lissa_teastore`), or the architecture re-expressed in another notation (e.g. direct
+component-to-component dependencies). The guard stops
 accidental and lightly disguised reuse of the expert answer, not a determined user; the agent's reference is
 the user's own input, and the user already has the specification.
 
