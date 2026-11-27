@@ -3,11 +3,14 @@
 
 from __future__ import annotations
 
+import functools
+
 from uml_generator.domains.evaluation_models import EvaluationConfig
 from uml_generator.domains.evaluation_payloads import MatrixResult
 from uml_generator.evalutation.codebleu_diagram_evaluator import (
     CodeBLEUDiagramEvaluator,
 )
+from uml_generator.evalutation.single_diagram import codebleu_score
 from uml_generator.evalutation.preparators import GroupEvaluationPreparator
 from uml_generator.evalutation.types import Evaluator
 from uml_generator.evalutation.units import EvaluationUnit
@@ -84,7 +87,7 @@ def make_codebleu_matrix_evaluator(
             matrix=compute_pairwise_matrix(
                 generated_diagrams=generated_diagrams,
                 references=references,
-                score_pair=evaluator.evaluate,
+                score_pair=functools.partial(codebleu_score, evaluator=evaluator),
             ),
         )
 

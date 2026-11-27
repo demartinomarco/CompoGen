@@ -32,6 +32,17 @@ from uml_generator.inference.clients.mistral_client import MistralClient
 from uml_generator.inference.llm_evaluator import LLMEvaluator
 from uml_generator.inference.provider_registry import ProviderRegistry
 from uml_generator.presets.evaluation.llm_evaluator_units import LLMEvaluationUnit
+from uml_generator.presets.evaluation.llm_judge_configs import (  # noqa: F401 (re-exported)
+    EVAL_SEED,
+    _make_gemini_eval_params,
+    _make_llamacpp_eval_params,
+    _make_mistral_eval_params,
+    _make_openai_eval_params,
+    make_judge_prompt_builder,
+    make_local_family_eval_config,
+    make_remote_eval_config,
+    template_root,
+)
 from uml_generator.prompts.builders import (
     JinjaChatPromptBuilder,
     JinjaTextPromptBuilder,
@@ -45,9 +56,6 @@ from uml_generator.storage.dataset_store import (
 from uml_generator.storage.experiment_store import load_all_experiments
 
 root = Path("experiments")
-template_root = Path("./resources/prompt/evaluation")
-
-EVAL_SEED = 0  # useless
 
 LOCAL_FAMILY_BIGGEST_MODELS: dict[str, str] = {
     "gemma-it": "gemma-3-27b-it-q4_0",
@@ -319,71 +327,6 @@ def make_evaluator_name(spec: EvaluatorSpec) -> str:
     return f"llm_binary/{sanitize_evaluator_key(spec.key)}"
 
 
-def _make_llamacpp_eval_params(
-    model: str,
-    *,
-    max_new_tokens: int = 8,
-    top_k: int = 1,
-    n_ctx: int = 8192,
-    temperature: float = 0.0,
-    repeat_penalty: float = 1.1,
-    repeat_last_n: int = 256,
-) -> LlamaCPPParams:
-    """Creates LlamaCPP parameters optimized for evaluation.
-
-    Args:
-        model: The model name.
-        max_new_tokens: Maximum number of tokens to generate.
-        top_k: Top-K sampling parameter.
-        n_ctx: Context window size.
-        temperature: Sampling temperature.
-        repeat_penalty: Penalty for repeating tokens.
-        repeat_last_n: Window size for repeat penalty.
-
-    Returns:
-        A LlamaCPPParams object.
-    """
-    return LlamaCPPParams(
-        model_path=f"./models/{model}.gguf",
-        top_k=top_k,
-        n_ctx=n_ctx,
-        temperature=temperature,
-        max_new_tokens=max_new_tokens,
-        repeat_penalty=repeat_penalty,
-        repeat_last_n=repeat_last_n,
-        stop=["."],
-        grammar_constrained_generation=True,
-        grammar_path="./resources/prompt/evaluation/grammar.gbnf",
-    )
-
-
-def _make_openai_eval_params() -> OpenAIParams:
-    """Creates OpenAI parameters optimized for evaluation.
-
-    Returns:
-        An OpenAIParams object.
-    """
-    return OpenAIParams(temperature=0.0)
-
-
-def _make_gemini_eval_params() -> GeminiParams:
-    """Creates Gemini parameters optimized for evaluation.
-
-    Returns:
-        A GeminiParams object.
-    """
-    return GeminiParams(temperature=0.0, top_k=1)
-
-
-def _make_mistral_eval_params() -> MistralParams:
-    """Creates Mistral parameters optimized for evaluation.
-
-    Returns:
-        A MistralParams object.
-    """
-    return MistralParams(temperature=0.0, stop=["\n"])
-
-
 def make_eval_config_from_generation_config(cfg: ModelConfig) -> ModelConfig:
     """Converts a generation model configuration into an evaluation configuration.
 
@@ -442,89 +385,6 @@ def make_eval_config_from_generation_config(cfg: ModelConfig) -> ModelConfig:
         )
 
     raise ValueError(f"Unsupported evaluator host: {cfg.model_host}")
-
-
-def make_local_family_eval_config(model: str) -> ModelConfig:
-    """Creates an evaluation configuration for a local LlamaCPP model.
-
-    Args:
-        model: The model name.
-
-    Returns:
-        A ModelConfig specialized for local evaluation.
-    """
-    prompt_format = PromptFormat.CHAT if "-it-" in model else PromptFormat.TEXT
-
-    return ModelConfig(
-        task_type=TaskType.EVALUATION,
-        prompt_format=prompt_format,
-        model_host=ModelHost.LLAMACPP,
-        model=model,
-        few_shot_k=0,
-        grammar_prompting=False,
-        dataset_item="unused-for-evaluation",
-        seed=EVAL_SEED,
-        supports_system_prompt=False,
-        llamacpp=_make_llamacpp_eval_params(model),
-    )
-
-
-def make_remote_eval_config(host: ModelHost, model: str) -> ModelConfig:
-    """Creates an evaluation configuration for a remote model.
-
-    Args:
-        host: The remote model host.
-        model: The model name.
-
-    Returns:
-        A ModelConfig specialized for remote evaluation.
-
-    Raises:
-        ValueError: If the remote host is not supported.
-    """
-    if host == ModelHost.OPENAI:
-        return ModelConfig(
-            task_type=TaskType.EVALUATION,
-            prompt_format=PromptFormat.CHAT,
-            model_host=host,
-            model=model,
-            few_shot_k=0,
-            grammar_prompting=False,
-            dataset_item="unused-for-evaluation",
-            seed=EVAL_SEED,
-            supports_system_prompt=True,
-            openai=_make_openai_eval_params(),
-        )
-
-    if host == ModelHost.GEMINI:
-        return ModelConfig(
-            task_type=TaskType.EVALUATION,
-            prompt_format=PromptFormat.CHAT,
-            model_host=host,
-            model=model,
-            few_shot_k=0,
-            grammar_prompting=False,
-            dataset_item="unused-for-evaluation",
-            seed=EVAL_SEED,
-            supports_system_prompt=True,
-            gemini=_make_gemini_eval_params(),
-        )
-
-    if host == ModelHost.MISTRAL:
-        return ModelConfig(
-            task_type=TaskType.EVALUATION,
-            prompt_format=PromptFormat.CHAT,
-            model_host=host,
-            model=model,
-            few_shot_k=0,
-            grammar_prompting=False,
-            dataset_item="unused-for-evaluation",
-            seed=EVAL_SEED,
-            supports_system_prompt=True,
-            mistral=_make_mistral_eval_params(),
-        )
-
-    raise ValueError(f"Unsupported remote all-evaluator host: {host}")
 
 
 def _normalize_model_hosts(
@@ -683,18 +543,7 @@ def build_llm_evaluator(spec: EvaluatorSpec) -> LLMEvaluator:
     Raises:
         ValueError: If the prompt format is not supported.
     """
-    if spec.config.prompt_format == PromptFormat.TEXT:
-        prompt_builder = JinjaTextPromptBuilder(
-            template_path=template_root / "completion.md.jinja",
-            grammar_path=template_root / "grammar.gbnf",
-        )
-    elif spec.config.prompt_format == PromptFormat.CHAT:
-        prompt_builder = JinjaChatPromptBuilder(
-            template_path=template_root / "chat.jsonl.jinja",
-            grammar_path=template_root / "grammar.gbnf",
-        )
-    else:
-        raise ValueError(f"Unsupported prompt format: {spec.config.prompt_format}")
+    prompt_builder = make_judge_prompt_builder(spec.config.prompt_format)
 
     return LLMEvaluator(
         prompt_builder=prompt_builder,
