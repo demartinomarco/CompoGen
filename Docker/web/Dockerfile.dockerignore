@@ -1,0 +1,10 @@
+# Build context of the web image: frontend/.
+node_modules
+.svelte-kit
+build
+.env
+.env.*
+!.env.example
+bin
+.DS_Store
+npm-debug.log*

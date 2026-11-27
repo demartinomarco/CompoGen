@@ -1,0 +1,18 @@
+# Safety net for builds that use the repository root as context. The compose images use narrower
+# contexts (backend/, frontend/, Docker/llm/) with their own Docker/<component>/Dockerfile.dockerignore.
+.env
+.env.*
+!.env.example
+.git
+.venv
+.claude
+.idea
+dev
+models
+**/node_modules
+**/.svelte-kit
+frontend/build
+**/__pycache__
+**/*.pyc
+backend/results
+backend/experiments

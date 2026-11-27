@@ -1,0 +1,225 @@
+# CompoGen with Docker
+
+The whole stack is described by [`compose.yaml`](../compose.yaml) at the repository root. This directory
+holds one folder per component with its `Dockerfile` (and config files), plus compose override files.
+
+| Service | Image | Role | Reachable at |
+|---|---|---|---|
+| `web` | `Docker/web` (SvelteKit, adapter-node) | UI + BFF | **published**: `http://localhost:${WEB_PORT:-3000}` |
+| `api` | `Docker/api` | gateway: auth, persistence, rate limits, routing | `http://api:8000` |
+| `generation` | `Docker/generation` | prompting, direct / agentic generation | `http://generation:8000` |
+| `evaluation` | `Docker/evaluation` | metrics, heuristics, calibration registry | `http://evaluation:8000` |
+| `search` | `Docker/search` | Elasticsearch-backed search | `http://search:8000` |
+| `mcp` | `Docker/mcp` | MCP tools for agents | `http://mcp:8000` |
+| `plantuml` | `plantuml/plantuml-server:jetty` | PNG/SVG rendering | `http://plantuml:8080` |
+| `postgres` | `postgres:16-alpine` | relational data | `postgres:5432` |
+| `elasticsearch` | `elasticsearch:8.19.x` (single node) | BM25 + kNN indices | `http://elasticsearch:9200` |
+| `redis` | `redis:7-alpine` | rate-limit counters, caches | `redis:6379` |
+| `llm` (profile `local-llm`) | `Docker/llm` (llama-swap + llama-server) | optional bundled LLM endpoint | `http://llm:8080/v1` |
+| `init-db`, `init-search` | api / search images | one-shot init jobs | — |
+
+Every Python service has `GET /health`, which the image healthcheck calls. Only `web` is published
+(on `127.0.0.1` by default); everything else is reachable only on the compose networks:
+
+- `edge`: `web`, `api`, `plantuml`;
+- `services`: the Python services and `llm` (outbound traffic allowed, for the LLM endpoint and the
+  provider APIs);
+- `data`: `postgres`, `elasticsearch`, `redis`, `api`, `search` and the init jobs (`internal`: no
+  outbound traffic).
+
+## Setup
+
+Requirements: Docker Engine with Compose v2.24+ (BuildKit). About 4 GB of RAM for the stack without
+the LLM, and a few GB of disk for the images (the evaluation image carries CPU-only PyTorch).
+
+```bash
+cp .env.example .env        # at the repository root; fill in the values (never commit it)
+docker compose up -d --build
+docker compose ps           # every long-running service should become "healthy"
+```
+
+Open `http://localhost:3000`. Stop with `docker compose down` (add `--volumes` to delete the database,
+the search index and the embedding cache).
+
+A [`Makefile`](../Makefile) wraps the common commands: `make up`, `make up-local-llm`, `make up-gpu`,
+`make health`, `make logs`, `make down`, `make clean`.
+
+## Environment
+
+Compose reads the root `.env` (variable interpolation); see [`.env.example`](../.env.example) for the
+documented list. What matters for Docker:
+
+| Variable | Purpose |
+|---|---|
+| `LLAMA_CPP_BASE_URL`, `LLAMA_CPP_API_KEY` | llama.cpp endpoint (llama-swap / llama-server) and its bearer token |
+| `OPENAI_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY` | API models; providers without a key are hidden |
+| `DEFAULT_{GENERATION,JUDGE,EMBEDDING}_MODEL`, `COMPOGEN_MODEL*` | model catalog (PLAN §3.6) |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | database; `DATABASE_URL` is derived from them in compose |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ALLOW_REGISTRATION`, `SESSION_*`, `RATE_LIMIT_*`, `GATEWAY_AUTO_MIGRATE`, `*_TIMEOUT_SECONDS` | gateway (M5); set only on `api` and `init-db` (`x-gateway-env`) |
+| `FORWARDED_ALLOW_IPS` | proxies whose `X-Forwarded-For` the api trusts (uvicorn proxy headers are on; compose default `*`, the api isn't published) |
+| `RETRIEVAL_EMBEDDING_MODEL`, `GENERATION_SEARCH_SERVICE_URL` | generation (M1): retrieval embedding model; an empty `GENERATION_SEARCH_SERVICE_URL` switches generation to in-process retrieval |
+| `COMPOGEN_CODE_VERSION` | code version baked into the Python images (build arg; `make` passes the commit sha, default `unknown`) |
+| `PUBLIC_GITHUB_URL`, `PUBLIC_PROJECT_URL`, `PUBLIC_DOCS_URL` | top-bar links (empty = disabled) |
+| `WEB_BIND_ADDRESS`, `WEB_PORT`, `WEB_ORIGIN` | where `web` is published and its public URL (adapter-node `ORIGIN`) |
+| `ELASTICSEARCH_HEAP` | Elasticsearch JVM heap (default `512m`) |
+| `COMPOGEN_IMAGE_PREFIX`, `COMPOGEN_IMAGE_TAG` | image names: `<prefix>/<service>:<tag>` |
+| `COMPOGEN_BUILD_NETWORK` | `host` to build with the host network (see troubleshooting) |
+
+Service-to-service URLs are **fixed in compose** (`API_URL=http://api:8000`,
+`GENERATION_SERVICE_URL=http://generation:8000`, `EVALUATION_SERVICE_URL`, `SEARCH_SERVICE_URL`,
+`MCP_SERVICE_URL=http://mcp:8000/mcp`, `PLANTUML_SERVER_URL=http://plantuml:8080`,
+`ELASTICSEARCH_URL`, `REDIS_URL`, `DATABASE_URL`). The `localhost` values in `.env.example` are for
+running the services outside Docker. A new variable a service needs must be added to the `x-backend-env`
+block of `compose.yaml` (and documented in `.env.example`).
+
+The web image is built with `DIAGRAM_API_URL=http://api:8000` as a build argument because the current
+frontend imports it from `$env/static/private` (inlined at build time). The `PUBLIC_*` links are passed both
+as build arguments and at run time, so they work with `$env/static/public` and `$env/dynamic/public`;
+after changing a static one, rebuild `web`.
+
+## LLM endpoint: external (default) or bundled
+
+The backend never loads model weights (PLAN rule 10): every LLM call goes over HTTP.
+
+**External endpoint (default).** Set `LLAMA_CPP_BASE_URL` (with or without `/v1`) and
+`LLAMA_CPP_API_KEY` in `.env` to an existing llama-swap or llama-server. Nothing else to do. The endpoint
+must be reachable from the containers: `localhost` there means the container itself, so for an endpoint
+on the Docker host use `http://host.docker.internal:8080/v1` and add
+`extra_hosts: ["host.docker.internal:host-gateway"]` to the Python services in an override file.
+
+**Bundled `llm` container (profile `local-llm`).** llama-swap in front of llama.cpp's `llama-server`,
+built from the upstream `ghcr.io/mostlygeek/llama-swap` images (which bundle a matching `llama-server`).
+The template [`llm/config.yaml`](llm/config.yaml) serves:
+
+| Model id | GGUF file (env, default) | Flags |
+|---|---|---|
+| `qwen3.5-9b` | `LLM_CHAT_MODEL_FILE` (`Qwen3.5-9B-Q4_K_M.gguf`) | `--jinja --reasoning-format deepseek`, `--ctx-size $LLM_CHAT_CTX_SIZE` (32768) |
+| `embeddinggemma-2` | `LLM_EMBEDDING_MODEL_FILE` (`embeddinggemma-300M-Q8_0.gguf`) | `--embeddings` |
+
+Both stay loaded together (a llama-swap group with `swap: false`). Every `llama-server` runs with
+`--api-key $LLAMA_CPP_API_KEY` and llama-swap checks the same key (`apiKeys`), so `LLAMA_CPP_API_KEY`
+must be set; the container refuses to start without it.
+
+1. Put the GGUF files in `./models` (or set `LLM_MODELS_DIR` to another host directory). The directory
+   is mounted read-only at `/models`; no image downloads weights.
+2. Start the stack with the override, which enables the `llm` service, sets
+   `LLAMA_CPP_BASE_URL=http://llm:8080/v1` for every backend service and makes them wait for `llm`:
+
+   ```bash
+   docker compose -f compose.yaml -f Docker/compose.local-llm.yaml up -d --build   # or: make up-local-llm
+   ```
+
+   Alternative without the override file: in `.env` set `COMPOSE_PROFILES=local-llm` and
+   `LLAMA_CPP_BASE_URL=http://llm:8080/v1` (the services then don't wait for the model server).
+
+The model ids must match the catalog overlay (`backend/src/uml_generator/data/models.json`) and the
+defaults `qwen3.5-9b` / `embeddinggemma-2` (PLAN §3.6). To serve other models, copy `llm/config.yaml`,
+add entries, mount the copy (e.g. `./my-llm.yaml:/config/llm.yaml:ro` in an override) and set
+`LLM_CONFIG=/config/llm.yaml`.
+
+### GPU
+
+The CUDA variant uses the upstream `cuda` llama-swap image and reserves NVIDIA GPUs. It needs the NVIDIA
+driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/)
+on the host.
+
+```bash
+docker compose -f compose.yaml -f Docker/compose.local-llm.yaml -f Docker/compose.gpu.yaml up -d --build
+```
+
+`LLM_GPU_LAYERS` (default `999` = all layers with the GPU override, `0` on CPU) and `LLM_GPU_COUNT`
+(default `all`) tune the offload. Other upstream variants (`vulkan`, `intel`, …, or a pinned
+`v<N>-<variant>` tag) can be selected with the `LLAMA_SWAP_TAG` build argument.
+
+## Images
+
+- `python-base` (`Docker/python-base`): Python 3.12 slim, user `compogen` (uid 10001), a virtualenv in
+  `/opt/venv` with `requirements/core.txt` + `api.txt`, the `/health` healthcheck and the default command
+  `uvicorn $SERVICE_APP` (configured with `UVICORN_*` variables, port 8000). It is a build-only compose
+  service (profile `build-base`, never started) passed to the service builds as the named context
+  `python-base`, so the shared layers exist once.
+- `api`, `generation`, `evaluation`, `search`, `mcp`: `FROM python-base`; a `deps` stage builds wheels for
+  the service's requirement groups (git is available there for `git+https` requirements such as
+  `isographs`), the runtime installs them offline, then the `uml_generator` wheel with `--no-deps`
+  (PLAN §5 packaging), then `resources/prompt` and `resources/data` into `/app` (the code uses paths
+  relative to `backend/`). No image installs `llama-cpp-python`, `sentence-transformers` or
+  `transformers` (the `replication` group).
+  - Requirement groups per image: api: none beyond the base (set `API_REQUIREMENT_GROUPS`), generation:
+    `generation` (`GENERATION_REQUIREMENT_GROUPS`), evaluation: `evaluation`, search: `search`, mcp: `mcp`.
+    A Dockerfile's `REQUIREMENT_GROUPS` build argument takes any list of `backend/requirements/*.txt`
+    names.
+  - evaluation: torch from the PyTorch CPU index (no CUDA wheels), the ICSA calibration tables
+    extracted from `backend/results.tar.gz` into `/app/results` (`results/evaluation/calibration_*.csv`,
+    `results/icsa2027/calibration_selection.csv`, `results/generation/eval_heuristics_groundtruth.csv`),
+    and a build-time CodeBLEU check. The tree-sitter grammar ships as a wheel and the service code uses
+    no NLTK data, so nothing is downloaded at build or run time.
+  - generation with the in-process agentic tools (until M4 moves them behind MCP): set
+    `GENERATION_REQUIREMENT_GROUPS="generation evaluation"` and
+    `GENERATION_PIP_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cpu`.
+- `web`: Node 24 slim, `npm ci` → `npm run build` → runtime with the production `node_modules` and
+  `build/`, user `node`, `node build` on port 3000.
+- `llm`: see above.
+
+Building one image without compose:
+
+```bash
+docker build -f Docker/python-base/Dockerfile -t compogen/python-base backend
+docker build -f Docker/search/Dockerfile --build-context python-base=docker-image://compogen/python-base \
+  -t compogen/search backend
+docker build -f Docker/web/Dockerfile -t compogen/web frontend
+docker build -t compogen/llm:cpu Docker/llm          # --build-arg LLAMA_SWAP_TAG=cuda for GPUs
+```
+
+Volumes: `postgres-data`, `elasticsearch-data`, `embedding-cache` (one SQLite file per service:
+`/data/embedding-cache/<service>.sqlite`, through `EMBEDDING_CACHE_PATH`), and the `./models` bind mount
+of `llm`.
+
+## Init jobs
+
+Two one-shot services run on every `docker compose up` and exit:
+
+| Job | Image | Steps (`python -m …`, in order) | Provided by |
+|---|---|---|---|
+| `init-db` | api | `uml_generator.tools.gateway_migrate` (Alembic `upgrade head`), `gateway_seed` (datasets, items, diagrams, models), `gateway_create_admin`, `import_calibrations` (placeholder for an M3 calibration import) | M5, M3 |
+| `init-search` | search | `uml_generator.tools.build_search_index` | M2 |
+
+[`init/run-steps.sh`](init/run-steps.sh) (mounted into the containers) runs each module that exists in
+the image and **skips modules that don't exist yet**, so the jobs succeed as no-ops until the steps above
+are merged. A module that exists and fails makes the job fail. `api` starts only after `init-db`
+completed successfully; nothing waits for `init-search` (indexing may take a while, and search can run
+before the index exists). Every step must therefore be **idempotent**.
+
+- Extra arguments: `INIT_ARGS_<module with dots as underscores>`, e.g.
+  `INIT_ARGS_uml_generator_tools_build_search_index=--recreate` (add it to the job's `environment`).
+- Re-run the jobs: `docker compose up --no-deps init-db init-search` (`make init`).
+- Logs: `docker compose logs init-db init-search`.
+- To add a step, append the module to the job's `command` list in `compose.yaml`.
+
+## Troubleshooting
+
+- **A service stays `starting` / `unhealthy`**: `docker compose logs <service>`; `docker inspect
+  --format '{{json .State.Health}}' <container>` shows the healthcheck output. `make health` calls every
+  `/health` from inside the containers.
+- **`pip` / `npm` can't resolve hosts during the build** (`Temporary failure in name resolution`): the
+  host's bridge-network DNS doesn't work (common with `systemd-resolved` on `127.0.0.53` when the
+  fallback public DNS is blocked). Fix the Docker daemon DNS (`"dns": [...]` in
+  `/etc/docker/daemon.json`), or build on the host network with Buildx Bake, which reads `compose.yaml`
+  directly and accepts the `network.host` entitlement that `docker compose build` can't pass:
+  `COMPOGEN_BUILD_NETWORK=host docker buildx bake -f compose.yaml --allow network.host`
+  (then `docker compose up -d` without `--build`). The same DNS problem also stops the running services
+  from reaching an external LLM endpoint by name.
+- **Elasticsearch exits with `max virtual memory areas vm.max_map_count [65530] is too low`**: on the
+  host, `sudo sysctl -w vm.max_map_count=262144` (persist it in `/etc/sysctl.d/`).
+- **Elasticsearch is killed (exit 137)**: raise Docker's memory limit or lower `ELASTICSEARCH_HEAP`.
+- **`llm` exits immediately**: `LLAMA_CPP_API_KEY` is empty, or the config doesn't validate
+  (`docker compose logs llm`). A missing GGUF only logs a warning; requests for that model then fail.
+- **Models listed as unavailable in the UI**: the endpoint isn't reachable from the containers
+  (`localhost` in `LLAMA_CPP_BASE_URL` points at the container itself) or the key is wrong. Check from
+  inside: `docker compose exec generation python -c "import os, urllib.request as u;
+  print(u.urlopen(u.Request(os.environ['LLAMA_CPP_BASE_URL'].rstrip('/').removesuffix('/v1') + '/v1/models',
+  headers={'Authorization': 'Bearer ' + os.environ['LLAMA_CPP_API_KEY']})).status)"`.
+- **Port 3000 is taken**: set `WEB_PORT` (and `WEB_ORIGIN`) in `.env`.
+- **Permission denied on a volume**: the Python services run as uid 10001; volumes created by an older
+  image with another owner need `docker compose down --volumes` or a `chown`.
+- **Code changes are not picked up**: `docker compose up -d --build <service>`; the dependency layers are
+  cached, only the package layer is rebuilt.

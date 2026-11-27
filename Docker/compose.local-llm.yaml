@@ -1,0 +1,30 @@
+# Override: use the bundled `llm` container (llama-swap + llama-server) instead of the external
+# LLAMA_CPP_BASE_URL from .env.
+#
+#   docker compose -f compose.yaml -f Docker/compose.local-llm.yaml up -d --build
+#   (GPU: add -f Docker/compose.gpu.yaml)
+#
+# It enables the llm service (drops its `local-llm` profile), points every backend service at
+# http://llm:8080/v1 and makes the LLM-dependent services wait for it. LLAMA_CPP_API_KEY from .env is
+# both the token the llm container requires and the one the services send.
+
+x-local-llm: &local-llm
+  environment:
+    LLAMA_CPP_BASE_URL: http://llm:8080/v1
+  depends_on:
+    llm:
+      condition: service_healthy
+
+services:
+  llm:
+    profiles: !reset []
+  generation: *local-llm
+  evaluation: *local-llm
+  search: *local-llm
+  init-search: *local-llm
+  api:
+    environment:
+      LLAMA_CPP_BASE_URL: http://llm:8080/v1
+  mcp:
+    environment:
+      LLAMA_CPP_BASE_URL: http://llm:8080/v1

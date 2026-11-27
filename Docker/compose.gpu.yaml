@@ -1,0 +1,22 @@
+# Override: CUDA build of the bundled `llm` container. Needs an NVIDIA GPU, the NVIDIA driver and the
+# NVIDIA Container Toolkit on the host. Use together with the local-llm override:
+#
+#   docker compose -f compose.yaml -f Docker/compose.local-llm.yaml -f Docker/compose.gpu.yaml up -d --build
+#
+# LLM_GPU_LAYERS (default here: 999 = offload every layer) and LLM_GPU_COUNT can be set in .env.
+
+services:
+  llm:
+    image: ${COMPOGEN_IMAGE_PREFIX:-compogen}/llm:cuda
+    build:
+      args:
+        LLAMA_SWAP_TAG: cuda
+    environment:
+      LLM_GPU_LAYERS: ${LLM_GPU_LAYERS:-999}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: ${LLM_GPU_COUNT:-all}
+              capabilities: [gpu]

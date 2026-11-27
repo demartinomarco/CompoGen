@@ -1,0 +1,13 @@
+# Build context of the Python images: backend/. Allow-list of what the Dockerfiles use.
+# (BuildKit reads <Dockerfile>.dockerignore next to the Dockerfile; every Python image has a copy.)
+*
+!pyproject.toml
+!README.md
+!requirements/
+!src/
+!resources/prompt/
+!resources/data/
+!results.tar.gz
+**/__pycache__
+**/*.pyc
+**/*.egg-info
