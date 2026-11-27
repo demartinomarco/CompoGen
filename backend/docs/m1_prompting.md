@@ -127,7 +127,7 @@ data: {"type": "<type>", "data": {...}}
 | `status` | `stage`: `resolved` (`config`, `adjustments`, `excluded_item_ids`), `examples` (`examples`, `excluded_item_ids`), `prompt` (`messages`, `prompt_text`) or `generating`; plus `message` |
 | `thinking` | `content`, `kind?`, `timestamp?` |
 | `tool_call` | `content: {id, name, parameters}`, `kind?`, `timestamp?` |
-| `tool_result` | `content: {callId, name, success, response}`, `kind?`, `timestamp?` |
+| `tool_result` | `content: {callId, name, success, response}`, `kind?`, `timestamp?`; with the MCP tools `response` is structured: `kind` = `search_results` (`hits`), `evaluation` (`results`) or `metrics` (see `m4_mcp.md`) |
 | `output` | `content`, `kind: result \| intermediate`, `best_effort`, `source?`, `duration?`, `timestamp?` |
 | `record` | `record: GenerationRecord` (terminal) |
 | `error` | `error_type`, `message`, `detail?`, `status_code?` (terminal) |
@@ -150,6 +150,17 @@ Compatibility with the legacy NDJSON stream (`api/app.py`, `frontend/.../generat
 
 Thinking currently arrives as one event after the model call: the llama-server client wraps the
 non-streaming call. Token streaming would need client changes, which are outside M1.
+
+### Agentic mode (M4)
+
+Agentic generation calls the MCP tools of the `mcp` service (`search_specifications`, `search_diagrams`,
+`evaluate_diagram`, `list_metrics`) through `inference/mcp_tool_provider.McpToolProvider`, which has the
+same `tool_specs()` / `execute()` interface as the in-process `DiagramToolProvider`. The generation
+service sends a hidden context in the MCP request `_meta` (excluded items = `excluded_item_ids`, the target
+specification, the record id as session id, `agentic.metrics`), so it never appears in the tool schemas.
+`AGENTIC_TOOL_BACKEND=mcp|inprocess` selects the backend (service default `mcp` via `MCP_SERVICE_URL`;
+offline CLI runs default to in-process). The agentic branch of `base.jinja` describes the tools; prompts
+with agentic mode off are unchanged. Details: `m4_mcp.md`.
 
 ### Record contents
 
@@ -178,6 +189,7 @@ Every field of the record is filled:
 | `SEARCH_SERVICE_URL` | Use the search service for retrieval. Unset: in-process. |
 | `RETRIEVAL_EMBEDDING_MODEL` | Embedding model for in-process semantic retrieval. Default: the catalog's embedding default. |
 | `COMPOGEN_CODE_VERSION` | Code version stored in records (set it in Docker images, which have no git). |
+| `AGENTIC_TOOL_BACKEND`, `MCP_SERVICE_URL` | Agentic tools: `mcp` (default in the service, endpoint `MCP_SERVICE_URL`) or `inprocess` (M4). |
 
 ## Tests
 
