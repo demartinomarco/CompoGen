@@ -1902,6 +1902,13 @@ export interface components {
             service: string;
             /** Version */
             version: string;
+            /**
+             * Details
+             * @description Service-specific state (search: index build state, version, lexical-only).
+             */
+            details?: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * SessionInfo

@@ -198,15 +198,23 @@ def test_503_when_embeddings_fail() -> None:
         search_app.app.dependency_overrides.clear()
 
 
-def test_default_service_without_endpoint_returns_503(monkeypatch) -> None:
+def test_default_service_without_endpoint_builds_a_lexical_index_at_startup(monkeypatch) -> None:
     monkeypatch.delenv("ELASTICSEARCH_URL", raising=False)
     monkeypatch.delenv("SEARCH_SNAPSHOT_PATH", raising=False)
     monkeypatch.delenv("LLAMA_CPP_BASE_URL", raising=False)
+    monkeypatch.delenv("SEARCH_AUTO_INDEX", raising=False)
+    monkeypatch.setenv("SEARCH_INDEX_RETRY_SECONDS", "3600")
     search_app.set_search_service(None)
     try:
-        client = TestClient(search_app.app)
-        response = client.post("/v1/search/specifications/from-text", json={"query": "shop"})
-        assert response.status_code == 503 and "LLAMA_CPP_BASE_URL" in response.json()["detail"]
+        with TestClient(search_app.app) as client:  # runs the startup hook
+            service = search_app.get_search_service()
+            assert service.indexer.wait(30) == "lexical"
+            health = client.get("/health").json()
+            assert health["status"] == "lexical-only" and health["details"]["lexical_only"] is True
+            assert "LLAMA_CPP_BASE_URL" in health["details"]["message"]
+            assert client.post("/v1/search/specifications/from-text", json={"query": "shop"}).status_code == 200
+            semantic = client.post("/v1/search/specifications/from-text", json={"query": "shop", "mode": "semantic"})
+            assert semantic.status_code == 503 and "Embeddings unavailable" in semantic.json()["detail"]
     finally:
         search_app.set_search_service(None)
 

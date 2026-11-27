@@ -36,8 +36,9 @@ def mappings(kind: DocKind, dims: int, meta: dict[str, Any] | None = None) -> di
         "source": _KEYWORD,
         "title": {**_ENGLISH, "fields": {"raw": _KEYWORD}},
         "alternatives": _KEYWORD,
-        "embedding": {"type": "dense_vector", "dims": dims, "index": True, "similarity": "cosine"},
     }
+    if dims > 0:  # lexical-only indices (dims 0) have no vectors
+        common["embedding"] = {"type": "dense_vector", "dims": dims, "index": True, "similarity": "cosine"}
     if kind == DocKind.SPECS:
         properties = {
             **common,

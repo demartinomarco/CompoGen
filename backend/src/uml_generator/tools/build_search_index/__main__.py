@@ -8,6 +8,10 @@ Usage (from ``backend/``)::
     python -m uml_generator.tools.build_search_index                       # Elasticsearch at $ELASTICSEARCH_URL
     python -m uml_generator.tools.build_search_index --backend memory --snapshot search_index.json
     python -m uml_generator.tools.build_search_index --embedder hashing    # offline (no embedding endpoint)
+    python -m uml_generator.tools.build_search_index --lexical-only        # no embeddings (lexical modes only)
+
+The search service also checks/builds the index itself at startup (``search/autoindex.py``); this command
+is an optional prebuild (compose ``init-search``).
 """
 from __future__ import annotations
 
@@ -35,6 +39,9 @@ def main(argv: list[str] | None = None) -> int:
                              "or embeddinggemma-2).")
     parser.add_argument("--force", action="store_true", help="Rebuild even if the index is up to date.")
     parser.add_argument("--keep-old", action="store_true", help="Keep older index versions.")
+    parser.add_argument("--lexical-only", action="store_true",
+                        help="Index the documents without embeddings (no embedding endpoint needed); semantic and "
+                             "structural search answer 503 until a full build replaces it.")
     args = parser.parse_args(argv)
 
     from uml_generator.env import load_project_env
@@ -68,8 +75,17 @@ def main(argv: list[str] | None = None) -> int:
             backend.load_snapshot(snapshot)
 
     try:
-        embedder = HashingEmbedder() if args.embedder == "hashing" else RemoteSearchEmbedder.from_env(args.embedding_model)
-        result = build_index(backend, embedder, data_root=args.data_root, force=args.force, drop_old=not args.keep_old)
+        if args.lexical_only:
+            from uml_generator.search.embedding import default_embedding_model
+
+            embedder = None
+            model = HashingEmbedder().model_name if args.embedder == "hashing" else (
+                args.embedding_model or default_embedding_model())
+        else:
+            embedder = HashingEmbedder() if args.embedder == "hashing" else RemoteSearchEmbedder.from_env(args.embedding_model)
+            model = None
+        result = build_index(backend, embedder, data_root=args.data_root, force=args.force, drop_old=not args.keep_old,
+                             lexical_only=args.lexical_only, embedding_model=model)
         if snapshot is not None and result.created:
             backend.save_snapshot(snapshot)
     except Exception as exc:  # noqa: BLE001 - client errors quote endpoint hosts: never print them raw

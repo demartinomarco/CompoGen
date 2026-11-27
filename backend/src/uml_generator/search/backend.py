@@ -34,6 +34,9 @@ class IndexInfo:
     built_at: str = ""
     fingerprint: str = ""
     counts: dict[str, int] = field(default_factory=dict)
+    lexical_only: bool = False
+    """Built without embeddings (embedding endpoint unreachable): only the lexical modes work."""
+    dataset_version: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

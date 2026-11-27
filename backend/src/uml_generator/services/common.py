@@ -4,6 +4,7 @@ Service modules must stay light: no torch, llama_cpp or sentence-transformers im
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, NoReturn
 
 from fastapi import FastAPI, HTTPException
@@ -21,8 +22,15 @@ NOT_IMPLEMENTED: dict[int | str, dict[str, Any]] = {
 }
 
 
-def create_service_app(name: str, title: str, description: str) -> FastAPI:
-    """Create a FastAPI app with ``GET /health`` and the 422 handler for constraint violations."""
+def create_service_app(
+    name: str,
+    title: str,
+    description: str,
+    health_status: Callable[[], tuple[str, dict[str, Any] | None]] | None = None,
+) -> FastAPI:
+    """Create a FastAPI app with ``GET /health`` and the 422 handler for constraint violations.
+
+    ``health_status`` returns ``(status, details)`` for ``/health`` (always HTTP 200); default ``ok``."""
     app = FastAPI(
         title=title,
         description=description,
@@ -32,7 +40,10 @@ def create_service_app(name: str, title: str, description: str) -> FastAPI:
 
     @app.get("/health", response_model=ServiceHealth, tags=["health"])
     def health() -> ServiceHealth:
-        return ServiceHealth(service=name, version=SERVICE_VERSION)
+        if health_status is None:
+            return ServiceHealth(service=name, version=SERVICE_VERSION)
+        status, details = health_status()
+        return ServiceHealth(status=status, service=name, version=SERVICE_VERSION, details=details)
 
     @app.exception_handler(ConstraintViolationError)
     async def _constraint_violation(_request: Any, exc: ConstraintViolationError) -> JSONResponse:

@@ -11,8 +11,9 @@ Identifiers used across the contracts:
 from __future__ import annotations
 
 from enum import Enum
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ContractModel(BaseModel):
@@ -60,6 +61,9 @@ class ServiceHealth(ContractModel):
     status: str = "ok"
     service: str
     version: str
+    details: dict[str, Any] | None = Field(
+        default=None, description="Service-specific state (search: index build state, version, lexical-only)."
+    )
 
 
 class ErrorDetail(ContractModel):

@@ -58,7 +58,7 @@ documented list. What matters for Docker:
 | `DEFAULT_{GENERATION,JUDGE,EMBEDDING}_MODEL`, `COMPOGEN_MODEL*` | model catalog (PLAN §3.6) |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | database; `DATABASE_URL` is derived from them in compose |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ALLOW_REGISTRATION`, `SESSION_*`, `RATE_LIMIT_*`, `GATEWAY_AUTO_MIGRATE`, `*_TIMEOUT_SECONDS`, `MAX_REQUEST_BYTES` | gateway (M5); set only on `api` and `init-db` (`x-gateway-env`). A placeholder `ADMIN_PASSWORD` (e.g. `change-me`) is refused (no admin is created) and a placeholder `SESSION_SECRET` is logged as a warning: set real values |
-| `SEARCH_INDEX_PREFIX`, `SEARCH_EMBEDDING_MODEL`, `SEARCH_STRUCTURAL_*` | search (M2); set on `search` and `init-search` (`x-search-env`). Compose always uses the Elasticsearch backend |
+| `SEARCH_INDEX_PREFIX`, `SEARCH_EMBEDDING_MODEL`, `SEARCH_AUTO_INDEX`, `SEARCH_INDEX_RETRY_SECONDS`, `SEARCH_STRUCTURAL_*` | search (M2); set on `search` and `init-search` (`x-search-env`). Compose always uses the Elasticsearch backend |
 | `FORWARDED_ALLOW_IPS` | proxies whose `X-Forwarded-For` the api trusts (uvicorn proxy headers are on; compose default `*`, the api isn't published) |
 | `RETRIEVAL_EMBEDDING_MODEL`, `GENERATION_SEARCH_SERVICE_URL` | generation (M1): retrieval embedding model; an empty `GENERATION_SEARCH_SERVICE_URL` switches generation to in-process retrieval |
 | `COMPOGEN_CODE_VERSION` | code version baked into the Python images (build arg; `make` passes the commit sha, default `unknown`) |
@@ -195,6 +195,14 @@ the image and **skips modules that don't exist yet**, so the jobs succeed as no-
 are merged. A module that exists and fails makes the job fail. `api` starts only after `init-db`
 completed successfully; nothing waits for `init-search` (indexing may take a while, and search can run
 before the index exists). Every step must therefore be **idempotent**.
+
+`init-search` is an optional prebuild: the `search` service itself checks the index at startup and, if it is
+missing or stale (dataset version, embedding model, schema), builds it in a background thread. Meanwhile its
+`/health` answers 200 with `status: indexing` (the container stays healthy; search routes answer 503 until
+an index exists). When the embedding endpoint is unreachable (e.g. off the KIT network) it builds a
+lexical-only index (`status: lexical-only`; semantic/structural search answer 503) and retries the full build
+every `SEARCH_INDEX_RETRY_SECONDS` (default 600). `SEARCH_AUTO_INDEX=0` turns this off. See
+`backend/docs/m2_search.md`.
 
 - Extra arguments: `INIT_ARGS_<module with dots as underscores>`, e.g.
   `INIT_ARGS_uml_generator_tools_build_search_index=--recreate` (add it to the job's `environment`).

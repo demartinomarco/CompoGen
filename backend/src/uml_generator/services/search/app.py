@@ -2,11 +2,13 @@
 cross-modal) over the public datasets, and item details.
 
 Backends: Elasticsearch when ``ELASTICSEARCH_URL`` is set, otherwise the in-memory backend (snapshot from
-``SEARCH_SNAPSHOT_PATH`` or built from ``resources/data`` on first use). Build the Elasticsearch index with
-``python -m uml_generator.tools.build_search_index``. See ``docs/m2_search.md``.
+``SEARCH_SNAPSHOT_PATH``). At startup the index is checked against the current dataset version, embedding
+model and schema and, if missing or stale, built in a background thread (``search/autoindex.py``;
+``SEARCH_AUTO_INDEX=0`` disables it); ``GET /health`` reports the build state (always HTTP 200). See
+``docs/m2_search.md``.
 
-Errors: 422 invalid mode or unparsable query diagram (structural), 404 unknown item, 503 index not built,
-Elasticsearch unreachable or embedding endpoint unavailable.
+Errors: 422 invalid mode or unparsable query diagram (structural), 404 unknown item, 503 index not built
+yet / being built, Elasticsearch unreachable or embeddings unavailable (lexical-only index).
 
 Run: ``uvicorn uml_generator.services.search.app:app``.
 """
@@ -35,10 +37,20 @@ from uml_generator.search.backend import IndexNotReadyError
 from uml_generator.search.service import EmbeddingUnavailableError, QueryError, SearchService, service_from_env
 from uml_generator.services.common import create_service_app
 
+def _current_service() -> SearchService:
+    """The service, honouring ``app.dependency_overrides`` (tests)."""
+    return app.dependency_overrides.get(get_search_service, get_search_service)()
+
+
+def _health() -> tuple[str, dict[str, Any] | None]:
+    return _current_service().health()
+
+
 app = create_service_app(
     "search",
     title="CompoGen search service",
     description="Search over dataset specifications and base diagrams (Elasticsearch + graph re-ranking).",
+    health_status=_health,
 )
 
 ERRORS: dict[int | str, dict[str, Any]] = {
@@ -66,13 +78,23 @@ def set_search_service(service: SearchService | None) -> None:
         _service = service
 
 
+def _start_indexing() -> None:
+    """Startup hook: check the index and build it in the background if missing or stale."""
+    service = _current_service()
+    if service.indexer is not None:
+        service.indexer.start()
+
+
 def _close_structural_pool() -> None:
-    """Shutdown hook: stop the structural re-rank worker processes (spawned lazily)."""
+    """Shutdown hook: stop the index builder and the structural re-rank worker processes (spawned lazily)."""
     with _service_lock:
         if _service is not None:
+            if _service.indexer is not None:
+                _service.indexer.stop(timeout=1.0)
             _service.structural.close()
 
 
+app.add_event_handler("startup", _start_indexing)
 app.add_event_handler("shutdown", _close_structural_pool)
 
 

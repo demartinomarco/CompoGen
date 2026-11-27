@@ -19,11 +19,40 @@ uvicorn uml_generator.services.search.app:app --port 8003
 python -m uml_generator.tools.build_search_index --backend memory --snapshot search_index.json
 SEARCH_SNAPSHOT_PATH=search_index.json uvicorn uml_generator.services.search.app:app
 # Fully offline (no embedding endpoint): --embedder hashing (bag-of-words hashing vectors; for tests)
+# No embeddings at all (lexical modes only): --lexical-only
 ```
 
-Without `ELASTICSEARCH_URL` and without a snapshot, the service builds an in-memory index from
-`resources/data` on the first request (about 7 s with the remote embedder; `SEARCH_AUTO_INDEX=0`
-disables it).
+The prebuild is optional: the service checks the index at startup and builds it itself (below).
+
+## Index build at startup
+
+On startup (`search/autoindex.py`, `IndexBuilder`, started by the app's startup hook) the active index
+(Elasticsearch alias, or the in-memory snapshot) is compared with the expected version for the current
+data: dataset version (`storage/dataset_version.py`, the same hash the calibration registry uses) +
+embedding model + schema + documents.
+
+- **Up to date** → `ready`, nothing is built.
+- **Missing or stale** → full build in a **background thread** (about 7 s with the remote embedder). While
+  it runs `/health` answers 200 with `{"status": "indexing", "details": {...}}` (containers stay healthy).
+  With no index yet, search and item routes answer 503 ("The search index is being built"); a stale index
+  keeps answering until the new version is activated (alias switch), as with the CLI.
+- **Embedder unreachable** (endpoint not configured, refused, failing) → a **lexical-only** index of the
+  current data (same documents, no embeddings, version `<full version>-lex`, `dims` 0, `lexical_only`
+  true). Lexical modes and item details work; semantic and structural modes answer 503 "Embeddings
+  unavailable ...". The full build is retried every `SEARCH_INDEX_RETRY_SECONDS` (default 600) until it
+  succeeds, then the aliases are switched and the lexical version dropped. `/health`: `lexical-only`,
+  with `message` and `next_retry_in_s`.
+- **Other failures** (e.g. Elasticsearch down) → `/health` `error` (still 200), same periodic retry.
+- In-memory backend with `SEARCH_SNAPSHOT_PATH`: the built index is written to the snapshot.
+- `SEARCH_AUTO_INDEX=0` disables the startup build (then use `build_search_index`). The first-request
+  build of earlier versions is gone.
+
+`/health` statuses: `ok`, `indexing`, `lexical-only`, `error`, `no-index` (auto-index off and no index);
+`details` has `state`, `index_version`, `lexical_only`, `embedding_model`, `started_at`, `message`.
+Messages contain the exception type and a redacted text only (`uml_generator.env.redact`): no endpoint hosts.
+
+If the compose `init-search` prebuild and the service's startup build run at the same moment on an empty
+Elasticsearch, both write the same version (same documents); the job may fail and is safe to re-run.
 
 ## Configuration
 
@@ -32,7 +61,8 @@ disables it).
 | `ELASTICSEARCH_URL` | unset | Elasticsearch backend; unset = in-memory backend |
 | `SEARCH_INDEX_PREFIX` | `compogen` | index / alias prefix |
 | `SEARCH_SNAPSHOT_PATH` | unset | in-memory backend: JSON snapshot to load (indexer: to write) |
-| `SEARCH_AUTO_INDEX` | `1` | in-memory backend: build the index on first use if there is none |
+| `SEARCH_AUTO_INDEX` | `1` | check the index at startup and build it in the background if missing or stale |
+| `SEARCH_INDEX_RETRY_SECONDS` | `600` | retry interval of the full build after a lexical-only fallback or a failure |
 | `SEARCH_EMBEDDING_MODEL` | `DEFAULT_EMBEDDING_MODEL` or `embeddinggemma-2` | model used when building an index |
 | `SEARCH_STRUCTURAL_CANDIDATES` | `10` | kNN candidates re-ranked in structural mode |
 | `SEARCH_STRUCTURAL_STEPS` | `500` | graph-matching optimisation steps (the metric uses 5000) |
@@ -77,12 +107,14 @@ Two indices behind aliases, each version in its own indices:
 | `embedding` | dense_vector (cosine) | the PlantUML source embedded as a document (as the embedding metrics do) |
 | `graph` | object, not indexed | `node_names`, `node_types`, `adjacency` (parser graph) and raw `node_embeddings` |
 
-The `IndexInfo` (`version`, `embedding_model`, `dims`, `schema_version`, `built_at`, `fingerprint`, `counts`)
+The `IndexInfo` (`version`, `embedding_model`, `dims`, `schema_version`, `built_at`, `fingerprint`, `counts`,
+`lexical_only`, `dataset_version`)
 is stored in the `_meta` of the specs mapping (in-memory: in the snapshot). Every `SearchPage` reports
 `index_version` and `embedding_model`, so stored generation records can cite the exact index.
 
 **Versioning / idempotency.** `version = s<schema>-<sha256[:12]>` over the schema version, the
-embedding model and the documents (ids, titles, texts, PlantUML). If the alias already points at that
+embedding model, the dataset version and the documents (ids, titles, texts, PlantUML, overview metadata);
+a lexical-only index appends `-lex`. If the alias already points at that
 version the indexer does nothing. Otherwise it writes new indices, switches both aliases in one
 `update_aliases` call, and deletes the older versions (`--keep-old` keeps them).
 
@@ -209,6 +241,8 @@ Exclusions are enforced by the service and checked again by the client.
 
 ## Tests
 
+- `tests/m2_search_autoindex_test.py`: startup build, `indexing` state, lexical-only fallback with an
+  embedder that fails then succeeds, alias swap, snapshot, `SEARCH_AUTO_INDEX=0`.
 - `tests/m2_search_index_test.py`, `tests/m2_search_api_test.py`: in-memory backend + hashing embedder
   (modes, filters, exclusion, pages of 10, snippets, only base diagrams, item detail, structural re-rank,
   cache and time budget, error codes, the retriever client, the CLI).

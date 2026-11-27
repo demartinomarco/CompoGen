@@ -5,8 +5,10 @@ Configuration (environment):
 - ``ELASTICSEARCH_URL``: use Elasticsearch; otherwise the in-memory backend.
 - ``SEARCH_INDEX_PREFIX`` (default ``compogen``): index/alias name prefix.
 - ``SEARCH_SNAPSHOT_PATH``: in-memory backend: load this JSON snapshot (written by the indexer with
-  ``--backend memory --snapshot``). Without a snapshot the in-memory index is built from
-  ``resources/data`` on first use (``SEARCH_AUTO_INDEX=0`` disables that).
+  ``--backend memory --snapshot``, and by the startup build).
+- ``SEARCH_AUTO_INDEX`` (default 1): check the index at startup and build it in the background if it is
+  missing or stale (``autoindex.py``); ``SEARCH_INDEX_RETRY_SECONDS`` (default 600): retry interval of the
+  full build after a lexical-only fallback or a failure.
 - ``SEARCH_EMBEDDING_MODEL`` (default ``DEFAULT_EMBEDDING_MODEL`` or ``embeddinggemma-2``): model used
   when the service builds an index itself; queries always use the model recorded in the index.
 - ``SEARCH_STRUCTURAL_{CANDIDATES,STEPS,TIMEOUT_S,WORKERS}``: see ``structural.py``.
@@ -15,7 +17,6 @@ from __future__ import annotations
 
 import logging
 import os
-import threading
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -41,6 +42,7 @@ from uml_generator.search.backend import (
     IndexNotReadyError,
     SearchBackend,
 )
+from uml_generator.search.autoindex import IndexBuilder, auto_index_enabled, retry_seconds_from_env
 from uml_generator.search.documents import DocKind, ParsedDiagram, try_parse_diagram
 from uml_generator.search.embedding import SearchEmbedder, default_embedding_model, embedder_for_model
 from uml_generator.search.structural import PairResult, StructuralReranker, StructuralSettings
@@ -170,30 +172,54 @@ class SearchService:
         *,
         embedder_factory: Callable[[str], SearchEmbedder] = embedder_for_model,
         structural: StructuralReranker | None = None,
-        ensure_index: Callable[["SearchService"], None] | None = None,
+        indexer: IndexBuilder | None = None,
     ) -> None:
         self.backend = backend
         self._embedder_factory = embedder_factory
         self._embedders: dict[str, SearchEmbedder] = {}
         self.structural = structural or StructuralReranker(StructuralSettings.from_env())
-        self._ensure_index = ensure_index
-        self._lock = threading.Lock()
+        self.indexer = indexer
+        """Background index builder (started at service startup); None = no automatic build."""
 
     # helpers --------------------------------------------------------------------------------------
 
     def info(self) -> IndexInfo:
         info = self.backend.current()
-        if info is None and self._ensure_index is not None:
-            with self._lock:
-                info = self.backend.current()
-                if info is None:
-                    self._ensure_index(self)
-                    info = self.backend.current()
         if info is None:
+            if self.indexer is not None and self.indexer.building:
+                raise IndexNotReadyError("The search index is being built; retry in a moment (see /health).")
+            if self.indexer is not None and self.indexer.message:
+                raise IndexNotReadyError(f"The search index is not available: {self.indexer.message}")
             raise IndexNotReadyError(
                 "The search index has not been built (python -m uml_generator.tools.build_search_index)."
             )
         return info
+
+    def health(self) -> tuple[str, dict[str, Any]]:
+        """``/health`` status (``ok``, ``indexing``, ``lexical-only``, ``error``, ``no-index``) and details.
+
+        Always served with HTTP 200 so containers stay healthy while the index is being built."""
+        if self.indexer is not None and self.indexer.state != "idle":
+            state, details = self.indexer.state, self.indexer.status()
+        else:
+            try:
+                info = self.backend.current()
+            except Exception:  # noqa: BLE001 - backend unreachable
+                info = None
+            state = "missing" if info is None else "lexical" if info.lexical_only else "ready"
+            details = {"index_version": info.version if info else None,
+                       "lexical_only": bool(info.lexical_only) if info else None}
+        status = {"ready": "ok", "indexing": "indexing", "lexical": "lexical-only", "error": "error",
+                  "missing": "no-index"}[state]
+        return status, details
+
+    def _require_embeddings(self, info: IndexInfo) -> None:
+        if info.lexical_only:
+            raise EmbeddingUnavailableError(
+                "Embeddings unavailable: the index was built lexical-only (the embedding endpoint was "
+                "unreachable). Lexical search works; semantic and structural search return after the full "
+                "build succeeds (retried periodically)."
+            )
 
     def embedder(self, info: IndexInfo) -> SearchEmbedder:
         model = info.embedding_model
@@ -209,6 +235,7 @@ class SearchService:
         return self._embedders[model]
 
     def _embed(self, info: IndexInfo, text: str, *, as_query: bool) -> np.ndarray:
+        self._require_embeddings(info)
         embedder = self.embedder(info)
         try:
             vector = embedder.embed_query(text) if as_query else embedder.embed_documents([text])[0]
@@ -359,22 +386,15 @@ def backend_from_env() -> SearchBackend:
     return backend
 
 
-def _auto_index(service: SearchService) -> None:
-    from uml_generator.search.indexer import build_index
-
-    if os.environ.get("SEARCH_AUTO_INDEX", "1") in ("0", "false", "no"):
-        return
-    model = default_embedding_model()
-    embedder = service.embedder(IndexInfo(version="", embedding_model=model, dims=0))
-    try:
-        build_index(service.backend, _GuardedEmbedder(embedder))
-    except EmbeddingUnavailableError:
-        raise
-    except Exception as exc:
-        raise EmbeddingUnavailableError(f"Could not build the search index ({type(exc).__name__}).") from exc
-
-
 def service_from_env() -> SearchService:
+    """The service from the environment; with ``SEARCH_AUTO_INDEX`` (default on) it gets an
+    ``IndexBuilder``, started by the app's startup hook (``start_indexing``)."""
     backend = backend_from_env()
-    auto = _auto_index if backend.name == "memory" else None
-    return SearchService(backend, ensure_index=auto)
+    indexer = None
+    if auto_index_enabled():
+        snapshot = os.environ.get("SEARCH_SNAPSHOT_PATH")
+        indexer = IndexBuilder(
+            backend, embedder_for_model, default_embedding_model(), retry_seconds=retry_seconds_from_env(),
+            snapshot=Path(snapshot) if snapshot and backend.name == "memory" else None,
+        )
+    return SearchService(backend, indexer=indexer)

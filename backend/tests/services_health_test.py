@@ -23,7 +23,8 @@ def client(service: str) -> TestClient:
 def test_health(service: str) -> None:
     response = client(service).get("/health")
     assert response.status_code == 200
-    assert response.json()["status"] == "ok"
+    # search reports its index state (no index is built in the test environment), always with HTTP 200
+    assert response.json()["status"] in (("ok", "no-index") if service == "search" else ("ok",))
     assert response.json()["service"] == service
 
 
