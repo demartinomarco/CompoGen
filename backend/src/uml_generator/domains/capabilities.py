@@ -193,7 +193,8 @@ class DefaultModel(ContractModel):
     calibration_status: CalibrationStatus = Field(
         default=CalibrationStatus.NOT_APPLICABLE,
         description="For the judge and embedding roles: whether the metrics using this model are calibrated. "
-        "`provisional` until M3 recalibrates them for the remote backend.",
+        "`provisional` when the model has no calibration for the remote `llamacpp-gguf` backend (the M3 "
+        "recalibrations cover `embeddinggemma-2` and `qwen3.5-9b`; see `GET /v1/calibrations`).",
     )
     provisional_metrics: list[MetricId] = Field(default_factory=list)
     message: str | None = None
