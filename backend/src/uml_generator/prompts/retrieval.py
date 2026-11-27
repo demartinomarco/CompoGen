@@ -333,6 +333,8 @@ class HttpExampleRetriever:
     def _item(self, item_id: str) -> dict[str, Any]:
         key = (self.index_version, item_id)
         if key not in self._items:
+            if any(version != self.index_version for version, _ in self._items):  # index rebuilt: drop old items
+                self._items = {k: v for k, v in self._items.items() if k[0] == self.index_version}
             response = self.session.get(f"{self.base_url}/v1/items/{item_id}", timeout=self.timeout)
             self._items[key] = self._check(response, f"item {item_id!r}")
         return self._items[key]
