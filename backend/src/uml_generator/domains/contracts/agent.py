@@ -6,15 +6,19 @@ The MCP server (``services/mcp``) and the generation-side MCP client adapter
 
 Hidden context: the generation service (never the LLM) sends ``AgentHiddenContext`` in the MCP request
 ``_meta`` under ``HIDDEN_CONTEXT_META_KEY``. None of its fields appear in the tool schemas the LLM sees,
-and the MCP server enforces it (excluded items never appear in search results and cannot be used as an
-evaluation reference; the target specification is used by ``evaluate_diagram`` without the LLM passing it).
+and the MCP server enforces it (excluded items never appear in search results; the target specification is
+used by ``evaluate_diagram`` without the LLM passing it).
+
+Comparisons (owner decision): the agent compares **only against a diagram the user attached to the generation
+request** (``agentic.reference_diagram``, sent as ``AgentHiddenContext.reference_diagram``), never against
+dataset diagrams. Dataset retrieval (the search tools) and evaluation references stay separate.
 """
 from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from uml_generator.domains.contracts.common import ContractModel
-from uml_generator.domains.contracts.evaluation import METRICS, MetricId
+from uml_generator.domains.contracts.evaluation import MAX_DIAGRAM_CHARS, METRICS, MetricId
 
 HIDDEN_CONTEXT_META_KEY = "compogen/hidden_context"
 """Key of the hidden context in the MCP request ``_meta``."""
@@ -47,7 +51,8 @@ AGENT_TOOLS: tuple[AgentToolInfo, ...] = (
     AgentToolInfo(
         id=EVALUATE_DIAGRAM, label="Evaluate diagram",
         description="Check a candidate PlantUML diagram: syntax, semantic fit to the target specification, "
-        "structural heuristics (default suite or selected metrics).",
+        "structural heuristics (default suite or selected metrics); reference-based metrics only when the "
+        "user provided a reference diagram.",
     ),
     AgentToolInfo(
         id=LIST_METRICS, label="List metrics",
@@ -56,10 +61,26 @@ AGENT_TOOLS: tuple[AgentToolInfo, ...] = (
 )
 AGENT_TOOL_IDS: tuple[str, ...] = tuple(t.id for t in AGENT_TOOLS)
 
-AGENT_METRICS: tuple[MetricId, ...] = tuple(m.id for m in METRICS.values() if not m.needs_reference)
-"""Metrics a user can allow for the agent (``agentic.metrics``): the intrinsic ones. The target's reference
-diagram is hidden from the agent (leak prevention), so extrinsic metrics only run against another,
-non-excluded item passed as ``reference_item_id``."""
+USER_REFERENCE_NOTE = "Available when the user provides a reference diagram."
+
+
+class AgentMetricInfo(ContractModel):
+    """A metric the agent's ``evaluate_diagram`` may use, as listed in ``GET /v1/capabilities``."""
+
+    id: MetricId
+    needs_user_reference: bool = Field(
+        default=False, description="Runs only when the user attached a reference diagram (agentic.reference_diagram)."
+    )
+    note: str | None = None
+
+
+AGENT_METRICS: tuple[AgentMetricInfo, ...] = tuple(
+    AgentMetricInfo(id=m.id, needs_user_reference=m.needs_reference,
+                    note=USER_REFERENCE_NOTE if m.needs_reference else None)
+    for m in METRICS.values()
+)
+"""Metrics a user can allow for the agent (``agentic.metrics``): the intrinsic ones, plus the extrinsic ones,
+which run only against the user's reference diagram (never a dataset diagram)."""
 
 
 class AgentHiddenContext(BaseModel):
@@ -72,4 +93,8 @@ class AgentHiddenContext(BaseModel):
     session_id: str | None = None
     allowed_metrics: list[MetricId] | None = Field(
         default=None, description="Metrics evaluate_diagram may run (agentic.metrics); None = any."
+    )
+    reference_diagram: str | None = Field(
+        default=None, max_length=MAX_DIAGRAM_CHARS,
+        description="The user's reference diagram (agentic.reference_diagram); extrinsic metrics need it.",
     )

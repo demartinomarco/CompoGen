@@ -112,6 +112,7 @@ def to_prompting_options(request: GenerationRequest) -> PromptingOptions:
             tuple(m.value for m in request.agentic.metrics)
             if request.agentic.enabled and request.agentic.metrics is not None else None
         ),
+        agentic_reference_diagram=request.agentic.reference_diagram if request.agentic.enabled else None,
     )
 
 

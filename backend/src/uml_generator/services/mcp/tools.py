@@ -5,8 +5,8 @@ see ``domains/contracts/agent.py``) and returns a compact, LLM-friendly dict (lo
 scores rounded) that the UI can also render (``kind`` = ``search_results`` / ``evaluation`` / ``metrics``).
 
 Leak prevention is enforced here, whatever the caller sends: the hidden ``exclude_item_ids`` are passed
-to the search service **and** filtered out of its results, and an excluded item cannot be used as the
-evaluation reference. Handled failures return ``{"ok": false, "error": ...}`` (redacted).
+to the search service **and** filtered out of its results. ``evaluate_diagram`` takes no dataset reference
+at all: extrinsic metrics compare only against the user's reference diagram from the hidden context. Handled failures return ``{"ok": false, "error": ...}`` (redacted).
 
 Services: ``SEARCH_SERVICE_URL``, ``EVALUATION_SERVICE_URL`` (``MCP_EVALUATION_TIMEOUT_SECONDS``,
 default 180 s; graph similarity with a reference is slow, see docs/m3_evaluation.md).
@@ -244,38 +244,46 @@ def _compact_result(result: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+NO_REFERENCE_REASON = "needs a reference diagram; the user did not provide one for this generation"
+
+
 async def evaluate_diagram(
     hidden: AgentHiddenContext, diagram: str, metrics: list[str] | None = None,
-    reference_item_id: str | None = None,
 ) -> dict[str, Any]:
-    if reference_item_id and canonical_item_id(reference_item_id) in _excluded(hidden):
-        return {"ok": False, "error": f"Item {reference_item_id!r} cannot be used as a reference "
-                "(excluded for this generation)."}
+    """Evaluates a candidate. Extrinsic metrics compare only against the user's reference diagram (hidden
+    context); without one they are reported in ``ignored_metrics``. No dataset diagram is ever a reference."""
     allowed = set(hidden.allowed_metrics) if hidden.allowed_metrics is not None else None
-    ignored: list[str] = []
-    selected: list[str] | None
+    has_reference = bool(hidden.reference_diagram)
+    ignored: list[dict[str, str]] = []
+    requested: list[MetricId] = []
     if metrics is None:
-        selected = [m.value for m in METRICS if m in allowed] if allowed is not None else None
+        requested = [m for m in METRICS if m in allowed] if allowed is not None else [
+            m.id for m in METRICS.values() if m.in_default_suite]
     else:
-        selected = []
         for name in dict.fromkeys(metrics):
             try:
                 metric = MetricId(name)
             except ValueError:
-                ignored.append(name)
+                ignored.append({"metric": name, "reason": "unknown metric"})
                 continue
             if allowed is not None and metric not in allowed:
-                ignored.append(name)
+                ignored.append({"metric": name, "reason": "not allowed for this generation"})
             else:
-                selected.append(metric.value)
-    if selected is not None and not selected:
+                requested.append(metric)
+    selected: list[str] = []
+    for metric in requested:
+        if METRICS[metric].needs_reference and not has_reference:
+            ignored.append({"metric": metric.value, "reason": NO_REFERENCE_REASON})
+        else:
+            selected.append(metric.value)
+    if not selected:
         return {"ok": False, "error": "None of the requested metrics is available.", "ignored_metrics": ignored}
 
     body: dict[str, Any] = {"candidate": strip_fences(diagram), "metrics": selected}
     if hidden.specification:
         body["specification"] = hidden.specification
-    if reference_item_id:
-        body["reference"] = {"item_id": reference_item_id}
+    if has_reference and any(METRICS[MetricId(m)].needs_reference for m in selected):
+        body["reference"] = {"text": strip_fences(hidden.reference_diagram or "")}
     timeout = float(os.environ.get("MCP_EVALUATION_TIMEOUT_SECONDS") or DEFAULT_EVALUATION_TIMEOUT_SECONDS)
     try:
         report = await _request("evaluation", hidden, "POST", "/v1/evaluate", json=body, timeout=timeout)
@@ -285,8 +293,8 @@ async def evaluate_diagram(
         "ok": True, "kind": "evaluation",
         "results": [_compact_result(r) for r in report.get("results", [])],
     }
-    if reference_item_id:
-        out["reference_item_id"] = reference_item_id
+    if "reference" in body:
+        out["reference"] = "user"  # compared against the user's reference diagram
     if ignored:
         out["ignored_metrics"] = ignored
     return out
@@ -307,4 +315,5 @@ async def list_metrics(hidden: AgentHiddenContext) -> dict[str, Any]:
         for m in infos if allowed is None or m["id"] in allowed
     ]
     return {"ok": True, "kind": "metrics", "metrics": out,
-            "note": "Metrics with needs_reference=true run only with reference_item_id."}
+            "note": "Metrics with needs_reference=true run only when the user provided a reference diagram "
+                    f"({'provided' if hidden.reference_diagram else 'not provided'} for this generation)."}

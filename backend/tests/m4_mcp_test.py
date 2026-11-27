@@ -34,7 +34,7 @@ from uml_generator.services.search import app as search_app
 from uml_generator.storage.dataset_store import get_dataset_store
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
-HIDDEN_FIELDS = {"exclude_item_ids", "specification", "session_id", "allowed_metrics"}
+HIDDEN_FIELDS = {"exclude_item_ids", "specification", "session_id", "allowed_metrics", "reference_diagram"}
 
 
 @pytest.fixture
@@ -77,6 +77,7 @@ def test_tool_schemas_hide_the_context() -> None:
     for tool in listed:
         assert not HIDDEN_FIELDS & set(tool.inputSchema.get("properties", {})), tool.name
         assert "ctx" not in tool.inputSchema.get("properties", {})
+        assert not {"reference_item_id", "reference", "item_id"} & set(tool.inputSchema.get("properties", {}))
     schema = simplify_schema(next(t for t in listed if t.name == "search_diagrams").inputSchema)
     assert "anyOf" not in json.dumps(schema) and "title" not in schema
     assert schema["properties"]["mode"]["enum"] == ["semantic", "structural"]
@@ -137,35 +138,34 @@ def test_evaluate_diagram_uses_the_hidden_specification(services) -> None:
     assert by_id["syntax"]["passed"] is True
     assert by_id["embedding_spec"]["status"] == "ok"  # the spec arrived without the LLM passing it
     assert by_id["llm_judge_spec"]["status"] == "ok"
-    assert "embedding_reference" not in by_id or by_id["embedding_reference"]["status"] == "skipped"
+    assert "embedding_reference" not in by_id and "graph_similarity" not in by_id  # no user reference
+    ignored = {i["metric"]: i["reason"] for i in result["ignored_metrics"]}
+    assert set(ignored) == {"embedding_reference", "llm_judge_reference", "graph_similarity"}
+    assert all("reference diagram" in r for r in ignored.values()) and "reference" not in result
     assert len(by_id["heuristics"]["heuristics"]) == 11
 
     only = call("evaluate_diagram", {"diagram": DIAGRAM, "metrics": ["syntax", "codebleu", "bogus"]},
                 {"allowed_metrics": ["syntax", "heuristics"]})
     assert [r["metric"] for r in only["results"]] == ["syntax"]
-    assert only["ignored_metrics"] == ["codebleu", "bogus"]
+    assert [i["metric"] for i in only["ignored_metrics"]] == ["codebleu", "bogus"]
     default = call("evaluate_diagram", {"diagram": DIAGRAM}, {"allowed_metrics": ["syntax", "heuristics"]})
     assert [r["metric"] for r in default["results"]] == ["syntax", "heuristics"]
 
 
-def test_evaluate_diagram_refuses_an_excluded_reference(services) -> None:
-    refused = call("evaluate_diagram", {"diagram": DIAGRAM, "reference_item_id": ITEM},
-                   {"exclude_item_ids": [ITEM]})
-    assert refused["ok"] is False and "cannot be used as a reference" in refused["error"]
-    # the evaluation service also resolves the store key <dataset>/<item>: no bypass through it
-    store_key = next(k for k, i in get_dataset_store().items() if i.make_item_id() == ITEM)
-    assert store_key != ITEM
-    refused = call("evaluate_diagram", {"diagram": DIAGRAM, "reference_item_id": f" {store_key}"},
-                   {"exclude_item_ids": [ITEM]})
-    assert refused["ok"] is False and "cannot be used as a reference" in refused["error"]
-    refused = call("evaluate_diagram", {"diagram": DIAGRAM, "reference_item_id": ITEM},
-                   {"exclude_item_ids": [store_key]})
-    assert refused["ok"] is False
+def test_evaluate_diagram_compares_only_against_the_user_reference(services) -> None:
     other = next(i.make_item_id() for i in get_dataset_store().values() if i.make_item_id() != ITEM)
-    allowed = call("evaluate_diagram", {"diagram": DIAGRAM, "metrics": ["codebleu"], "reference_item_id": other},
-                   {"exclude_item_ids": [ITEM]})
-    assert allowed["ok"] and allowed["reference_item_id"] == other
-    assert allowed["results"][0]["status"] == "ok" and isinstance(allowed["results"][0]["value"], float)
+    # no dataset item can be a reference: the argument is not in the schema and is dropped
+    result = call("evaluate_diagram", {"diagram": DIAGRAM, "metrics": ["codebleu"], "reference_item_id": other})
+    assert result["ok"] is False and result["ignored_metrics"][0]["metric"] == "codebleu"
+    assert "reference diagram" in result["ignored_metrics"][0]["reason"]
+    # the user's reference (hidden context) enables the extrinsic metrics
+    with_ref = call("evaluate_diagram", {"diagram": DIAGRAM, "metrics": ["syntax", "codebleu"]},
+                    {"reference_diagram": f"```plantuml\n{DIAGRAM}\n```"})
+    assert with_ref["ok"] and with_ref["reference"] == "user" and "ignored_metrics" not in with_ref
+    codebleu = next(r for r in with_ref["results"] if r["metric"] == "codebleu")
+    assert codebleu["status"] == "ok" and isinstance(codebleu["value"], float)
+    listed = call("list_metrics", {}, {"reference_diagram": DIAGRAM})
+    assert "provided for this generation" in listed["note"]
 
 
 def test_list_metrics_and_unavailable_services(monkeypatch) -> None:
@@ -309,8 +309,29 @@ def test_capabilities_list_agent_tools_and_metrics() -> None:
     fields = CapabilitiesResponse.model_fields
     tools_default = fields["agent_tools"].default_factory()
     assert [t.id for t in tools_default] == list(AGENT_TOOL_IDS)
-    assert [m.value for m in fields["agent_metrics"].default_factory()] == [
+    metrics = fields["agent_metrics"].default_factory()
+    assert [m.id.value for m in metrics if not m.needs_user_reference] == [
         "syntax", "embedding_spec", "llm_judge_spec", "heuristics"]
+    extrinsic = [m for m in metrics if m.needs_user_reference]
+    assert {m.id.value for m in extrinsic} == {
+        "codebleu", "embedding_reference", "llm_judge_reference", "graph_similarity"}
+    assert all("reference diagram" in m.note for m in extrinsic)
+
+
+def test_user_reference_reaches_the_tools_only_through_the_hidden_context() -> None:
+    from uml_generator.domains.config_mapping import to_prompting_options
+    from uml_generator.domains.contracts.generation import GenerationRequest
+    from uml_generator.inference.mcp_tool_provider import hidden_context_of
+
+    body = {**payload(), "agentic": {"enabled": True, "reference_diagram": DIAGRAM}}
+    options = to_prompting_options(GenerationRequest.model_validate(body))
+    assert options.agentic_reference_diagram == DIAGRAM
+    context = DiagramToolContext(reference_diagram="@startuml\n[Target]\n@enduml",
+                                 user_reference_diagram=options.agentic_reference_diagram)
+    assert hidden_context_of(context).reference_diagram == DIAGRAM  # never the target's own diagram
+    assert hidden_context_of(DiagramToolContext(reference_diagram="target")).reference_diagram is None
+    with pytest.raises(ValueError):
+        GenerationRequest.model_validate({**payload(), "agentic": {"reference_diagram": "x" * 50_001}})
 
 
 # --- streamable HTTP end to end ----------------------------------------------------------------------

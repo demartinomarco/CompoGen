@@ -535,9 +535,45 @@
   }
  ],
  "agent_metrics": [
-  "syntax",
-  "embedding_spec",
-  "llm_judge_spec",
-  "heuristics"
+  {
+   "id": "syntax",
+   "needs_user_reference": false,
+   "note": null
+  },
+  {
+   "id": "codebleu",
+   "needs_user_reference": true,
+   "note": "Available when the user provides a reference diagram."
+  },
+  {
+   "id": "embedding_spec",
+   "needs_user_reference": false,
+   "note": null
+  },
+  {
+   "id": "llm_judge_spec",
+   "needs_user_reference": false,
+   "note": null
+  },
+  {
+   "id": "embedding_reference",
+   "needs_user_reference": true,
+   "note": "Available when the user provides a reference diagram."
+  },
+  {
+   "id": "llm_judge_reference",
+   "needs_user_reference": true,
+   "note": "Available when the user provides a reference diagram."
+  },
+  {
+   "id": "graph_similarity",
+   "needs_user_reference": true,
+   "note": "Available when the user provides a reference diagram."
+  },
+  {
+   "id": "heuristics",
+   "needs_user_reference": false,
+   "note": null
+  }
  ]
 }

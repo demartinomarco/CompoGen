@@ -217,6 +217,8 @@ class PromptingOptions:
         exclude_item_ids: Items never used as examples (leak filter result).
         session_id: Generation session id (agentic MCP tools, M4; None = a fresh id per run).
         agentic_metrics: Metrics the agent's evaluation tool may run (``agentic.metrics``; None = any).
+        agentic_reference_diagram: The user's reference diagram for the agent (``agentic.reference_diagram``);
+            sent to the MCP tools only in the hidden context.
     """
 
     specification: str | None = None
@@ -232,6 +234,7 @@ class PromptingOptions:
     exclude_item_ids: tuple[str, ...] = ()
     session_id: str | None = None
     agentic_metrics: tuple[str, ...] | None = None
+    agentic_reference_diagram: str | None = None
 
 
 @dataclass(frozen=True)

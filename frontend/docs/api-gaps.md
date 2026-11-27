@@ -18,7 +18,7 @@ at the end for reference.
 ## Resolved (aligned with M5 / M1 / M2 / M4)
 
 - **G4 agent tools**: `GET /v1/capabilities` lists `agent_tools: [{id, label, description}]` (the MCP tools) and
-  `agent_metrics` (metric ids the agent may be allowed to use). The config panel renders both from the
+  `agent_metrics` (`[{id, needs_user_reference, note}]`: metrics the agent may be allowed to use; the extrinsic ones need a user reference diagram, `agentic.reference_diagram`). The config panel renders both from the
   capabilities (`GenerationConfigForm.svelte`).
 
 - **G1 dataset listing**: `GET /v1/datasets` → `[{name, items: [{id, name, base_diagram_ids}]}]` feeds the demo

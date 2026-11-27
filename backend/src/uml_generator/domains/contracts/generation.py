@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal, Union
 from pydantic import Field
 
 from uml_generator.domains.contracts.common import ContractModel, ModelLocation
-from uml_generator.domains.contracts.evaluation import MetricId
+from uml_generator.domains.contracts.evaluation import MAX_DIAGRAM_CHARS, MetricId
 from uml_generator.domains.contracts.issues import Adjustment
 from uml_generator.domains.models import ModelHost, PromptFormat
 
@@ -109,6 +109,12 @@ class AgenticSettings(ContractModel):
     tools: list[str] | None = Field(default=None, description="Tool names; None = all available tools.")
     metrics: list[MetricId] | None = Field(
         default=None, description="Metrics the evaluation tool may use; None = default suite."
+    )
+    reference_diagram: str | None = Field(
+        default=None, min_length=1, max_length=MAX_DIAGRAM_CHARS,
+        description="Optional PlantUML reference diagram provided by the user. The agent's evaluate_diagram "
+        "compares against it (extrinsic metrics); it reaches the tools only through the hidden context. The "
+        "agent never compares against dataset diagrams.",
     )
 
 

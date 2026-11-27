@@ -31,6 +31,8 @@ class DiagramToolContext:
         exclude_item_ids: Items the agent must never see (target + leak filter; MCP tools, M4).
         session_id: Generation session id forwarded to the MCP server.
         allowed_metrics: Metrics the evaluation tool may run (None = any).
+        user_reference_diagram: The diagram the user attached for the agent (MCP tools compare only
+            against it; ``reference_diagram`` is the target's own diagram, used by the in-process tools).
     """
 
     reference_diagram: str | None = None
@@ -44,3 +46,4 @@ class DiagramToolContext:
     exclude_item_ids: tuple[str, ...] = ()
     session_id: str | None = None
     allowed_metrics: tuple[str, ...] | None = None
+    user_reference_diagram: str | None = None

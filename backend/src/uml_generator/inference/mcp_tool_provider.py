@@ -5,7 +5,7 @@ on top of the MCP server (``services/mcp``), so the provider tool-call loops (``
 ``agentic_tools.py``) are unchanged.
 
 Hidden context: the executor's ``DiagramToolContext`` carries the excluded items, the target specification,
-the session id and the allowed metrics. They are sent as the MCP request ``_meta``
+the session id, the allowed metrics and the user's reference diagram (if any). They are sent as the MCP request ``_meta``
 (``HIDDEN_CONTEXT_META_KEY``) and never appear in the tool schemas the LLM sees; arguments the LLM adds
 beyond a tool's schema are dropped before forwarding.
 
@@ -65,6 +65,8 @@ def hidden_context_of(context: DiagramToolContext) -> AgentHiddenContext:
         specification=context.specification,
         session_id=context.session_id,
         allowed_metrics=list(context.allowed_metrics) if context.allowed_metrics is not None else None,
+        # Only the user's reference, never the target's own diagram (context.reference_diagram).
+        reference_diagram=context.user_reference_diagram,
     )
 
 

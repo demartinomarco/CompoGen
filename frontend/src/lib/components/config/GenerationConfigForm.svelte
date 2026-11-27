@@ -2,6 +2,7 @@
   import * as Select from "$lib/components/ui/select/index.js";
   import { Slider } from "$lib/components/ui/slider/index.js";
   import { Input } from "$lib/components/ui/input/index.js";
+  import { Textarea } from "$lib/components/ui/textarea/index.js";
   import { Label } from "$lib/components/ui/label/index.js";
   import { Badge } from "$lib/components/ui/badge/index.js";
   import { Checkbox } from "$lib/components/ui/checkbox/index.js";
@@ -45,17 +46,19 @@
   const groups = $derived([...new Set(models.map((m) => m.group))]);
   const limits = $derived(caps?.limits);
   const p = $derived(config.prompting);
-  /** Agent (MCP) tools and the metrics the agent may use, from GET /v1/capabilities (PLAN M4). */
+  /** Agent (MCP) tools and the metrics the agent may use, from GET /v1/capabilities (PLAN M4).
+   * Extrinsic metrics compare only against the user's reference diagram (never dataset diagrams). */
   const agentTools = $derived(caps?.agent_tools ?? []);
   const agentMetrics = $derived(
     metrics
       ? metrics.metrics.filter((m) =>
           caps?.agent_metrics
-            ? caps.agent_metrics.includes(m.id)
+            ? caps.agent_metrics.some((a) => a.id === m.id)
             : !m.needs_reference,
         )
       : [],
   );
+  const hasAgentReference = $derived(!!config.agentic.reference_diagram);
 
   /** Applies a change, then the constraint coercions; reports what was adjusted. */
   function update(mutate: (draft: GenerationConfig) => void) {
@@ -418,6 +421,24 @@
             >
           </div>
         {/each}
+        <Label for="cfg-agent-reference" class="mt-1 text-xs font-medium"
+          >Reference diagram (for the agent, optional)</Label
+        >
+        <Textarea
+          id="cfg-agent-reference"
+          class="min-h-16 font-mono text-xs"
+          maxlength={50000}
+          placeholder="@startuml ... @enduml"
+          value={config.agentic.reference_diagram ?? ""}
+          oninput={(e: Event) => {
+            const v = (e.currentTarget as HTMLTextAreaElement).value;
+            update((d) => (d.agentic.reference_diagram = v.trim() ? v : null));
+          }}
+        />
+        <span class="text-xs text-muted-foreground"
+          >Reference-based metrics compare only against this diagram, never
+          against dataset diagrams.</span
+        >
         {#if metrics}
           <span class="mt-1 text-xs font-medium">Metrics the agent may use</span
           >
@@ -442,7 +463,15 @@
               />
               <Label
                 for="cfg-agent-metric-{metric.id}"
-                class="text-xs font-normal">{metric.name}</Label
+                class="text-xs font-normal"
+                title={metric.needs_reference && !hasAgentReference
+                  ? "Available when you provide a reference diagram."
+                  : undefined}
+                >{metric.name}{#if metric.needs_reference}<span
+                    class="text-muted-foreground"
+                  >
+                    (needs reference)</span
+                  >{/if}</Label
               >
             </div>
           {/each}

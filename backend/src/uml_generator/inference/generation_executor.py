@@ -494,6 +494,7 @@ class AgenticGenerationExecutor(GenerationExecutor):
             exclude_item_ids=prepared.excluded_item_ids,
             session_id=(options.session_id if options is not None else None) or uuid.uuid4().hex,
             allowed_metrics=options.agentic_metrics if options is not None else None,
+            user_reference_diagram=options.agentic_reference_diagram if options is not None else None,
         )
 
         max_tool_iterations = (

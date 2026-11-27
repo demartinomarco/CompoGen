@@ -14,9 +14,14 @@ from typing import Iterable, Union
 from pydantic import Field
 
 from uml_generator.domains.capabilities import CatalogDefaults, CatalogStatus, ModelCapabilities, ModelCatalog
-from uml_generator.domains.contracts.agent import AGENT_METRICS, AGENT_TOOL_IDS, AGENT_TOOLS, AgentToolInfo
+from uml_generator.domains.contracts.agent import (
+    AGENT_METRICS,
+    AGENT_TOOL_IDS,
+    AGENT_TOOLS,
+    AgentMetricInfo,
+    AgentToolInfo,
+)
 from uml_generator.domains.contracts.common import ContractModel
-from uml_generator.domains.contracts.evaluation import MetricId
 from uml_generator.domains.contracts.generation import (
     AGENTIC_MAX_ITERATIONS_MAX,
     FEW_SHOT_K_MAX,
@@ -390,10 +395,12 @@ class CapabilitiesResponse(ContractModel):
         default_factory=lambda: list(AGENT_TOOLS),
         description="Tools the agent can use in agentic mode (MCP tools; `agentic.tools` takes their ids).",
     )
-    agent_metrics: list[MetricId] = Field(
+    agent_metrics: list[AgentMetricInfo] = Field(
         default_factory=lambda: list(AGENT_METRICS),
         description="Metrics that can be allowed for the agent's evaluate_diagram tool (`agentic.metrics`): "
-        "the intrinsic ones (the target's reference diagram is hidden from the agent).",
+        "the intrinsic ones, plus the extrinsic ones (`needs_user_reference`), available when the user "
+        "provides a reference diagram (`agentic.reference_diagram`). The agent never compares against "
+        "dataset diagrams.",
     )
 
 

@@ -551,6 +551,21 @@ export interface components {
             message: string;
         };
         /**
+         * AgentMetricInfo
+         * @description A metric the agent's ``evaluate_diagram`` may use, as listed in ``GET /v1/capabilities``.
+         */
+        AgentMetricInfo: {
+            id: components["schemas"]["MetricId"];
+            /**
+             * Needs User Reference
+             * @description Runs only when the user attached a reference diagram (agentic.reference_diagram).
+             * @default false
+             */
+            needs_user_reference: boolean;
+            /** Note */
+            note?: string | null;
+        };
+        /**
          * AgentToolInfo
          * @description An agent (MCP) tool as listed in ``GET /v1/capabilities``.
          */
@@ -584,6 +599,11 @@ export interface components {
              * @description Metrics the evaluation tool may use; None = default suite.
              */
             metrics?: components["schemas"]["MetricId"][] | null;
+            /**
+             * Reference Diagram
+             * @description Optional PlantUML reference diagram provided by the user. The agent's evaluate_diagram compares against it (extrinsic metrics); it reaches the tools only through the hidden context. The agent never compares against dataset diagrams.
+             */
+            reference_diagram?: string | null;
         };
         /**
          * CalibrationBackend
@@ -724,9 +744,9 @@ export interface components {
             agent_tools?: components["schemas"]["AgentToolInfo"][];
             /**
              * Agent Metrics
-             * @description Metrics that can be allowed for the agent's evaluate_diagram tool (`agentic.metrics`): the intrinsic ones (the target's reference diagram is hidden from the agent).
+             * @description Metrics that can be allowed for the agent's evaluate_diagram tool (`agentic.metrics`): the intrinsic ones, plus the extrinsic ones (`needs_user_reference`), available when the user provides a reference diagram (`agentic.reference_diagram`). The agent never compares against dataset diagrams.
              */
-            agent_metrics?: components["schemas"]["MetricId"][];
+            agent_metrics?: components["schemas"]["AgentMetricInfo"][];
         };
         /** CatalogDefaults */
         CatalogDefaults: {

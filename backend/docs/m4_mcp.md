@@ -31,7 +31,7 @@ excluded.
 |---|---|---|
 | `search_specifications` | `query`, `mode` = `lexical` (default) \| `semantic`, `datasets?`, `k` = 3 (1–10) | `kind: search_results`, `hits: [{item_id, dataset, title, score, specification (≤1200 chars), diagram_id, diagram (≤2500 chars)}]` |
 | `search_diagrams` | exactly one of `query_text` / `query_diagram`, `mode` = `semantic` (default) \| `structural` (diagram queries only), `datasets?`, `k` | `kind: search_results`, `hits: [{item_id, diagram_id, dataset, title, score, diagram}]` |
-| `evaluate_diagram` | `diagram` (markdown fences are stripped), `metrics?` (ids), `reference_item_id?` | `kind: evaluation`, `results: [{metric, status, value?, threshold?, passed?, calibration?, note?, heuristics?}]`, `ignored_metrics?` |
+| `evaluate_diagram` | `diagram` (markdown fences are stripped), `metrics?` (ids). No reference argument | `kind: evaluation`, `results: [{metric, status, value?, threshold?, passed?, calibration?, note?, heuristics?}]`, `reference?: "user"`, `ignored_metrics?: [{metric, reason}]` |
 | `list_metrics` | none | `kind: metrics`, `metrics: [{id, name, mode, needs_reference, default, description}]` |
 
 Scores are rounded to 3 decimals and long text is truncated with a `…[truncated, N more chars]` marker.
@@ -42,6 +42,8 @@ Search fetches item details with `GET /v1/items/{id}`. `list_metrics` falls back
 when the evaluation service is down. `evaluate_diagram` calls `POST /v1/evaluate`. With no `metrics` it runs
 the default suite, or the allowed metrics when `agentic.metrics` is set. Its timeout is
 `MCP_EVALUATION_TIMEOUT_SECONDS` (default 180 s; graph similarity with a reference takes about 15 s cold).
+Extrinsic metrics run only against the **user's reference diagram** (`agentic.reference_diagram`, hidden
+context). Without one they are listed in `ignored_metrics` with the reason "needs a reference diagram".
 
 ## Hidden context and leak prevention
 
@@ -52,7 +54,10 @@ The generation service, not the LLM, sends `AgentHiddenContext` as MCP request `
   duplicates, client exclusions);
 - `specification`: the target specification, used by `evaluate_diagram` for the intrinsic metrics;
 - `session_id`: the generation record id (`engine.py`), forwarded to the services as `X-CompoGen-Session`;
-- `allowed_metrics`: `agentic.metrics` from the request (`PromptingOptions.agentic_metrics`).
+- `allowed_metrics`: `agentic.metrics` from the request (`PromptingOptions.agentic_metrics`);
+- `reference_diagram`: the optional user reference `agentic.reference_diagram` (≤ 50,000 characters, the
+  evaluation service limit; `PromptingOptions.agentic_reference_diagram` →
+  `DiagramToolContext.user_reference_diagram`). Never the target's own diagram.
 
 How it is enforced:
 
@@ -60,16 +65,17 @@ How it is enforced:
 2. **Adapter.** `McpToolProvider.execute` forwards only the arguments in the tool's schema, so an LLM-supplied
    `exclude_item_ids: []` is dropped. FastMCP ignores extra arguments as well.
 3. **Server.** The excluded ids are sent to the search service, and the server also filters them out of
-   its hits. `evaluate_diagram` refuses an excluded `reference_item_id`, because scoring against the target's
-   expert diagram would leak it. The target's reference is never available to the agent. Extrinsic metrics
-   only run against another item that the agent names. Requested metrics outside `allowed_metrics` are
-   listed in `ignored_metrics`.
+   its hits. `evaluate_diagram` accepts no dataset reference at all (no `reference_item_id`): extrinsic
+   metrics compare only against the user's reference from the hidden context, so neither the target's
+   expert diagram nor any other dataset diagram is a reference. Requested metrics outside
+   `allowed_metrics`, unknown ids and extrinsic metrics without a user reference are listed in
+   `ignored_metrics` with a reason.
 
 ## Executor
 
 `AgenticGenerationExecutor.tool_provider` is any object with `tool_specs(enabled_tools)` and
 `execute(tool_name, arguments, context, call_id)`. `DiagramToolContext` gained the fields
-`exclude_item_ids`, `session_id` and `allowed_metrics`.
+`exclude_item_ids`, `session_id`, `allowed_metrics` and `user_reference_diagram`.
 
 - `McpToolProvider`:
   - caches `list_tools` for 5 minutes;
@@ -97,8 +103,9 @@ the search and evaluation tools. Agentic-off prompts are byte-identical to the I
 `GET /v1/capabilities` adds two fields (this closes frontend gap G4):
 
 - `agent_tools: [{id, label, description}]`;
-- `agent_metrics`: the intrinsic metrics `syntax`, `embedding_spec`, `llm_judge_spec`, `heuristics`. These
-  are the ones a user can allow for the agent.
+- `agent_metrics: [{id, needs_user_reference, note?}]`: the intrinsic metrics (`syntax`, `embedding_spec`,
+  `llm_judge_spec`, `heuristics`) and the extrinsic ones (`needs_user_reference: true`, note "Available when
+  the user provides a reference diagram."). These are the ones a user can allow for the agent.
 
 New violation rule: `agentic_tools_known` (`agentic.tools` ⊆ the agent tool ids). The rules
 `agentic_requires_tools` and `agentic_requires_chat` are unchanged.
@@ -122,7 +129,8 @@ New violation rule: `agentic_tools_known` (`agentic.tools` ⊆ the agent tool id
   - schemas have no hidden fields;
   - exclusion is enforced, also when the LLM sends an override and when the search service ignores the
     exclusion;
-  - an excluded reference is refused;
+  - no dataset id is accepted as a reference; extrinsic metrics only with the user's reference; the
+    reference reaches the tools only through the hidden context;
   - metric allow-list;
   - redacted errors;
   - `/health` + `/mcp` on the service app;

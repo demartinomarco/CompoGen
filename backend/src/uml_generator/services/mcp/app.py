@@ -3,7 +3,8 @@
 An MCP SDK ``FastMCP`` server (streamable HTTP, stateless, JSON responses) mounted inside the service's
 FastAPI app: the MCP endpoint is ``POST /mcp`` and ``GET /health`` stays. Tools (``tools.py``):
 ``search_specifications``, ``search_diagrams``, ``evaluate_diagram``, ``list_metrics``. The hidden
-generation context (excluded items, target specification, session id, allowed metrics) arrives in the
+generation context (excluded items, target specification, session id, allowed metrics, the user's
+reference diagram) arrives in the
 request ``_meta`` (``domains/contracts/agent.py``) and is never part of the tool schemas.
 
 The service is only reachable on the internal compose network, so DNS-rebinding protection is off unless
@@ -105,13 +106,9 @@ def create_mcp_server() -> FastMCP:
     async def evaluate_diagram(
         diagram: Annotated[str, Field(min_length=1, description="The candidate PlantUML diagram.")],
         metrics: Annotated[list[str] | None, Field(description="Metric ids; omit for the default suite.")] = None,
-        reference_item_id: Annotated[
-            str | None,
-            Field(description="Optional dataset item (from a search result) to compare against."),
-        ] = None,
         ctx: Context | None = None,
     ) -> dict[str, Any]:
-        return await tools.evaluate_diagram(hidden_context(ctx), diagram, metrics, reference_item_id)
+        return await tools.evaluate_diagram(hidden_context(ctx), diagram, metrics)
 
     @server.tool(description=_DESCRIPTIONS["list_metrics"])
     async def list_metrics(ctx: Context | None = None) -> dict[str, Any]:
