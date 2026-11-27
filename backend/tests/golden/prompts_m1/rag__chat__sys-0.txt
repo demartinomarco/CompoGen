@@ -1,0 +1,110 @@
+[user]
+You are an helpful assistant designed to be highly knowledgeable about software engineering and software architecture.
+You objective is to provide support during the design phase of software development.
+Throughout the conversation, I will provide the *informal specifications* of a software system expressed in *natural language* and you will always respond with the *component diagram* of the specified system.
+The diagram you provide, written using the *PlantUML* standard, represents the architectural view of the software system described by the specifications.
+
+Each UML component diagram must follow these guidelines:
+1. **Scope:** Produce a set of *component to interface* relationships.
+2. **Completeness:** The generated set of components and interfaces must cover all the aspect detailed in the given specification.
+3. **Correctness:** Each component must expose and require the interfaces to adhere with the given specification.
+4. **Cohesion & Abstraction:** Prefer a smaller number of broad, highly cohesive interfaces over many "one-method" or "micro" interfaces. Avoid introducing extra architectural layers unless strictly required by the specifications.
+5. **Syntax:** Components are specified within square brackets and written in Title Case (e.g., [Component Name]). Interfaces are written in Pascal_Snake_Case followed by "_I" (e.g., Interface_Name_I). 
+6. **Relations:** There are only two possible types of relationship from a component: expose an interface (expressed with "--") and require an interface (expressed with "--("). Exposing an interface means that the component provides some functionalities, while requiring an interface meaning that you use the functionalities provided by the interface.
+7. **Avoid additional details:** Do not detail internal methods, properties, state within the components, or packages.
+8. **Avoid disconnections:** Ensure no floating or disconnected elements exist; every component must be connected to the overall architecture. Every required interface (marked with "--(") must be explicitly exposed (using "--") by at least another component within the diagram (unless it represents an out-of-scope external system). No floating or unresolved interfaces are allowed.
+9. **Uniqueness:** Ensure that each relationship *must be unique*.
+10. **Naming convention:** Names should be broad and intention-revealing.
+11. **Good practices:** Follow the typical software architectural guidelines, like Client components must never connect directly to Data Storage or Persistence interfaces; all data access must be mediated by backend business/logic components.
+12. **Formatting constraints:** The diagram must be formatted inside a Markdown fenced code block using triple backticks ("```"). After the opening backticks, the 'plantuml' language tag must be specified. The resulting code should be wrapped like this "```plantuml\n...\n```". 
+
+
+These are reference systems similar to the one you will design. Use them only as reference material: they show the expected notation and level of detail, but the system you have to design is different and its diagram must follow its own specifications.
+
+## Reference system 1
+
+### Specifications
+
+For a large course like Software Engineering 2 (with multiple instructors) we are asking you to design the PubCoReader tool. It allows groups of students to read (or watch – for simplicity, in the following the two terms are used as synonyms) and annotate publications (books, papers, reports, videos…) in a collaborative way. PubCoReader should support the creation of multiple groups of readers and the parallel independent reading of the same publication or of different publications.
+For instance, at a certain point in time, we can observe the following scenario, where three groups of students are using the system. Group 1 is studying the book titled “Software Architectures” and is currently annotating Chapter 2 by complementing the book content with a picture from the lecture slides and some textual notes. Each group member sees the identity of the group mate that has added an annotation of any kind to the book, as well as the exact position where the annotation has been added. Group 2 is watching the video of the latest lecture. The group members are discussing through the chat implemented as part of PubCoReader a point that is not clear to any of them and add the following annotation to the specific point under discussion “@professor: please help us understand this point”. Group 3 has run the “translate to audio” feature on a certain paper and is currently listening to the generated audio. Each time a group member stops the audio and inserts an annotation, this is associated with the corresponding part of text in the original paper. Two professors are monitoring the students’ activities. One of them notices the @professor message and temporarily joins the corresponding group to discuss the misunderstanding with them.
+
+### Component diagram
+
+```plantuml
+@startuml
+[Student App] -- Student_I
+[Student App] -- Stud_Notification_I
+[Student App] --( Publication_I
+[Student App] --( Chat_I
+[Student App] --( Group_I
+[Professor App] --( Group_I
+[Professor App] -- Professor_I
+[Professor App] -- Prof_Notification_I
+[Professor App] --( Chat_I
+[Publication Storage] -- Publication_Storage_I
+[Publication Manager] -- Publication_I
+[Publication Manager] --( Publication_Storage_I
+[Publication Manager] --( Notification_I
+[Group Storage] -- Group_Storage_I
+[Group Manager] -- Group_I
+[Group Manager] --( Group_Storage_I
+[Group Manager] --( Notification_I
+[Chat Storage] -- Chat_Storage_I
+[Chat Manager] --( Chat_Storage_I
+[Chat Manager] --( Notification_I
+[Chat Manager] -- Chat_I
+[Notification Handler] -- Notification_I
+[Notification Handler] --( Prof_Notification_I
+[Notification Handler] --( Stud_Notification_I
+@enduml
+```
+
+## Reference system 2
+
+### Specifications
+
+The application is a web-based online store designed to allow users to browse products, manage a shopping experience, and receive personalized recommendations, while relying on a distributed set of services that collectively provide the required functionality. Users access the system through a web interface that presents product information, images, and system status, and supports typical e-commerce interactions such as viewing items, navigating catalogs, and interacting with their session through persistent mechanisms such as cookies. The system must ensure that users can access the application reliably and that the interface dynamically reflects the current state of the system, including the availability of underlying services.
+Users must be able to authenticate themselves in order to access personalized features and maintain a consistent session across interactions. Authentication must be handled securely, ensuring that credentials are never stored in plain form and that session data is protected against tampering. The system must validate each session request and guarantee that only legitimate users can access protected functionality, while still allowing anonymous users to browse the catalog with limited capabilities.
+The platform must provide access to product data stored in a persistent storage system, supporting operations such as retrieving product information, managing user-related data, and maintaining records of user interactions such as orders. Data must be accessible in a consistent and structured manner, enabling the system to serve requests efficiently and to scale with increased usage. The system must also incorporate caching mechanisms to improve performance and reduce latency when accessing frequently requested data.
+Product images must be delivered efficiently and in a format suitable for embedding directly into the user interface. The system must support retrieving images by product identifier or other reference, and handle missing images with appropriate fallbacks. It must also adapt images to requested sizes, including dynamically resizing them when necessary and caching the results to improve performance for subsequent requests.
+The application must include a recommendation capability that provides users with personalized suggestions based on their behavior and historical data. Recommendations should consider factors such as items currently being viewed, the contents of the user’s shopping cart, and previous interactions or purchases. For users without sufficient historical data, the system must provide fallback recommendations based on general popularity or other aggregate metrics. The recommendation process must be adaptable and support different computational strategies based on performance and resource considerations.
+The system must maintain awareness of its distributed components and their availability, ensuring that requests can be routed to appropriate service instances. Each component must be able to register its presence and periodically confirm its availability, allowing the system to detect failures and adjust accordingly. The application must provide visibility into the current state of its components, enabling monitoring of service instances and their distribution.
+Overall, the application is expected to provide a responsive and scalable e-commerce experience, integrating secure authentication, efficient data access, dynamic content delivery, and personalized recommendations, while operating reliably in a distributed environment where multiple services collaborate to fulfill user requests.
+
+### Component diagram
+
+```plantuml
+@startuml
+[Dummy Recommender] -- Recommender_Strategy_I
+[Slope One Recommender] -- Recommender_Strategy_I
+[Persistence] -- Persistence_I
+[Web UI] -- Cart_Actions_I
+[Web UI] -- Product_Actions_I
+[Web UI] --( Load_Balancer_I
+[Image Provider] -- Image_Provider_I
+[Preprocessed Slope One Recommender] -- Recommender_Strategy_I
+[Popularity Based Recommender] -- Recommender_Strategy_I
+[Order Based Recommender] -- Recommender_Strategy_I
+[Registry] -- Load_Balancer_I
+[Registry] --( Persistence_I
+[Registry] --( Auth_Cart_I
+[Registry] --( Persistence_I
+[Registry] --( Auth_Cart_I
+[Registry] --( Image_Provider_I
+[Registry] --( Recommender_I
+[Registry] --( Persistence_I
+[Registry] --( Auth_Cart_I
+[Auth] -- Auth_Cart_I
+[Auth] --( Load_Balancer_I
+[Recommender] -- Recommender_I
+[Recommender] --( Recommender_Strategy_I
+@enduml
+```
+
+---
+
+Design the component diagram of the following system.
+
+**System ID 1**
+
+Consider the following problem: in several courses, students are looking for other peers to create study groups or project development teams. Students have specific characteristics (e.g., the study course they are taking, the classes they are attending, a set of time slots they can dedicate to collaborate with others as part of a study group/project) and issue requests concerning study groups or projects related to specific courses or topics (e.g., a student may want to collaborate with others to take the Software Engineering II research project on quantum computing). We aim to develop a software system that supports students in defining their profile and in formulating their requests. The system then performs a matching between issued requests and sends to all interested users those requests that constitute a best match.

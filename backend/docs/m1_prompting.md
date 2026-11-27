@@ -1,0 +1,182 @@
+# M1 — Prompting: Few-shot × CoT × RAG (generation service)
+
+This page covers what M1 added to `uml_generator` and to the generation service.
+
+## Configuration path
+
+```
+GenerationRequest ──constraints.validate_or_raise──▶ resolved request
+                  ──leak filter (exclude_item_ids)──▶
+                  ──config_mapping.to_model_config──▶ ModelConfig        (ICSA fields, unchanged)
+                  ──config_mapping.to_prompting_options──▶ PromptingOptions (M1 fields)
+                  ──GenerationExecutor.prepare_prompt / stream(config, options)
+```
+
+`PromptingOptions` (`domains/models.py`) sits **beside** `ModelConfig`, not inside it. `ModelConfig` is
+written to `experiment.json` with `dataclasses.asdict` and embedded in `EvaluationConfig`. That config's
+`stable_json` is the evaluation-completion key, so even a new `None` field would change the keys of stored
+evaluations. Executors take `options=None`, which gives the ICSA behaviour. The CLI and the ICSA grids
+are unchanged.
+
+## Prompting matrix (PLAN §3.4)
+
+| Mode | Selection | Placement (chat) | Text format |
+|---|---|---|---|
+| Few-shot | `StaticFewShotSelector` (ICSA random, same dataset) | user/assistant turns | blocks (ICSA) |
+| CoT | none | the system prompt adds "At the end of your reasoning, state explicitly the final diagram…" (not repeated in agentic mode); native thinking via `chat_template_kwargs.enable_thinking` | rejected (`cot_requires_chat`, 422) |
+| RAG | `ExampleRetriever` top `rag.k` (lexical/semantic) | **one** user message: reference block ("These are reference systems similar to…"), then the target spec; no assistant turns | reference block before the target block |
+| Few-shot + CoT | random | **system message** examples block (in the first user message when there is no system prompt) | n/a |
+| Few-shot + RAG | `RetrievalFewShotSelector`, **few-shot k** examples | user/assistant turns | blocks |
+| Few-shot + RAG + CoT | `RetrievalFewShotSelector` | system message | n/a |
+| RAG + CoT | coerced to Few-shot + RAG + CoT by the constraints | | |
+
+Reasoning-trace exception: when a few-shot example carries `ExampleReference.reasoning`, the examples stay
+user/assistant turns under CoT. The assistant turn is then `<think>\n{trace}\n</think>\n\n```plantuml…`.
+No dataset item has traces yet, so this only hooks the layout in.
+
+Templates: the new variables `cot`, `rag_examples` and `examples_in_system`, and the macros
+`final_diagram_reminder`, `reference_systems`, `examples_block` and `example_systems` in `base.jinja`,
+are only used inside conditionals. With everything off, prompts are byte-identical to `dev-icsa`
+(`tests/prompt_golden_test.py`, plus `tests/m1_prompt_matrix_test.py::test_options_with_everything_off_*`).
+The goldens for every matrix row are in `tests/golden/prompts_m1/`. Regenerate them with
+`PYTHONPATH=src python tests/golden/make_m1_prompt_goldens.py` and review the diff.
+
+Free text: `ModelConfig.dataset_item == ""` together with `PromptingOptions.specification` gives an ad-hoc
+item (`free_text_item`). Random few-shot then draws from all datasets, or from `few_shot.datasets` if
+set. With a `source_item_id`, the request's specification text replaces the item's text, and the item
+is still excluded.
+
+## Retrieval (`prompts/retrieval.py`)
+
+```python
+class ExampleRetriever(Protocol):
+    def retrieve(self, query_text: str, *, k: int, mode: Literal["lexical", "semantic"],
+                 datasets: list[str] | None = None,
+                 exclude_item_ids: set[str] | frozenset[str] = frozenset(),
+                 target: Literal["spec", "diagram"] = "spec") -> list[RetrievedExample]: ...
+
+@dataclass(frozen=True)
+class RetrievedExample:
+    item_id: str; diagram_id: str; score: float; specification: str; diagram: str
+```
+
+Every implementation must return at most `k` hits, best first, one per item, from `datasets` only
+(`None` = all), never an excluded item, and `base` diagrams only. An optional `index_version: str`
+attribute is copied into the record.
+
+- `InProcessExampleRetriever`: self-contained BM25 (`prompts/text_index.py`, k1 = 1.2, b = 0.75, small
+  stop-word list) or semantic retrieval through `RemoteEmbeddingClient`. Semantic queries use
+  `embed_query`; the corpus is embedded once with `encode` and is also kept in the persistent vector
+  cache. The model is `RETRIEVAL_EMBEDDING_MODEL`, else the catalog's default embedding model. For SE II
+  items the corpus uses the first base diagram (`v0_base`), so the same input always gives the same
+  prompt.
+- `HttpExampleRetriever`: the search service (M2), written against the M0 search contract
+  (`POST /v1/search/{specifications|diagrams}/from-text` with `exclude_item_ids`/`datasets`, then
+  `GET /v1/items/{id}`). It is only unit-tested against a fake session. TODO(M2): check it against the
+  real service.
+- `get_example_retriever()`: returns the HTTP retriever when `SEARCH_SERVICE_URL` is set, else the
+  in-process one.
+
+## Leak filter (`prompts/leak_filter.py`)
+
+`exclude_item_ids = {source_item_id} ∪ near_duplicates(spec) ∪ client ids`. A near-duplicate is a dataset
+item whose specification contains at least τ = **0.3** of the input's word 3-grams. Inputs with fewer
+than 8 three-grams are never flagged.
+
+The threshold was measured on the 17 dataset specifications:
+
+| Case | Share of 3-grams |
+|---|---|
+| Distinct dataset items | at most 0.054 |
+| Spec with 10% of its words replaced | 0.65 to 0.77 |
+| First half of a spec | 0.63 to 0.78 |
+
+The result is stored in `GenerationRecord.excluded_item_ids` and in `config.exclude_item_ids`.
+
+## Generation service (`services/generation/`)
+
+- `POST /v1/generate`: constraints (422 `ConstraintViolationResponse`), leak filter, then generation.
+  It also rejects `source_item_known` (unknown `source_item_id`) and `cot_requires_chat`.
+  - Default response: a JSON `GenerationRecord`. Model errors return 502, and a host without a client
+    returns 503.
+  - With `Accept: text/event-stream`: an SSE stream.
+- `POST /v1/suggest-name`: `{specification, model?}` → `{name}`. It makes one short call with thinking
+  off (default: the catalog's generation model) and cleans up the answer (first line; quotes, markdown
+  and `Title:` removed). Failures: 422 for an unknown model, 502 for a model failure, 503 when no model
+  or client is available.
+- `engine.py`: `GenerationEngine.resolve / run / collect / generate / suggest_name`. It reuses
+  `GenerationService` (executors and provider registry) unchanged.
+
+### SSE events (`domains/contracts/generation.py`, `GenerationEvent`)
+
+Wire format:
+
+```
+id: <n>
+event: <type>
+data: {"type": "<type>", "data": {...}}
+```
+
+| type | data |
+|---|---|
+| `status` | `stage`: `resolved` (`config`, `adjustments`, `excluded_item_ids`), `examples` (`examples`, `excluded_item_ids`), `prompt` (`messages`, `prompt_text`) or `generating`; plus `message` |
+| `thinking` | `content`, `kind?`, `timestamp?` |
+| `tool_call` | `content: {id, name, parameters}`, `kind?`, `timestamp?` |
+| `tool_result` | `content: {callId, name, success, response}`, `kind?`, `timestamp?` |
+| `output` | `content`, `kind: result \| intermediate`, `best_effort`, `source?`, `duration?`, `timestamp?` |
+| `record` | `record: GenerationRecord` (terminal) |
+| `error` | `error_type`, `message`, `detail?`, `status_code?` (terminal) |
+
+Every stream ends with exactly one `record` or `error` event. Validation errors are still returned as
+HTTP 422 before the stream starts.
+
+Compatibility with the legacy NDJSON stream (`api/app.py`, `frontend/.../generation-stream.ts`):
+
+- Same parts: the `{type, data}` envelope, and the `data` fields of `thinking`, `tool_call`,
+  `tool_result`, `output` and `error`.
+- Changed:
+  - `messages` became `status` with `stage = "prompt"`;
+  - `metadata` and `done` became the terminal `record`;
+  - the transport is SSE instead of NDJSON.
+- The frontend reducer ignores unknown types, but `parseGenerationStreamLogText` throws on them. M6 has
+  to add `status` and `record`.
+
+Thinking currently arrives as one event after the model call: the llama-server client wraps the
+non-streaming call. Token streaming would need client changes, which are outside M1.
+
+### Record contents
+
+Every field of the record is filled:
+
+- `config`: the resolved request, with exclusions
+- `adjustments`
+- `rendered_prompt`: messages or text, plus the grammar when GCD is on
+- `examples`: `item_id`, `diagram_id`, `score`, `selector`, `role` (`few_shot`/`rag`), `rank`, and
+  `seed` (the derived sampling seed, random selection only)
+- `excluded_item_ids`
+- `trace`
+- `diagram`: thinking stripped, last fenced PlantUML block
+- `raw_output`, `best_effort`, `stop_reason`
+- `generation_info`: **without `base_url`**, because records reach browsers and the database
+- `timings`: total, time to first event, retrieval
+- `token_usage`
+- `code_version`: `COMPOGEN_CODE_VERSION`, else `git rev-parse HEAD`
+- `template_hashes`: sha256 of the template, `base.jinja` and the grammar
+- `index_version`
+
+### Environment variables (new)
+
+| Variable | Meaning |
+|---|---|
+| `SEARCH_SERVICE_URL` | Use the search service for retrieval. Unset: in-process. |
+| `RETRIEVAL_EMBEDDING_MODEL` | Embedding model for in-process semantic retrieval. Default: the catalog's embedding default. |
+| `COMPOGEN_CODE_VERSION` | Code version stored in records (set it in Docker images, which have no git). |
+
+## Tests
+
+| File | Covers |
+|---|---|
+| `tests/m1_prompt_matrix_test.py` | goldens, ICSA identity with options, layout invariants, reasoning-trace exception, free text |
+| `tests/m1_retrieval_test.py` | BM25, semantic retrieval with a mocked embedder, HTTP seam, selectors, leak filter |
+| `tests/m1_generation_service_test.py` | JSON/SSE/suggest-name with a mocked inference client, error mapping |
+| `tests/m1_live_generation_test.py` | opt-in (`COMPOGEN_LIVE_TESTS=1`): FS + RAG + CoT with `qwen3.5-9b` |
