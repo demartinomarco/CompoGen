@@ -73,6 +73,8 @@ def set_password(db: Session, user: User, new_password: str, *, keep_session_id:
 
 
 MIN_PASSWORD_LENGTH = 8
+# Template values (``.env.example``) that must never become real credentials.
+PLACEHOLDER_SECRETS = frozenset({"change-me", "changeme", "change_me", "password", "admin"})
 
 
 def ensure_default_admin(db: Session, username: str | None, password: str | None) -> User | None:
@@ -89,9 +91,9 @@ def ensure_default_admin(db: Session, username: str | None, password: str | None
         return None
     if count_effective_admins(db) > 0:
         return None
-    if len(password) < MIN_PASSWORD_LENGTH:
-        logger.error("ADMIN_PASSWORD is shorter than %d characters: the default admin was not created.",
-                     MIN_PASSWORD_LENGTH)
+    if len(password) < MIN_PASSWORD_LENGTH or password.lower() in PLACEHOLDER_SECRETS:
+        logger.error("ADMIN_PASSWORD is a placeholder or shorter than %d characters: the default admin was "
+                     "not created.", MIN_PASSWORD_LENGTH)
         return None
     existing = get_by_username(db, username)
     if existing is not None:

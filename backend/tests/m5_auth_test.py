@@ -59,6 +59,9 @@ def test_default_admin_needs_a_long_enough_password(tmp_path) -> None:
     with make_client(tmp_path, admin_password="short") as c:
         with gateway(c).session() as db:
             assert db.scalars(select(User)).all() == []
+    with make_client(tmp_path, admin_password="change-me") as c:  # the .env.example placeholder
+        with gateway(c).session() as db:
+            assert db.scalars(select(User)).all() == []
 
 
 def test_password_hash_is_argon2_and_token_is_hashed(client) -> None:
