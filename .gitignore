@@ -9,3 +9,4 @@ experiments
 resources/models/
 node_modules/
 .svelte-kit/
+/models/

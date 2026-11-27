@@ -112,7 +112,7 @@ services:
       PUBLIC_PROJECT_URL: ${PUBLIC_PROJECT_URL:-}
       PUBLIC_DOCS_URL: ${PUBLIC_DOCS_URL:-}
       # adapter-node: public URL of the app (CSRF origin check of form actions).
-      ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+      ORIGIN: ${WEB_ORIGIN:-http://localhost:${WEB_PORT:-3000}}
       BODY_SIZE_LIMIT: ${WEB_BODY_SIZE_LIMIT:-1M}
     networks: [edge]
     depends_on:
@@ -133,8 +133,11 @@ services:
         COMPOGEN_CODE_VERSION: ${COMPOGEN_CODE_VERSION:-unknown}
     environment:
       <<: [*backend-env, *gateway-env]
-      # uvicorn: trust X-Forwarded-For from the web BFF (client IPs for the rate limits). The api is only
-      # reachable on the compose networks; narrow this to the edge subnet if needed.
+      # uvicorn: trust X-Forwarded-For from the web BFF (client IPs for the rate limits). `*` is safe only
+      # because the api isn't published (only containers of this project reach it) AND the BFF overwrites
+      # X-Forwarded-For with the real client address instead of appending to a client-supplied header;
+      # otherwise anonymous users could spoof their IP and dodge the per-IP limits. If you publish the api,
+      # set FORWARDED_ALLOW_IPS to the web container's address.
       UVICORN_PROXY_HEADERS: "true"
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-*}
     networks: [edge, services, data]
@@ -235,8 +238,9 @@ services:
     entrypoint: ["sh", "/opt/compogen/run-steps.sh"]
     command:
       - uml_generator.tools.gateway_migrate        # Alembic upgrade head (M5)
-      - uml_generator.tools.gateway_seed           # datasets, items, diagrams, models (M5)
-      - uml_generator.tools.gateway_create_admin   # ADMIN_USERNAME / ADMIN_PASSWORD if no admin (M5)
+      - uml_generator.tools.gateway_seed           # datasets, items, diagrams (M5)
+      # No gateway_create_admin step: it needs --username and an interactive / stdin password.
+      # gateway_migrate already creates ADMIN_USERNAME / ADMIN_PASSWORD when no admin exists.
       - uml_generator.tools.import_calibrations    # calibration registry, if M3 provides it (placeholder)
     environment:
       <<: [*backend-env, *gateway-env]
@@ -309,8 +313,8 @@ services:
       xpack.security.http.ssl.enabled: "false"
       xpack.ml.enabled: "false"
       ES_JAVA_OPTS: -Xms${ELASTICSEARCH_HEAP:-512m} -Xmx${ELASTICSEARCH_HEAP:-512m}
-      # Small single-node deployment: don't go read-only on nearly full development disks.
-      cluster.routing.allocation.disk.threshold_enabled: "false"
+      # Disk watermarks stay on; set ELASTICSEARCH_DISK_THRESHOLD_ENABLED=false on nearly full dev disks.
+      cluster.routing.allocation.disk.threshold_enabled: ${ELASTICSEARCH_DISK_THRESHOLD_ENABLED:-true}
     ulimits:
       memlock: {soft: -1, hard: -1}
       nofile: {soft: 65536, hard: 65536}

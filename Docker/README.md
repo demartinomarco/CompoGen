@@ -180,7 +180,7 @@ Two one-shot services run on every `docker compose up` and exit:
 
 | Job | Image | Steps (`python -m …`, in order) | Provided by |
 |---|---|---|---|
-| `init-db` | api | `uml_generator.tools.gateway_migrate` (Alembic `upgrade head`), `gateway_seed` (datasets, items, diagrams, models), `gateway_create_admin`, `import_calibrations` (placeholder for an M3 calibration import) | M5, M3 |
+| `init-db` | api | `uml_generator.tools.gateway_migrate` (Alembic `upgrade head`, then the default admin from `ADMIN_USERNAME` / `ADMIN_PASSWORD` if no admin exists), `gateway_seed` (datasets, items, diagrams), `import_calibrations` (placeholder for an M3 calibration import) | M5, M3 |
 | `init-search` | search | `uml_generator.tools.build_search_index` | M2 |
 
 [`init/run-steps.sh`](init/run-steps.sh) (mounted into the containers) runs each module that exists in
