@@ -418,6 +418,7 @@
                     steps={gen.steps}
                     isGenerating={running}
                     outputRule={gen.outputRule}
+                    metrics={data.metrics}
                   />
                 </div>
               {/if}

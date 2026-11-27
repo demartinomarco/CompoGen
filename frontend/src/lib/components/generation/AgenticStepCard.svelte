@@ -1,7 +1,29 @@
 <script lang="ts">
-  import type { TraceStep, ToolResultStep } from "$lib/api/schema";
+  import type {
+    MetricsCatalog,
+    TraceStep,
+    ToolResultStep,
+  } from "$lib/api/schema";
+  import MetricReport from "$lib/components/evaluation/MetricReport.svelte";
+  import DiagramViewer from "$lib/components/diagram/DiagramViewer.svelte";
+  import { safeSnippet } from "$lib/snippet";
+  import { toolView } from "$lib/generation/toolResults";
 
-  let { step }: { step: TraceStep } = $props();
+  let {
+    step,
+    metrics = null,
+  }: { step: TraceStep; metrics?: MetricsCatalog | null } = $props();
+
+  /** Structured rendering of MCP tool results by `kind` (M4); null = generic JSON. */
+  const view = $derived(
+    step.type === "tool_result" ? toolView(step.result, metrics) : null,
+  );
+  let expanded = $state<number[]>([]);
+  function toggle(i: number) {
+    expanded = expanded.includes(i)
+      ? expanded.filter((x) => x !== i)
+      : [...expanded, i];
+  }
 
   function formatValue(value: unknown): string {
     if (typeof value === "string") return value.replace(/\\n/g, "\n");
@@ -18,13 +40,6 @@
       ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300"
       : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300";
   }
-
-  type Hit = { item_id?: string; title?: string; score?: number };
-  const searchResults = $derived(
-    step.type === "tool_result" && Array.isArray(step.result?.search_results)
-      ? (step.result.search_results as Hit[])
-      : null,
-  );
 </script>
 
 {#snippet field(label: string, value: string)}
@@ -84,38 +99,92 @@
   {:else if step.type === "tool_result"}
     <div class="grid min-w-0 gap-3">
       {@render field("Call ID", step.call_id)}
-      {#if searchResults}
-        <div class="grid gap-1">
+      {#if view?.kind === "search_results"}
+        <ul class="divide-y rounded-md border text-sm" data-testid="tool-hits">
+          {#each view.hits as hit, i (i)}
+            <li class="grid gap-1 px-3 py-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="truncate font-medium"
+                  >{hit.title ?? hit.item_id}</span
+                >
+                <span class="shrink-0 font-mono text-xs text-muted-foreground"
+                  >{hit.dataset ?? ""}{#if hit.score != null}
+                    · {hit.score}{/if}</span
+                >
+              </div>
+              {#if hit.snippet}
+                <p class="text-xs text-muted-foreground">
+                  <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                  {@html safeSnippet(hit.snippet)}
+                </p>
+              {/if}
+              {#if hit.specification || hit.diagram}
+                <button
+                  type="button"
+                  class="justify-self-start text-xs text-primary underline-offset-2 hover:underline"
+                  onclick={() => toggle(i)}
+                  >{expanded.includes(i) ? "Hide" : "Show"}
+                  {hit.specification
+                    ? "specification and diagram"
+                    : "diagram"}</button
+                >
+                {#if expanded.includes(i)}
+                  {#if hit.specification}
+                    <p
+                      class="text-xs whitespace-pre-wrap text-muted-foreground"
+                    >
+                      {hit.specification}
+                    </p>
+                  {/if}
+                  {#if hit.diagram}
+                    <DiagramViewer source={hit.diagram} />
+                  {/if}
+                {/if}
+              {/if}
+            </li>
+          {:else}
+            <li class="px-3 py-1.5 text-xs text-muted-foreground">No hits.</li>
+          {/each}
+        </ul>
+      {:else if view?.kind === "evaluation"}
+        <MetricReport report={view.report} {metrics} />
+        {#if view.ignored.length}
+          <ul class="text-xs text-muted-foreground" data-testid="tool-ignored">
+            {#each view.ignored as line (line)}<li>Not run · {line}</li>{/each}
+          </ul>
+        {/if}
+      {:else if view?.kind === "metrics"}
+        <ul
+          class="divide-y rounded-md border text-sm"
+          data-testid="tool-metrics"
+        >
+          {#each view.metrics as m (m.id)}
+            <li class="flex items-center justify-between gap-2 px-3 py-1.5">
+              <span title={m.description ?? undefined}>{m.name ?? m.id}</span>
+              <span class="font-mono text-xs text-muted-foreground"
+                >{m.mode ?? ""}{m.needs_reference
+                  ? " · needs reference"
+                  : ""}</span
+              >
+            </li>
+          {/each}
+        </ul>
+        {#if view.note}<p class="text-xs text-muted-foreground">
+            {view.note}
+          </p>{/if}
+      {:else}
+        <div class="grid min-w-0 gap-2">
           <div
             class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
           >
-            Search results
+            Result
           </div>
-          <ul class="divide-y rounded-md border text-sm">
-            {#each searchResults as hit, i (i)}
-              <li class="flex items-center justify-between gap-2 px-3 py-1.5">
-                <span class="truncate">{hit.title ?? hit.item_id}</span>
-                {#if hit.score != null}
-                  <span class="font-mono text-xs text-muted-foreground"
-                    >{hit.score}</span
-                  >
-                {/if}
-              </li>
-            {/each}
-          </ul>
+          <pre
+            class="max-h-96 overflow-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">{formatValue(
+              step.result,
+            )}</pre>
         </div>
       {/if}
-      <div class="grid min-w-0 gap-2">
-        <div
-          class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
-        >
-          Result
-        </div>
-        <pre
-          class="max-h-96 overflow-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">{formatValue(
-            step.result,
-          )}</pre>
-      </div>
     </div>
   {/if}
 </div>

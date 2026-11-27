@@ -1,7 +1,7 @@
 <script lang="ts">
   import * as Accordion from "$lib/components/ui/accordion/index.js";
   import { Skeleton } from "$lib/components/ui/skeleton";
-  import type { TraceStep } from "$lib/api/schema";
+  import type { MetricsCatalog, TraceStep } from "$lib/api/schema";
   import AgenticStepCard from "./AgenticStepCard.svelte";
   import { outputRuleLabel } from "$lib/generation/stream";
 
@@ -9,11 +9,14 @@
     steps,
     isGenerating = false,
     outputRule = null,
+    metrics = null,
   }: {
     steps: TraceStep[];
     isGenerating?: boolean;
     /** The rule that chose the final output (M4). */
     outputRule?: string | null;
+    /** Metric catalog (labels / groups of evaluate_diagram results). */
+    metrics?: MetricsCatalog | null;
   } = $props();
 
   /** The step being streamed stays open so thinking text is visible as it arrives. */
@@ -84,7 +87,7 @@
             </div>
           </Accordion.Trigger>
           <Accordion.Content class="pb-4">
-            <AgenticStepCard {step} />
+            <AgenticStepCard {step} {metrics} />
           </Accordion.Content>
         </Accordion.Item>
       {/each}
