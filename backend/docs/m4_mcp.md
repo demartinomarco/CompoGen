@@ -162,6 +162,62 @@ New violation rule: `agentic_tools_known` (`agentic.tools` ⊆ the agent tool id
 
 ## Decisions
 
+### The agent compares only against user-provided diagrams
+
+`evaluate_diagram` has no reference argument. Extrinsic metrics run only against the diagram the user attached
+to the generation request (`agentic.reference_diagram`), which reaches the MCP server only through the hidden
+context. Dataset diagrams are never an evaluation reference, neither the target's (that would leak the
+expected answer) nor any other item's. Dataset retrieval (`search_*`) and evaluation references stay
+separate: the agent can read similar systems for inspiration but cannot score against them. Without a user
+reference the extrinsic metrics are listed in `ignored_metrics` with a reason. `GET /v1/capabilities`
+`agent_metrics` marks them `needs_user_reference`.
+
+### Output selection (fallback) with MCP
+
+The orchestrator decides the final output (`select_mcp_agentic_output`):
+
+1. the final answer, if it contains a diagram (`final_answer`);
+2. otherwise the last candidate whose `evaluate_diagram` result reported valid syntax
+   (`last_valid_evaluated_candidate`);
+3. otherwise the last candidate (`last_candidate`).
+
+Runs with the in-process tools keep the original rule, including the `syntax_check` fallback. The rule
+that was used is recorded (`status` event `output_selected` with `rule`, `GenerationRecord.output_rule`) and
+shown under the agentic trace in the UI.
+
+### MCP without hidden context: fail-open
+
+A tool call without `_meta` gets an empty `AgentHiddenContext`: nothing excluded, no specification, no user
+reference, all metrics allowed. This is acceptable because:
+
+- `/mcp` is internal: it is only reachable on the compose network and is not routed by the gateway or `web`;
+- the generation service always sends the context (`McpToolProvider.execute`), so every agentic generation
+  is covered;
+- it keeps the tools usable by other MCP clients (for example an IDE agent pointed at the service during
+  development), for which there is no target to protect.
+
+Even without context, `evaluate_diagram` accepts no dataset reference, so it cannot score against an expert
+diagram. **If `/mcp` is ever exposed**, make it fail-closed: have `services/mcp/app.py::hidden_context`
+reject calls without `compogen/hidden_context` (for example behind an `MCP_REQUIRE_HIDDEN_CONTEXT=1` switch
+that raises a tool error), add authentication in front of the endpoint (a shared secret header checked
+by a middleware, or the gateway's session), and turn on DNS-rebinding protection (`MCP_ALLOWED_HOSTS`).
+
+### In-process tool backend refused by the services
+
+`AGENTIC_TOOL_BACKEND=inprocess` uses the old in-process tools, which compare candidates against the
+target's own expert diagram by design. The generation service refuses it at startup with a clear error
+(`require_service_tool_backend`); `GenerationService.create_default()` refuses it as well. The backend stays
+available to offline CLI runs (ICSA-style experiments), which log a warning that these tools are not
+leak-safe.
+
+### Prompt and tools stay aligned
+
+The agentic guideline in `base.jinja` (inside `{% if agentic %}` only) names only the tools the agent
+actually gets, from the active provider's specs (`agent_tools`). In-process runs therefore do not mention
+`search_*` or `evaluate_diagram`, and a run with `agentic.tools` restricted does not describe the missing
+tools. The MCP tool-use instructions follow the same rule. Agentic-off prompts stay byte-identical to the
+ICSA goldens.
+
 ### Guard on the user's reference diagram (no leaks)
 
 `agentic.reference_diagram` must not be (a near-copy of) a diagram of an **excluded** item: the source item,
