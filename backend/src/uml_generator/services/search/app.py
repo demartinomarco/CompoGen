@@ -66,6 +66,16 @@ def set_search_service(service: SearchService | None) -> None:
         _service = service
 
 
+def _close_structural_pool() -> None:
+    """Shutdown hook: stop the structural re-rank worker processes (spawned lazily)."""
+    with _service_lock:
+        if _service is not None:
+            _service.structural.close()
+
+
+app.add_event_handler("shutdown", _close_structural_pool)
+
+
 ServiceDep = Annotated[SearchService, Depends(get_search_service)]
 
 

@@ -147,3 +147,34 @@ def test_cli_builds_a_memory_snapshot_idempotently(tmp_path, capsys) -> None:
     assert main(args) == 0
     second = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert not second["created"] and second["version"] == first["version"]
+
+
+def test_es_backend_deep_page_and_server_errors() -> None:
+    """Pages beyond max_result_window return the total only; ES 5xx maps to IndexNotReadyError (503)."""
+    from types import SimpleNamespace
+
+    from uml_generator.search.backend import Filters, IndexNotReadyError
+    from uml_generator.search.documents import DocKind
+    from uml_generator.search.es_backend import ElasticsearchBackend
+
+    calls: list[dict] = []
+
+    class FakeClient:
+        fail = False
+
+        def search(self, **kwargs):
+            if self.fail:
+                exc = type("ApiError", (Exception,), {})("boom")
+                exc.meta = SimpleNamespace(status=503)
+                raise exc
+            calls.append(kwargs)
+            return {"hits": {"total": {"value": 3}, "hits": []}}
+
+    client = FakeClient()
+    backend = ElasticsearchBackend(client)
+    result = backend.lexical(DocKind.SPECS, "shop", Filters(), offset=20_000, size=10, highlight=True)
+    assert result.total == 3 and result.hits == []
+    assert calls[-1]["from_"] == 0 and calls[-1]["size"] == 0 and "highlight" not in calls[-1]
+    client.fail = True
+    with pytest.raises(IndexNotReadyError):
+        backend.vector(DocKind.DIAGRAMS, [1.0, 0.0], Filters(), offset=0, size=10)

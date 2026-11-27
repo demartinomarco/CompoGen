@@ -20,6 +20,7 @@ from uml_generator.search.text import HIGHLIGHT_POST, HIGHLIGHT_PRE, SNIPPET_LEN
 ELASTICSEARCH_URL_ENV = "ELASTICSEARCH_URL"
 
 LEXICAL_FIELDS = {DocKind.SPECS: ["title^2", "text"], DocKind.DIAGRAMS: ["text_repr"]}
+MAX_RESULT_WINDOW = 10_000  # Elasticsearch default index.max_result_window
 HIGHLIGHT_FIELD = {DocKind.SPECS: "text", DocKind.DIAGRAMS: "text_repr"}
 
 _KEYWORD = {"type": "keyword"}
@@ -158,6 +159,10 @@ class ElasticsearchBackend:
     # queries --------------------------------------------------------------------------------------
 
     def _search(self, kind: DocKind, **body: Any) -> dict[str, Any]:
+        if body.get("from_", 0) + body.get("size", 10) > MAX_RESULT_WINDOW:
+            # Beyond index.max_result_window ES answers 400: return the total with an empty page.
+            body = {**body, "from_": 0, "size": 0}
+            body.pop("highlight", None)
         try:
             return dict(self.client.search(index=self.alias(kind), track_total_hits=True, track_scores=True, **body))
         except Exception as exc:
@@ -165,6 +170,9 @@ class ElasticsearchBackend:
                 raise IndexNotReadyError("The search index has not been built.") from exc
             if "Connection" in type(exc).__name__ or "Timeout" in type(exc).__name__:
                 raise IndexNotReadyError(f"Elasticsearch is not reachable ({type(exc).__name__}).") from exc
+            status = getattr(getattr(exc, "meta", None), "status", None)
+            if isinstance(status, int) and status >= 500:  # e.g. no shards available yet
+                raise IndexNotReadyError(f"Elasticsearch is unavailable ({type(exc).__name__}).") from exc
             raise
 
     def lexical(
