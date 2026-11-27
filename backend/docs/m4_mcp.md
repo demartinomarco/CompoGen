@@ -138,8 +138,78 @@ New violation rule: `agentic_tools_known` (`agentic.tools` ⊆ the agent tool id
   - the generation service SSE run with a fake tool-calling LLM through the adapter;
   - streamable HTTP end to end (uvicorn on a free port);
   - `inference/diagram_tools.py` is gone.
+- `tests/m4_reference_guard_test.py`: the reference guard (thresholds, copies / variants / edits rejected,
+  other diagrams accepted, 422 in the generation service, reference dropped in the MCP server) and the leak
+  audit of everything the LLM receives.
 - `tests/remote_only_test.py`: the MCP modules are importable without the replication extra, and the
   generation and mcp apps import none of the evaluation-group modules (torch, codebleu, tree-sitter,
   isographs, scipy, sklearn, networkx).
 - `tests/m4_live_test.py` (`COMPOGEN_LIVE_TESTS=1`): `evaluate_diagram` with the remote embedder. It skips
   off the KIT network.
+
+## Decisions
+
+### Guard on the user's reference diagram (no leaks)
+
+`agentic.reference_diagram` must not be (a near-copy of) a diagram of an **excluded** item: the source item,
+its leak-filter near-duplicates and the client exclusions, with **all** their stored variants (`base`,
+`rename`, `shuffle`, `shuffle_rename`, `details`). `domains/reference_guard.py` flags a match when either
+check fires:
+
+1. **Text:** lowercase; drop markdown fences, `@startuml`/`@enduml`, `'` and `/' '/` comments and all
+   whitespace; compare the sets of lines and of token 3-grams by containment (shared fraction of the smaller
+   side, which must have ≥ 3 lines / ≥ 6 3-grams). Match at **0.75**.
+2. **Structure:** parse both diagrams with the project PlantUML parser, normalise names (lowercase, drop the
+   `_I` suffix, keep alphanumerics) and compare the `(source, relation, target)` triples by Jaccard (≥ 2
+   triples each). Match at **0.5**. If the reference does not parse, only the text check applies.
+
+Thresholds come from the bundled data (109 diagrams, all variants, every pair of **different** items;
+`tests/m4_reference_guard_test.py` re-measures them): the maximum text score is **0.48** (two exam editions of
+the same course share interface lines) and the maximum structural score is **0.125**.
+
+Where it runs:
+
+- **Generation service** (`engine.resolve`, after the leak filter): a match rejects the request with **422**,
+  violation `reference_matches_excluded_item` on `agentic.reference_diagram`, with a generic message that
+  names no item or diagram. The reference is never forwarded.
+- **MCP server** (defense in depth, `tools.user_reference`): the hidden reference is checked against the
+  hidden `exclude_item_ids` before any evaluation call. A match, or a failing check (fail-closed), drops the
+  reference: extrinsic metrics are then reported in `ignored_metrics` ("none is available"), and the agent is
+  not told why.
+
+Tests: exact copy, fenced copy, shuffled lines, the stored `rename` / `shuffle_rename` variants, whitespace /
+comment / case changes, a lightly edited copy (one component renamed, one relation dropped, one added) and an
+unparsable copy are rejected; an unrelated diagram and the closest different item (another exam of the same
+course) are accepted.
+
+**Limitation:** both checks work on names and lines. A heavily rewritten copy (for example every component
+and interface renamed by hand, or the structure re-expressed with other names) can evade them. The guard stops
+accidental and lightly disguised reuse of the expert answer, not a determined user; the agent's reference is
+the user's own input, and the user already has the specification.
+
+### Leak audit of agent-facing outputs
+
+What the LLM receives: the prompt messages, the tool specs and the tool results. Findings and fixes:
+
+- `evaluate_diagram`: the heuristics' `expert_median` is no longer sent to the agent (the medians are computed
+  over all expert diagrams, the target's included); the evaluation service and UI keep them. `details`
+  (reference ids, per-reference scores, expert medians by dataset) were already never forwarded, only a short
+  `note`. No dataset reference is accepted (see above), so nothing is computed against an excluded diagram.
+- Search tools: excluded items (all variants: the index is per item) never appear, enforced server-side.
+- `list_metrics`, tool descriptions, server instructions and error messages carry no hidden-context fields
+  (excluded ids, reference). The target specification is only used server-side; the agent has it already.
+- The user's reference text is never echoed back to the LLM (results only say `reference: "user"`).
+- `tests/m4_reference_guard_test.py::test_nothing_from_excluded_items_reaches_the_llm` runs a fake agentic
+  generation on a dataset item that probes every tool (including a variant of the target as the diagram
+  query, and LLM-supplied `reference_item_id` / `exclude_item_ids` overrides) and asserts that nothing
+  distinctive of the excluded items (diagram lines and component / interface names of any variant that do
+  not occur in the specification or in non-excluded items), no excluded id, no `expert_median` and no
+  hidden-context key appear in anything the LLM received.
+- Not covered by the MCP guarantees: `AGENTIC_TOOL_BACKEND=inprocess` (offline CLI only), whose tools compare
+  against the target's own diagram by design.
+
+### Demo flow: expert comparison goes to the human, not the agent
+
+On the Generate page, a generation started from a demo dataset item shows **Evaluate against the expert
+diagram**: it opens Evaluate (the existing hand-off) with the item's expert diagram pre-filled as the
+reference. That comparison is the human evaluation; the agent never sees the expert diagram.

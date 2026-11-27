@@ -98,6 +98,11 @@ RULES: tuple[ConstraintRule, ...] = (
         description="agentic.tools must be agent tools listed in `agent_tools` (MCP tools).",
     ),
     ConstraintRule(
+        id="reference_matches_excluded_item", kind=_V, fields=["agentic.reference_diagram"],
+        description="The agent's reference diagram must not be (a near-copy of) a diagram of an item excluded "
+        "for this generation (source item, near-duplicates); checked server-side (domains/reference_guard.py).",
+    ),
+    ConstraintRule(
         id="gcd_requires_llamacpp", kind=_V, fields=["prompting.gcd"],
         requires=["model_host=llamacpp", "supports_gcd"],
         description="Grammar-constrained decoding only for llama.cpp models with supports_gcd. "

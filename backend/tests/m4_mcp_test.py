@@ -165,7 +165,7 @@ def test_evaluate_diagram_compares_only_against_the_user_reference(services) -> 
     codebleu = next(r for r in with_ref["results"] if r["metric"] == "codebleu")
     assert codebleu["status"] == "ok" and isinstance(codebleu["value"], float)
     listed = call("list_metrics", {}, {"reference_diagram": DIAGRAM})
-    assert "provided for this generation" in listed["note"]
+    assert "(available for this generation)" in listed["note"]
 
 
 def test_list_metrics_and_unavailable_services(monkeypatch) -> None:

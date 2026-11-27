@@ -79,6 +79,9 @@ from uml_generator.domains.models import (
     PromptingOptions,
     TaskType,
 )
+from uml_generator.domains.reference_guard import MESSAGE as REFERENCE_MESSAGE
+from uml_generator.domains.reference_guard import RULE_ID as REFERENCE_RULE_ID
+from uml_generator.domains.reference_guard import reference_matches_excluded
 from uml_generator.env import redact  # noqa: F401 (re-exported)
 from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
 from uml_generator.inference.prompt_serialization import prompt_request_as_dict
@@ -275,6 +278,12 @@ class GenerationEngine:
             extra=resolved.exclude_item_ids,
         )
         resolved.exclude_item_ids = list(exclusions.item_ids)
+        # The agent's user reference must not be a (near-)copy of an excluded item's diagram (no leaks).
+        if reference_matches_excluded(resolved.agentic.reference_diagram, resolved.exclude_item_ids):
+            raise ConstraintViolationError(
+                [Violation(rule=REFERENCE_RULE_ID, field="agentic.reference_diagram", message=REFERENCE_MESSAGE)],
+                adjustments,
+            )
 
         caps = catalog.find(resolved.model.host, resolved.model.model)
         embedding_model = None

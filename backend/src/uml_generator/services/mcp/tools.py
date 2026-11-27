@@ -29,6 +29,7 @@ from uml_generator.domains.contracts.search import (
     allowed_modes,
     search_path,
 )
+from uml_generator.domains.reference_guard import reference_matches_excluded
 from uml_generator.env import redact
 
 logger = logging.getLogger(__name__)
@@ -222,6 +223,10 @@ async def search_diagrams(
 # --- evaluation --------------------------------------------------------------------------------------
 
 
+AGENT_HEURISTIC_FIELDS = ("name", "value", "direction")
+"""Heuristic fields shown to the agent (no ``expert_median``)."""
+
+
 def _compact_result(result: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {"metric": result.get("metric"), "status": result.get("status")}
     if result.get("raw_value") is not None:
@@ -233,18 +238,38 @@ def _compact_result(result: dict[str, Any]) -> dict[str, Any]:
     status = result.get("calibration_status")
     if status in ("provisional", "stale"):
         out["calibration"] = status
+    # Leak audit (M4): `details` (reference ids / per-reference scores, expert medians by dataset) are never
+    # forwarded, only a short reason. Expert medians are computed over all expert diagrams, the target's
+    # included, so they stay in the human-facing evaluation service / UI and are not shown to the agent.
     note = result.get("error") or result.get("calibration_reason") or (result.get("details") or {}).get("reason")
     if note:
         out["note"] = truncate(str(note), NOTE_CHARS)
     if result.get("heuristics"):
         out["heuristics"] = [
-            {k: _round(h.get(k)) for k in ("name", "value", "expert_median", "direction") if h.get(k) is not None}
+            {k: _round(h.get(k)) for k in AGENT_HEURISTIC_FIELDS if h.get(k) is not None}
             for h in result["heuristics"]
         ]
     return out
 
 
-NO_REFERENCE_REASON = "needs a reference diagram; the user did not provide one for this generation"
+NO_REFERENCE_REASON = "needs a reference diagram; none is available for this generation"
+
+
+def user_reference(hidden: AgentHiddenContext) -> str | None:
+    """The user's reference diagram, unless it is a (near-)copy of an excluded item's diagram (defense in
+    depth: the generation service already rejects such requests). Fails closed: if the check cannot run,
+    the reference is not used. The agent is not told why (no information about excluded items)."""
+    if not hidden.reference_diagram:
+        return None
+    try:
+        leaked = reference_matches_excluded(hidden.reference_diagram, hidden.exclude_item_ids)
+    except Exception as exc:  # noqa: BLE001 - e.g. dataset store unavailable
+        logger.warning("reference guard failed (%s); the user reference is not used", type(exc).__name__)
+        return None
+    if leaked:
+        logger.warning("user reference matches an excluded item; not used")
+        return None
+    return hidden.reference_diagram
 
 
 async def evaluate_diagram(
@@ -253,7 +278,8 @@ async def evaluate_diagram(
     """Evaluates a candidate. Extrinsic metrics compare only against the user's reference diagram (hidden
     context); without one they are reported in ``ignored_metrics``. No dataset diagram is ever a reference."""
     allowed = set(hidden.allowed_metrics) if hidden.allowed_metrics is not None else None
-    has_reference = bool(hidden.reference_diagram)
+    reference = user_reference(hidden)
+    has_reference = reference is not None
     ignored: list[dict[str, str]] = []
     requested: list[MetricId] = []
     if metrics is None:
@@ -283,7 +309,7 @@ async def evaluate_diagram(
     if hidden.specification:
         body["specification"] = hidden.specification
     if has_reference and any(METRICS[MetricId(m)].needs_reference for m in selected):
-        body["reference"] = {"text": strip_fences(hidden.reference_diagram or "")}
+        body["reference"] = {"text": strip_fences(reference or "")}
     timeout = float(os.environ.get("MCP_EVALUATION_TIMEOUT_SECONDS") or DEFAULT_EVALUATION_TIMEOUT_SECONDS)
     try:
         report = await _request("evaluation", hidden, "POST", "/v1/evaluate", json=body, timeout=timeout)
@@ -316,4 +342,4 @@ async def list_metrics(hidden: AgentHiddenContext) -> dict[str, Any]:
     ]
     return {"ok": True, "kind": "metrics", "metrics": out,
             "note": "Metrics with needs_reference=true run only when the user provided a reference diagram "
-                    f"({'provided' if hidden.reference_diagram else 'not provided'} for this generation)."}
+                    f"({'available' if user_reference(hidden) else 'not available'} for this generation)."}

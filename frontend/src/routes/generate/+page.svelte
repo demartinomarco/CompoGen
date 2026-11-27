@@ -332,6 +332,19 @@
             >
               <ScaleIcon class="size-4" /> Open in Evaluate
             </Button>
+            {#if sourceItem}
+              <!-- Demo flow (M4): the expert diagram goes to the human evaluation, never to the agent. -->
+              <Button
+                size="sm"
+                variant="outline"
+                class="gap-1.5"
+                disabled={!hasResult || running}
+                onclick={openInEvaluate}
+                title="Opens Evaluate with the expert diagram of {sourceItem.title} as reference"
+              >
+                <ScaleIcon class="size-4" /> Evaluate against the expert diagram
+              </Button>
+            {/if}
             <FeedbackButton
               session={data.session}
               targetType="generation"
