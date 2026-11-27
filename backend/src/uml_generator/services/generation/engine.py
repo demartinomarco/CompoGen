@@ -279,7 +279,9 @@ class GenerationEngine:
         )
         resolved.exclude_item_ids = list(exclusions.item_ids)
         # The agent's user reference must not be a (near-)copy of an excluded item's diagram (no leaks).
-        if reference_matches_excluded(resolved.agentic.reference_diagram, resolved.exclude_item_ids):
+        # Without agentic mode the reference is not used (to_prompting_options drops it): no check.
+        if resolved.agentic.enabled and reference_matches_excluded(
+                resolved.agentic.reference_diagram, resolved.exclude_item_ids):
             raise ConstraintViolationError(
                 [Violation(rule=REFERENCE_RULE_ID, field="agentic.reference_diagram", message=REFERENCE_MESSAGE)],
                 adjustments,

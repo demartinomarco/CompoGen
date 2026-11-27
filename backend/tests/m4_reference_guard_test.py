@@ -135,6 +135,9 @@ def test_generation_service_rejects_a_leaking_reference() -> None:
     assert violation["rule"] == guard.RULE_ID and violation["field"] == "agentic.reference_diagram"
     assert ITEM not in rejected.text and "exams" not in violation["message"]  # generic message
     assert accepted.options.agentic_reference_diagram == _diagram(OTHER_ITEM)
+    # agentic off: the reference is not used, so a stale one left in the form is not a 422
+    off = {**payload(), "agentic": {"enabled": False, "reference_diagram": _diagram(ITEM)}}
+    assert engine.resolve(GenerationRequest.model_validate(off)).options.agentic_reference_diagram is None
 
 
 def test_mcp_server_drops_a_leaking_reference(services) -> None:  # noqa: F811

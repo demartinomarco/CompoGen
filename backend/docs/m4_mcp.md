@@ -244,7 +244,7 @@ neighbour mapping).
 
 Where it runs:
 
-- **Generation service** (`engine.resolve`, after the leak filter): a match rejects the request with **422**,
+- **Generation service** (`engine.resolve`, after the leak filter, agentic mode only: otherwise the reference is not used): a match rejects the request with **422**,
   violation `reference_matches_excluded_item` on `agentic.reference_diagram`, with a generic message that
   names no item or diagram. The reference is never forwarded.
 - **MCP server** (defense in depth, `tools.user_reference`): the hidden reference is checked against the
