@@ -37,8 +37,9 @@ export default defineConfig(
     },
   },
   {
-    // Override or add rule settings here, such as:
-    // 'svelte/button-has-type': 'error'
-    rules: {},
+    rules: {
+      // The app has no `paths.base`; internal links are plain absolute paths, so resolve() adds nothing.
+      "svelte/no-navigation-without-resolve": "off",
+    },
   },
 );

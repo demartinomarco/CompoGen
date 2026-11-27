@@ -8,7 +8,7 @@ export type EvaluateHandoff = {
   specification: string;
   candidate: string;
   sourceItemId: string | null;
-  /** Saved or transient generation id (links the evaluation to it). */
+  /** Saved generation id (links a saved evaluation to it, EvaluationSave.generation_id). */
   generationId: string | null;
   generationName?: string | null;
 };

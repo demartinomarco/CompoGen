@@ -1,21 +1,25 @@
 /**
- * In-process mock of the gateway (`MOCK_API=1`). It speaks the same HTTP contract as the real `api`
- * service (`dev/contracts/api.openapi.json`) plus the assumed endpoints listed in docs/api-gaps.md, so
- * the BFF code path is identical in mock and real mode.
+ * In-process mock of the gateway (`MOCK_API=1`). It follows the M5 gateway contract
+ * (`backend/docs/m5_gateway.md`, `GET /openapi.json` of `services/api`) so the BFF code path is
+ * identical in mock and real mode.
  *
  * Demo accounts: admin/admin (admin), user/user (authorized), pending/pending (not yet authorized).
  */
 import type {
   Credentials,
-  EvaluationReport,
   EvaluationRequest,
+  EvaluationSave,
+  EvaluationSummary,
+  Feedback,
   FeedbackCreate,
+  GenerationRecord,
   GenerationRequest,
   GenerationSave,
   GenerationSummary,
-  ItemSummary,
+  LoginResponse,
   MetricId,
   PasswordChange,
+  SavedEvaluation,
   SearchQuery,
   SearchRequest,
   SessionInfo,
@@ -54,6 +58,7 @@ function route(method: string, pattern: string, handler: Handler) {
 const notFound = () => json({ detail: "Not Found" }, 404);
 const unauthorized = () => json({ detail: "Not authenticated" }, 401);
 const forbidden = (detail = "Forbidden") => json({ detail }, 403);
+const conflict = (detail: string) => json({ detail }, 409);
 const noContent = () => new Response(null, { status: 204 });
 
 async function body<T>(ctx: Ctx): Promise<T> {
@@ -71,6 +76,7 @@ function session(user: MockUser | null): SessionInfo {
   };
 }
 
+/** Anonymous → 401, pending/revoked → 403 (M5 authorization matrix). */
 function requireSaver(ctx: Ctx): Response | null {
   if (!ctx.user) return unauthorized();
   if (!ctx.user.is_authorized)
@@ -82,8 +88,23 @@ function requireSaver(ctx: Ctx): Response | null {
 
 function requireAdmin(ctx: Ctx): Response | null {
   if (!ctx.user) return unauthorized();
-  if (!ctx.user.is_admin) return forbidden();
+  if (!ctx.user.is_admin || !ctx.user.is_authorized) return forbidden();
   return null;
+}
+
+function paginate<T>(list: T[], url: URL): Response {
+  const page = Math.max(1, Number(url.searchParams.get("page") ?? 1) || 1);
+  const size = Math.max(
+    1,
+    Math.min(200, Number(url.searchParams.get("page_size") ?? 50) || 50),
+  );
+  return json(list.slice((page - 1) * size, page * size), 200, {
+    "x-total-count": String(list.length),
+  });
+}
+
+function effectiveAdmins(): MockUser[] {
+  return mockState().users.filter((u) => u.is_admin && u.is_authorized);
 }
 
 // --- health, catalog --------------------------------------------------------------------------
@@ -91,22 +112,16 @@ route("GET", "/health", () =>
   json({ status: "ok", service: "api (mock)", version: "mock" }),
 );
 route("GET", "/v1/capabilities", () => json(capabilities));
-route("GET", "/v1/metrics", () => json(metricsCatalog));
-
-// --- items (G1: list endpoints are not in the contract) -----------------------------------------
-route("GET", "/v1/datasets", () => json(datasets));
-route("GET", "/v1/items", ({ url }) => {
-  const dataset = url.searchParams.get("dataset");
-  const list: ItemSummary[] = items
-    .filter((i) => !dataset || i.dataset === dataset)
-    .map((i) => ({
-      item_id: i.item_id,
-      dataset: i.dataset,
-      title: i.title,
-      diagram_ids: i.diagrams.map((d) => d.diagram_id),
-    }));
-  return json(list);
+route("GET", "/v1/models", ({ url }) => {
+  const role = url.searchParams.get("role");
+  return json(
+    capabilities.models.filter((m) =>
+      role === "embedding" ? m.embedding : role ? !m.embedding : true,
+    ),
+  );
 });
+route("GET", "/v1/metrics", () => json(metricsCatalog));
+route("GET", "/v1/datasets", () => json(datasets));
 route("GET", "/v1/items/{id}", ({ params }) => {
   const item = items.find((i) => i.item_id === decodeURIComponent(params[0]));
   return item ? json(item) : notFound();
@@ -122,28 +137,38 @@ route("POST", "/v1/generate", async (ctx) => {
   }
   return json(prepared.record);
 });
-route("POST", "/v1/generations/suggest-name", async (ctx) => {
-  const { specification } = await body<{ specification: string }>(ctx);
-  return json({ name: suggestName(specification ?? "") });
-});
+for (const path of ["/v1/generations/suggest-name", "/v1/suggest-name"]) {
+  route("POST", path, async (ctx) => {
+    const { specification } = await body<{ specification: string }>(ctx);
+    if (!specification?.trim())
+      return json({ detail: "specification is required." }, 422);
+    return json({ name: suggestName(specification) });
+  });
+}
+
+function summary(id: string): GenerationSummary | null {
+  const state = mockState();
+  const saved = state.saved.get(id);
+  if (!saved) return null;
+  const record = state.records.get(saved.recordId);
+  return {
+    id,
+    name: saved.name,
+    created_at: saved.createdAt,
+    model: record?.config.model.model ?? "",
+    source_item_id: record?.config.source_item_id ?? null,
+  };
+}
+
 route("GET", "/v1/generations", (ctx) => {
   const denied = requireSaver(ctx);
   if (denied) return denied;
   const state = mockState();
   const sort = ctx.url.searchParams.get("sort") ?? "date";
   const order = ctx.url.searchParams.get("order") ?? "desc";
-  const list: GenerationSummary[] = [...state.saved.entries()]
+  const list = [...state.saved.entries()]
     .filter(([, s]) => s.userId === ctx.user!.id)
-    .map(([id, s]) => {
-      const record = state.records.get(s.recordId);
-      return {
-        id,
-        name: s.name,
-        created_at: s.createdAt,
-        model: record?.config.model.model ?? "",
-        source_item_id: record?.config.source_item_id ?? null,
-      };
-    })
+    .map(([id]) => summary(id)!)
     .sort((a, b) => {
       const cmp =
         sort === "title"
@@ -151,55 +176,57 @@ route("GET", "/v1/generations", (ctx) => {
           : a.created_at.localeCompare(b.created_at);
       return order === "asc" ? cmp : -cmp;
     });
-  return json(list);
+  return paginate(list, ctx.url);
 });
 route("POST", "/v1/generations", async (ctx) => {
   const denied = requireSaver(ctx);
   if (denied) return denied;
   const payload = await body<GenerationSave>(ctx);
-  const state = mockState();
-  let record = payload.record_id
-    ? state.records.get(payload.record_id)
-    : undefined;
-  if (!record && payload.record) {
-    record = { ...payload.record, id: payload.record.id ?? newId("g") };
-    state.records.set(record.id!, record);
-  }
-  if (!record) return json({ detail: "Unknown generation record." }, 422);
+  if (!payload.record)
+    return json(
+      { detail: "record is required (record_id is not supported)." },
+      422,
+    );
   if (!payload.name?.trim())
     return json({ detail: "A name is required." }, 422);
-  const createdAt = new Date().toISOString();
-  state.saved.set(record.id!, {
+  const state = mockState();
+  const id = newId("g");
+  const record: GenerationRecord = { ...payload.record, id };
+  state.records.set(id, record);
+  state.saved.set(id, {
     userId: ctx.user!.id,
     name: payload.name.trim(),
-    recordId: record.id!,
-    createdAt,
+    recordId: id,
+    createdAt: new Date().toISOString(),
   });
-  const summary: GenerationSummary = {
-    id: record.id!,
-    name: payload.name.trim(),
-    created_at: createdAt,
-    model: record.config.model.model,
-    source_item_id: record.config.source_item_id ?? null,
-  };
-  return json(summary, 201);
+  return json(summary(id), 201);
 });
+function ownSaved(ctx: Ctx) {
+  const saved = mockState().saved.get(ctx.params[0]);
+  return saved && saved.userId === ctx.user!.id ? saved : null;
+}
 route("GET", "/v1/generations/{id}", (ctx) => {
   const denied = requireSaver(ctx);
   if (denied) return denied;
-  const state = mockState();
-  const saved = state.saved.get(ctx.params[0]);
-  if (!saved || saved.userId !== ctx.user!.id) return notFound();
-  const record = state.records.get(saved.recordId);
+  const saved = ownSaved(ctx);
+  const record = saved && mockState().records.get(saved.recordId);
   return record ? json(record) : notFound();
+});
+route("PATCH", "/v1/generations/{id}", async (ctx) => {
+  const denied = requireSaver(ctx);
+  if (denied) return denied;
+  const saved = ownSaved(ctx);
+  if (!saved) return notFound();
+  const { name } = await body<{ name: string }>(ctx);
+  if (!name?.trim()) return json({ detail: "A name is required." }, 422);
+  saved.name = name.trim();
+  return json(summary(ctx.params[0]));
 });
 route("DELETE", "/v1/generations/{id}", (ctx) => {
   const denied = requireSaver(ctx);
   if (denied) return denied;
-  const state = mockState();
-  const saved = state.saved.get(ctx.params[0]);
-  if (!saved || saved.userId !== ctx.user!.id) return notFound();
-  state.saved.delete(ctx.params[0]);
+  if (!ownSaved(ctx)) return notFound();
+  mockState().saved.delete(ctx.params[0]);
   return noContent();
 });
 
@@ -220,9 +247,7 @@ route("POST", "/v1/evaluate", async (ctx) => {
       422,
     );
   await new Promise((r) => setTimeout(r, 600));
-  const report = evaluate(request);
-  mockState().evaluations.set(report.id!, report);
-  return json(report);
+  return json(evaluate(request));
 });
 route("POST", "/v1/evaluate/{metric}", async (ctx) => {
   const request = await body<EvaluationRequest>(ctx);
@@ -230,32 +255,70 @@ route("POST", "/v1/evaluate/{metric}", async (ctx) => {
   if (!metricsCatalog.metrics.some((m) => m.id === metric)) return notFound();
   return json(evaluateMetric(metric, request));
 });
+
+function evaluationSummary(e: SavedEvaluation): EvaluationSummary {
+  const req = e.report.request;
+  return {
+    id: e.id,
+    created_at: e.created_at,
+    generation_id: e.generation_id ?? null,
+    source_item_id: req.source_item_id ?? null,
+    reference_item_id: req.reference?.item_id ?? null,
+    reference_diagram_id: req.reference?.diagram_id ?? null,
+    has_reference_text: Boolean(req.reference?.text),
+    metrics: e.report.results.map((r) => r.metric),
+    calibration_version: e.report.calibration_version ?? null,
+  };
+}
 route("GET", "/v1/evaluations", (ctx) => {
   const denied = requireSaver(ctx);
   if (denied) return denied;
-  return json(
-    [...mockState().evaluations.values()].filter(
-      (e) => e.user_id === ctx.user!.id,
-    ),
-  );
+  const generationId = ctx.url.searchParams.get("generation_id");
+  const list = [...mockState().evaluations.values()]
+    .filter(
+      (e) =>
+        e.user_id === ctx.user!.id &&
+        (!generationId || e.generation_id === generationId),
+    )
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .map(evaluationSummary);
+  return paginate(list, ctx.url);
 });
 route("POST", "/v1/evaluations", async (ctx) => {
   const denied = requireSaver(ctx);
   if (denied) return denied;
-  const report = await body<EvaluationReport>(ctx);
-  const saved = {
-    ...report,
-    id: report.id ?? newId("e"),
-    user_id: ctx.user!.id,
+  const payload = await body<EvaluationSave>(ctx);
+  if (!payload.report) return json({ detail: "report is required." }, 422);
+  if (payload.generation_id) {
+    const saved = mockState().saved.get(payload.generation_id);
+    if (!saved || saved.userId !== ctx.user!.id)
+      return json({ detail: "Generation not found." }, 404);
+  }
+  const saved: SavedEvaluation = {
+    id: newId("e"),
+    created_at: new Date().toISOString(),
+    generation_id: payload.generation_id ?? null,
+    report: payload.report,
   };
-  mockState().evaluations.set(saved.id, saved);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { user_id, ...rest } = saved;
-  return json(rest, 201);
+  mockState().evaluations.set(saved.id, { ...saved, user_id: ctx.user!.id });
+  return json(saved, 201);
 });
 route("GET", "/v1/evaluations/{id}", (ctx) => {
-  const report = mockState().evaluations.get(ctx.params[0]);
-  return report && report.user_id === ctx.user?.id ? json(report) : notFound();
+  const denied = requireSaver(ctx);
+  if (denied) return denied;
+  const e = mockState().evaluations.get(ctx.params[0]);
+  if (!e || e.user_id !== ctx.user!.id) return notFound();
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { user_id, ...rest } = e;
+  return json(rest);
+});
+route("DELETE", "/v1/evaluations/{id}", (ctx) => {
+  const denied = requireSaver(ctx);
+  if (denied) return denied;
+  const e = mockState().evaluations.get(ctx.params[0]);
+  if (!e || e.user_id !== ctx.user!.id) return notFound();
+  mockState().evaluations.delete(ctx.params[0]);
+  return noContent();
 });
 
 // --- search -----------------------------------------------------------------------------------
@@ -286,45 +349,70 @@ route("POST", "/v1/feedback", async (ctx) => {
   const payload = await body<FeedbackCreate>(ctx);
   if (!payload.target_id || !["up", "down"].includes(payload.rating))
     return json({ detail: "target_id and rating are required." }, 422);
-  const feedback = {
+  const state = mockState();
+  const linked =
+    payload.target_type === "generation"
+      ? state.saved.get(payload.target_id)?.userId === ctx.user!.id
+      : state.evaluations.get(payload.target_id)?.user_id === ctx.user!.id;
+  if (!linked && !payload.snapshot)
+    return json({ detail: "Unknown target and no snapshot." }, 404);
+  const feedback: Feedback = {
     ...payload,
+    snapshot: linked ? null : payload.snapshot,
     id: newId("f"),
     user_id: ctx.user!.id,
     created_at: new Date().toISOString(),
+    linked,
   };
-  mockState().feedback.push(feedback);
+  state.feedback.push(feedback);
   return json(feedback, 201);
+});
+route("GET", "/v1/feedback", (ctx) => {
+  const denied = requireSaver(ctx);
+  if (denied) return denied;
+  return json(mockState().feedback.filter((f) => f.user_id === ctx.user!.id));
 });
 
 // --- auth -------------------------------------------------------------------------------------
+const USERNAME = /^[a-z0-9][a-z0-9_.-]{2,63}$/;
+
 route("POST", "/v1/auth/login", async (ctx) => {
   const { username, password } = await body<Credentials>(ctx);
   const state = mockState();
-  const user = state.users.find((u) => u.username === username);
+  const user = state.users.find(
+    (u) => u.username === (username ?? "").trim().toLowerCase(),
+  );
   if (!user || user.password !== password)
     return json({ detail: "Invalid username or password." }, 401);
   user.last_login = new Date().toISOString();
   const token = crypto.randomUUID();
   state.sessions.set(token, user.id);
-  // G3: the contract's SessionInfo has no token; the mock returns it as `token` (see session.ts).
-  return json({ ...session(user), token });
+  const response: LoginResponse = {
+    ...session(user),
+    expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+    token,
+  };
+  return json(response);
 });
 route("POST", "/v1/auth/register", async (ctx) => {
   const { username, password } = await body<Credentials>(ctx);
   const state = mockState();
-  if (!username?.trim() || !password || password.length < 4)
+  const name = (username ?? "").trim().toLowerCase();
+  if (!USERNAME.test(name))
     return json(
       {
         detail:
-          "Username and a password of at least 4 characters are required.",
+          "Usernames have 3–64 characters: letters, digits, '_', '.', '-' (starting with a letter or digit).",
       },
       422,
     );
-  if (state.users.some((u) => u.username === username.trim()))
-    return json({ detail: "This username is taken." }, 409);
+  if (!password || password.length < 8)
+    return json({ detail: "The password needs at least 8 characters." }, 422);
+  if (state.users.some((u) => u.username === name))
+    return conflict("This username is taken.");
   const user: MockUser = {
     id: newId("u"),
-    username: username.trim(),
+    username: name,
     password,
     is_admin: false,
     is_authorized: false,
@@ -338,17 +426,16 @@ route("POST", "/v1/auth/logout", (ctx) => {
   if (ctx.token) mockState().sessions.delete(ctx.token);
   return noContent();
 });
-route("GET", "/v1/auth/me", (ctx) =>
-  ctx.token && !ctx.user ? unauthorized() : json(session(ctx.user)),
-);
+// Invalid/expired tokens are anonymous (user: null), as in the gateway.
+route("GET", "/v1/auth/me", (ctx) => json(session(ctx.user)));
 route("POST", "/v1/auth/password", async (ctx) => {
   if (!ctx.user) return unauthorized();
   const payload = await body<PasswordChange>(ctx);
   if (payload.current_password !== ctx.user.password)
-    return json({ detail: "The current password is wrong." }, 422);
-  if (!payload.new_password || payload.new_password.length < 4)
+    return forbidden("The current password is wrong.");
+  if (!payload.new_password || payload.new_password.length < 8)
     return json(
-      { detail: "The new password must have at least 4 characters." },
+      { detail: "The new password needs at least 8 characters." },
       422,
     );
   ctx.user.password = payload.new_password;
@@ -356,27 +443,41 @@ route("POST", "/v1/auth/password", async (ctx) => {
 });
 
 // --- admin ------------------------------------------------------------------------------------
-route(
-  "GET",
-  "/v1/admin/users",
-  (ctx) => requireAdmin(ctx) ?? json(mockState().users.map(publicUser)),
-);
+route("GET", "/v1/admin/users", (ctx) => {
+  const denied = requireAdmin(ctx);
+  if (denied) return denied;
+  const users = [...mockState().users].sort(
+    (a, b) =>
+      Number(a.is_authorized) - Number(b.is_authorized) ||
+      a.created_at.localeCompare(b.created_at),
+  );
+  return json(users.map(publicUser));
+});
 route("PATCH", "/v1/admin/users/{id}", async (ctx) => {
   const denied = requireAdmin(ctx);
   if (denied) return denied;
   const user = mockState().users.find((u) => u.id === ctx.params[0]);
   if (!user) return notFound();
   const update = await body<UserUpdate>(ctx);
-  if (
-    user.id === ctx.user!.id &&
-    (update.is_admin === false || update.is_authorized === false)
-  )
-    return json(
-      { detail: "You cannot revoke your own admin rights or authorization." },
-      422,
+  if (update.is_admin === true && update.is_authorized === false)
+    return json({ detail: "An admin must be authorized." }, 422);
+  const demotes = update.is_admin === false || update.is_authorized === false;
+  if (demotes && user.id === ctx.user!.id)
+    return conflict(
+      "You cannot revoke your own admin rights or authorization.",
     );
+  if (
+    demotes &&
+    user.is_admin &&
+    user.is_authorized &&
+    effectiveAdmins().length <= 1
+  )
+    return conflict("The last admin cannot be removed.");
   if (update.is_authorized != null) user.is_authorized = update.is_authorized;
-  if (update.is_admin != null) user.is_admin = update.is_admin;
+  if (update.is_admin != null) {
+    user.is_admin = update.is_admin;
+    if (update.is_admin) user.is_authorized = true;
+  }
   return json(publicUser(user));
 });
 route("DELETE", "/v1/admin/users/{id}", (ctx) => {
@@ -384,7 +485,7 @@ route("DELETE", "/v1/admin/users/{id}", (ctx) => {
   if (denied) return denied;
   const state = mockState();
   if (ctx.params[0] === ctx.user!.id)
-    return json({ detail: "You cannot delete yourself." }, 422);
+    return conflict("You cannot delete yourself.");
   const index = state.users.findIndex((u) => u.id === ctx.params[0]);
   if (index < 0) return notFound();
   state.users.splice(index, 1);
@@ -395,17 +496,25 @@ route("DELETE", "/v1/admin/users/{id}", (ctx) => {
 route("POST", "/v1/admin/users/{id}/password", async (ctx) => {
   const denied = requireAdmin(ctx);
   if (denied) return denied;
-  const user = mockState().users.find((u) => u.id === ctx.params[0]);
+  const state = mockState();
+  const user = state.users.find((u) => u.id === ctx.params[0]);
   if (!user) return notFound();
   const payload = await body<PasswordChange>(ctx);
-  if (!payload.new_password || payload.new_password.length < 4)
+  if (!payload.new_password || payload.new_password.length < 8)
     return json(
-      { detail: "The new password must have at least 4 characters." },
+      { detail: "The new password needs at least 8 characters." },
       422,
     );
   user.password = payload.new_password;
+  for (const [token, userId] of state.sessions)
+    if (userId === user.id && token !== ctx.token) state.sessions.delete(token);
   return noContent();
 });
+route(
+  "GET",
+  "/v1/admin/feedback",
+  (ctx) => requireAdmin(ctx) ?? json(mockState().feedback),
+);
 
 export async function handleMock(request: Request): Promise<Response> {
   const url = new URL(request.url);

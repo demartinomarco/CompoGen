@@ -1,6 +1,6 @@
 /**
  * Short aliases for the gateway schemas generated in `types.ts` (`npm run gen:api-types`), plus the
- * few shapes the frontend needs that the contract does not define yet (see `docs/api-gaps.md`).
+ * few shapes the frontend needs that the contract does not define (see `docs/api-gaps.md`).
  */
 import type { components } from "./types";
 
@@ -72,22 +72,12 @@ export type TraceStep =
   | ToolResultStep
   | OutputStep;
 
-/**
- * NOT IN THE CONTRACT (gap G1): `GET /v1/items?dataset=` listing dataset items for the demo picker.
- * Assumed shape; see `docs/api-gaps.md`.
- */
-export type ItemSummary = {
-  item_id: string;
-  dataset: string;
-  title: string;
-  diagram_ids: string[];
-};
-
-/** NOT IN THE CONTRACT (gap G1): `GET /v1/datasets`. */
-export type DatasetInfo = {
-  id: string;
-  title: string;
-  item_count: number;
-};
+export type DatasetInfo = S["DatasetInfo"];
+export type DatasetItemInfo = S["DatasetItemInfo"];
+export type LoginResponse = S["LoginResponse"];
+export type EvaluationSave = S["EvaluationSave"];
+export type SavedEvaluation = S["SavedEvaluation"];
+export type EvaluationSummary = S["EvaluationSummary"];
+export type GenerationRename = S["GenerationRename"];
 
 export const ANONYMOUS_SESSION: SessionInfo = { user: null, can_save: false };

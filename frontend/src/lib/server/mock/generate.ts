@@ -83,19 +83,17 @@ function examplesFor(
   if (p.few_shot.enabled && p.few_shot.k > 0) {
     if (p.few_shot.selection === "random" || !p.rag.enabled) {
       const pool = [...candidates].sort(() => Math.random() - 0.5);
-      pool
-        .slice(0, p.few_shot.k)
-        .forEach((item, rank) =>
-          examples.push({
-            item_id: item.item_id,
-            diagram_id: "v0_base",
-            score: null,
-            selector: "random",
-            role: "few_shot",
-            rank,
-            seed: request.decoding?.seed ?? 0,
-          }),
-        );
+      pool.slice(0, p.few_shot.k).forEach((item, rank) =>
+        examples.push({
+          item_id: item.item_id,
+          diagram_id: "v0_base",
+          score: null,
+          selector: "random",
+          role: "few_shot",
+          rank,
+          seed: request.decoding?.seed ?? 0,
+        }),
+      );
     } else {
       const page = search({
         query: request.specification,
@@ -347,42 +345,66 @@ export function generationStream(
   signal.addEventListener("abort", () => cancel.abort());
   const stream = new ReadableStream({
     async start(controller) {
+      // M1 wire format: `event: <type>` + `data: {"type", "data"}`.
+      const emit = (type: string, data: unknown) =>
+        send(controller, type, { type, data });
       try {
         const { record, steps } = prepared;
-        send(controller, "start", {
+        emit("status", {
+          stage: "resolved",
+          message: "Configuration resolved",
           config: record.config,
           adjustments: record.adjustments,
           excluded_item_ids: record.excluded_item_ids,
-          examples: record.examples,
         });
+        await sleep(150, cancel.signal);
+        emit("status", {
+          stage: "examples",
+          message: record.examples?.length
+            ? `${record.examples?.length} example(s) selected`
+            : "No examples",
+          examples: record.examples,
+          excluded_item_ids: record.excluded_item_ids,
+        });
+        emit("status", { stage: "prompt", message: "Prompt built" });
+        emit("status", { stage: "generating", message: "Generating" });
         for (const step of steps) {
-          await sleep(350, cancel.signal);
+          await sleep(450, cancel.signal);
+          const timestamp = step.timestamp ?? null;
           if (step.type === "thinking") {
-            // Stream thinking as deltas to exercise incremental rendering.
-            const words = step.content.split(/(?<= )/);
-            send(controller, "thinking", {
-              ...step,
-              content: words.slice(0, 6).join(""),
+            emit("thinking", { content: step.content, timestamp });
+          } else if (step.type === "tool_call") {
+            emit("tool_call", {
+              content: {
+                id: step.id,
+                name: step.name,
+                parameters: step.arguments,
+              },
+              kind: "intermediate",
+              timestamp,
             });
-            for (let i = 6; i < words.length; i += 6) {
-              await sleep(60, cancel.signal);
-              send(controller, "thinking", {
-                type: "thinking",
-                content: words.slice(i, i + 6).join(""),
-                delta: true,
-              });
-            }
+          } else if (step.type === "tool_result") {
+            emit("tool_result", {
+              content: {
+                callId: step.call_id,
+                name: step.name,
+                success: step.success,
+                response: step.result,
+              },
+              kind: "intermediate",
+              timestamp,
+            });
           } else {
-            send(controller, step.type, step);
+            emit("output", {
+              content: step.content,
+              kind: "result",
+              best_effort: false,
+              timestamp,
+            });
           }
         }
         await sleep(200, cancel.signal);
-        send(controller, "metadata", {
-          stop_reason: record.stop_reason,
-          token_usage: record.token_usage,
-        });
-        send(controller, "record", record);
-        send(controller, "done", {});
+        emit("record", { record });
         controller.close();
       } catch {
         try {

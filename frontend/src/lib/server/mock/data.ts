@@ -8,7 +8,7 @@ import itemsFixture from "./fixtures/items.json";
 import type {
   CapabilitiesResponse,
   DatasetInfo,
-  EvaluationReport,
+  SavedEvaluation,
   Feedback,
   GenerationRecord,
   ItemDetail,
@@ -68,17 +68,17 @@ export const capabilities: CapabilitiesResponse = {
 export const metricsCatalog = metricsFixture as unknown as MetricsCatalog;
 export const items = itemsFixture as ItemDetail[];
 
-const DATASET_TITLES: Record<string, string> = {
-  se2_exams: "SE II exams",
-  lissa: "LiSSA",
-};
-
 export const datasets: DatasetInfo[] = [
   ...new Set(items.map((i) => i.dataset)),
-].map((id) => ({
-  id,
-  title: DATASET_TITLES[id] ?? id,
-  item_count: items.filter((i) => i.dataset === id).length,
+].map((name) => ({
+  name,
+  items: items
+    .filter((i) => i.dataset === name)
+    .map((i) => ({
+      id: i.item_id,
+      name: i.title,
+      base_diagram_ids: i.diagrams.map((d) => d.diagram_id),
+    })),
 }));
 
 export type MockUser = UserPublic & { password: string };
@@ -92,7 +92,7 @@ type MockState = {
     string,
     { userId: string; name: string; recordId: string; createdAt: string }
   >;
-  evaluations: Map<string, EvaluationReport & { user_id?: string }>;
+  evaluations: Map<string, SavedEvaluation & { user_id: string }>;
   feedback: Feedback[];
 };
 

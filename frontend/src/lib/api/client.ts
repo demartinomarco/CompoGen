@@ -4,7 +4,7 @@
  */
 import createClient from "openapi-fetch";
 import type { paths } from "./types";
-import type { DatasetInfo, ItemDetail, ItemSummary } from "./schema";
+import type { DatasetInfo, ItemDetail } from "./schema";
 import { errorDetail } from "./errors";
 
 export const api = createClient<paths>({ baseUrl: "/api" });
@@ -38,28 +38,6 @@ export function unwrap<T>(result: {
   return result.data as T;
 }
 
-async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(`/api${path}`, {
-    headers: { accept: "application/json" },
-  });
-  const body = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new ApiError(
-      errorDetail(body, `Request failed (${response.status}).`),
-      response.status,
-      body,
-    );
-  return body as T;
-}
-
-/** G1 (not in the contract): dataset list. */
-export const listDatasets = () => getJson<DatasetInfo[]>("/v1/datasets");
-/** G1 (not in the contract): items of a dataset. */
-export const listItems = (dataset?: string) =>
-  getJson<ItemSummary[]>(
-    `/v1/items${dataset ? `?dataset=${encodeURIComponent(dataset)}` : ""}`,
-  );
-
 export async function getItem(itemId: string): Promise<ItemDetail> {
   return unwrap(
     await api.GET("/v1/items/{item_id}", {
@@ -68,15 +46,19 @@ export async function getItem(itemId: string): Promise<ItemDetail> {
   );
 }
 
-/** Picks a random dataset item (from `dataset`, or from a random dataset) and loads it. */
-export async function randomItem(dataset?: string): Promise<ItemDetail> {
-  let pool = await listItems(dataset);
-  if (!dataset) {
-    const datasets = [...new Set(pool.map((i) => i.dataset))];
-    const chosen = datasets[Math.floor(Math.random() * datasets.length)];
-    pool = pool.filter((i) => i.dataset === chosen);
-  }
-  if (!pool.length) throw new ApiError("No dataset items available.", 404);
-  const pick = pool[Math.floor(Math.random() * pool.length)];
-  return getItem(pick.item_id);
+/**
+ * Picks a random dataset item (from `dataset`, or from a random dataset) out of the `GET /v1/datasets`
+ * listing and loads it.
+ */
+export async function randomItem(
+  datasets: DatasetInfo[],
+  dataset?: string,
+): Promise<ItemDetail> {
+  const nonEmpty = datasets.filter((d) => d.items.length > 0);
+  const chosen = dataset
+    ? nonEmpty.find((d) => d.name === dataset)
+    : nonEmpty[Math.floor(Math.random() * nonEmpty.length)];
+  if (!chosen) throw new ApiError("No dataset items available.", 404);
+  const pick = chosen.items[Math.floor(Math.random() * chosen.items.length)];
+  return getItem(pick.id);
 }

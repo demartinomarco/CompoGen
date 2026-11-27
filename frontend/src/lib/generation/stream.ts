@@ -1,19 +1,20 @@
 /**
  * Generation stream handling: SSE parsing and the reducer that turns events into UI state.
  *
- * Assumed event schema (the contract does not model it yet, see docs/api-gaps.md G2). Each SSE message is
- * `event: <type>` + `data: <json>`:
- *   start        {config, adjustments, excluded_item_ids, examples}   resolved request (optional)
- *   thinking     ThinkingStep (+ `delta: true` to append to the previous thinking step)
- *   tool_call    ToolCallStep
- *   tool_result  ToolResultStep
- *   output       OutputStep (+ `delta: true` to append to the previous output step)
- *   metadata     {stop_reason?, token_usage?, ...}
- *   record       GenerationRecord (final, carries `id` and the extracted `diagram`)
- *   error        {detail} | ErrorDetail | ConstraintViolationResponse
- *   done         {}
- * The legacy NDJSON shape of the old `/v1/diagrams/generate` (`{"type": ..., "data": {...}}`) is accepted
- * too, so the reducer works with both.
+ * Wire format of the generation service (M1, `GenerationEvent` in
+ * `backend/src/uml_generator/domains/contracts/generation.py`), relayed by the gateway: each SSE message is
+ * `event: <type>` + `data: {"type": <type>, "data": {...}}` with
+ *   status       {stage: resolved / examples / prompt / generating, message, config?, adjustments?,
+ *                 examples?, excluded_item_ids?, messages?, prompt_text?}
+ *   thinking     {content, kind?, timestamp?}
+ *   tool_call    {content: {id, name, parameters}, kind?, timestamp?}
+ *   tool_result  {content: {callId, name, success, response}, kind?, timestamp?}
+ *   output       {content, kind: result / intermediate, best_effort, source?, duration?, timestamp?}
+ *   record       {record: GenerationRecord}           terminal
+ *   error        {error_type, message, detail?, status_code?}   terminal
+ * Event payloads are normalized to the record's trace step shapes (`ThinkingStep`, `ToolCallStep`, ...).
+ * The legacy NDJSON stream of the old `/v1/diagrams/generate` uses the same envelope and is accepted too.
+ * Extensions tolerated (not sent by M1): `delta: true` on thinking/output appends to the previous step.
  */
 import type {
   Adjustment,
@@ -113,8 +114,8 @@ function coerceEvent(payload: unknown, name: string): StreamEvent | null {
   if (!isRecord(payload)) {
     return name ? { type: name, data: {} } : null;
   }
-  // Legacy {type, data}
-  if (!name && typeof payload.type === "string" && isRecord(payload.data)) {
+  // {type, data} envelope (M1 SSE and legacy NDJSON)
+  if (typeof payload.type === "string" && isRecord(payload.data)) {
     return { type: payload.type, data: legacyData(payload.type, payload.data) };
   }
   const type = name || (typeof payload.type === "string" ? payload.type : "");
@@ -148,9 +149,10 @@ function legacyData(
       timestamp: data.timestamp,
     };
   }
-  if (type === "output" && data.kind === "result") {
+  if (type === "output" && data.kind !== "intermediate") {
     return { ...data, final: true };
   }
+  if (type === "record" && isRecord(data.record)) return data.record;
   if (type === "metadata" && isRecord(data.metadata)) return data.metadata;
   return data;
 }
@@ -162,6 +164,7 @@ export function applyEvent(
   const d = event.data;
   const now = new Date().toISOString();
   switch (event.type) {
+    case "status":
     case "start":
     case "messages":
       return {
@@ -171,7 +174,10 @@ export function applyEvent(
         excludedItemIds:
           (d.excluded_item_ids as string[]) ?? state.excludedItemIds,
         examples: (d.examples as ExampleUsed[]) ?? state.examples,
-        status: "Prompt sent",
+        status:
+          typeof d.message === "string" && d.message
+            ? d.message
+            : "Prompt sent",
       };
     case "thinking": {
       const content = str(d.content);
@@ -262,6 +268,9 @@ export function applyEvent(
       return {
         ...state,
         record,
+        steps: record.trace?.length
+          ? (record.trace as TraceStep[])
+          : state.steps,
         diagram: record.diagram ?? state.diagram,
         output: record.raw_output ?? state.output,
         adjustments: record.adjustments?.length
@@ -274,6 +283,8 @@ export function applyEvent(
         tokenUsage: record.token_usage ?? state.tokenUsage,
         stopReason: record.stop_reason ?? state.stopReason,
         config: record.config ?? state.config,
+        status: record.best_effort ? "Done (best-effort diagram)" : "Done",
+        done: true,
       };
     }
     case "error":
@@ -302,6 +313,7 @@ export function errorMessage(d: unknown): string {
       .filter(Boolean)
       .join(" ");
   }
+  if (typeof d.message === "string" && d.message) return d.message;
   if (typeof d.detail === "string") return d.detail;
   if (Array.isArray(d.detail))
     return d.detail.map((x) => (isRecord(x) ? str(x.msg) : "")).join("; ");
@@ -352,9 +364,6 @@ export async function streamGeneration(
   if (contentType.includes("application/json")) {
     const record = (await response.json()) as GenerationRecord;
     state = applyEvent(state, { type: "record", data: record as never });
-    for (const step of (record.trace ?? []) as TraceStep[]) {
-      state = { ...state, steps: [...state.steps, step] };
-    }
     state = applyEvent(state, { type: "done", data: {} });
     onState(state);
     return state;

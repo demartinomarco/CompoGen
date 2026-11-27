@@ -13,18 +13,31 @@
   /**
    * 👍/👎 + comment on a generation or evaluation. Logged-out users are asked to log in; users not yet
    * authorized are told they can't save (feedback counts as saving, PLAN §5).
+   * Saved targets are referenced by id; unsaved results send a `snapshot` (M5 gateway), with the
+   * transient record id or a client id as `target_id`.
    */
   let {
     session,
     targetType,
     targetId,
+    snapshot = null,
     disabled = false,
   }: {
     session: SessionInfo;
     targetType: "generation" | "evaluation";
+    /** Id of the saved target (no snapshot sent). */
     targetId: string | null | undefined;
+    /** The unsaved result (GenerationRecord / EvaluationReport), used when `targetId` is not set. */
+    snapshot?: Record<string, unknown> | null;
     disabled?: boolean;
   } = $props();
+
+  const effectiveId = $derived.by(() => {
+    if (targetId) return targetId;
+    if (!snapshot) return null;
+    const id = snapshot.id;
+    return typeof id === "string" && id ? id : crypto.randomUUID();
+  });
 
   let open = $state(false);
   let rating = $state<FeedbackRating | null>(null);
@@ -49,21 +62,22 @@
   }
 
   async function send() {
-    if (!rating || !targetId) return;
+    if (!rating || !effectiveId) return;
     busy = true;
     try {
       unwrap(
         await api.POST("/v1/feedback", {
           body: {
             target_type: targetType,
-            target_id: targetId,
+            target_id: effectiveId,
             rating,
             comment: comment.trim() || null,
+            snapshot: targetId ? null : snapshot,
           },
         }),
       );
       toast.success("Thanks for the feedback");
-      sentFor = targetId;
+      sentFor = effectiveId;
       open = false;
       comment = "";
       rating = null;
@@ -83,10 +97,10 @@
         variant="outline"
         size="sm"
         class="gap-1.5"
-        disabled={disabled || !targetId}
+        disabled={disabled || !effectiveId}
       >
         <MessageSquareIcon class="size-4" />
-        {sentFor && sentFor === targetId ? "Feedback sent" : "Feedback"}
+        {sentFor && sentFor === effectiveId ? "Feedback sent" : "Feedback"}
       </Button>
     {/snippet}
   </Popover.Trigger>

@@ -38,6 +38,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The model catalog (generation and embedding models) */
+        get: operations["models_v1_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Seeded datasets and their items (for the demo picker) */
+        get: operations["datasets_v1_datasets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/generate": {
         parameters: {
             query?: never;
@@ -47,7 +81,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Generate a diagram (SSE pass-through to the generation service) */
+        /**
+         * Generate a diagram (validated here, then forwarded; SSE pass-through)
+         * @description Validated against the §3.5 constraints first (422). With `Accept: text/event-stream` the generation service's SSE stream is relayed unchanged.
+         */
         post: operations["generate_v1_generate_post"];
         delete?: never;
         options?: never;
@@ -64,8 +101,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Suggest Name */
-        post: operations["suggest_name_v1_generations_suggest_name_post"];
+        /** Suggest a title for a specification (LLM) */
+        post: operations["_suggest_name_v1_generations_suggest_name_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/suggest-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suggest a title for a specification (LLM) */
+        post: operations["_suggest_name_v1_suggest_name_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -79,10 +133,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Generations */
+        /** The user's saved generations (total count in X-Total-Count) */
         get: operations["list_generations_v1_generations_get"];
         put?: never;
-        /** Save Generation */
+        /** Save a generation record under a name */
         post: operations["save_generation_v1_generations_post"];
         delete?: never;
         options?: never;
@@ -105,7 +159,8 @@ export interface paths {
         delete: operations["delete_generation_v1_generations__generation_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Rename a saved generation */
+        patch: operations["rename_generation_v1_generations__generation_id__patch"];
         trace?: never;
     };
     "/v1/metrics": {
@@ -134,7 +189,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Evaluate */
+        /** Run the evaluation suite */
         post: operations["evaluate_v1_evaluate_post"];
         delete?: never;
         options?: never;
@@ -151,7 +206,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Evaluate Metric */
+        /** Run one metric */
         post: operations["evaluate_metric_v1_evaluate__metric__post"];
         delete?: never;
         options?: never;
@@ -166,10 +221,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Evaluations */
+        /** The user's saved evaluations (total count in X-Total-Count) */
         get: operations["list_evaluations_v1_evaluations_get"];
         put?: never;
-        /** Save Evaluation */
+        /** Save an evaluation report (standalone or linked to a saved generation) */
         post: operations["save_evaluation_v1_evaluations_post"];
         delete?: never;
         options?: never;
@@ -188,7 +243,8 @@ export interface paths {
         get: operations["get_evaluation_v1_evaluations__evaluation_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Evaluation */
+        delete: operations["delete_evaluation_v1_evaluations__evaluation_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -271,7 +327,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Search */
+        /** Generic search (target in the body) */
         post: operations["search_v1_search_post"];
         delete?: never;
         options?: never;
@@ -286,7 +342,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Item Detail */
+        /** Specification and all base diagram alternatives of an item (search service) */
         get: operations["item_detail_v1_items__item_id__get"];
         put?: never;
         post?: never;
@@ -303,9 +359,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** The user's feedback (total count in X-Total-Count) */
+        get: operations["list_own_feedback_v1_feedback_get"];
         put?: never;
-        /** Create Feedback */
+        /** Thumbs up/down + comment on a generation or evaluation */
         post: operations["create_feedback_v1_feedback_post"];
         delete?: never;
         options?: never;
@@ -322,7 +379,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Login */
+        /** Log in; returns an opaque session token (pending users get can_save=false) */
         post: operations["login_v1_auth_login_post"];
         delete?: never;
         options?: never;
@@ -339,7 +396,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Register */
+        /** Self-registration: the account waits for an admin's authorization */
         post: operations["register_v1_auth_register_post"];
         delete?: never;
         options?: never;
@@ -356,7 +413,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Logout */
+        /** End the current session (no-op without one) */
         post: operations["logout_v1_auth_logout_post"];
         delete?: never;
         options?: never;
@@ -371,7 +428,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Me */
+        /** Who is calling (user None when anonymous or the token is invalid/expired) */
         get: operations["me_v1_auth_me_get"];
         put?: never;
         post?: never;
@@ -390,7 +447,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Change Own Password */
+        /** Change the own password (ends the user's other sessions) */
         post: operations["change_own_password_v1_auth_password_post"];
         delete?: never;
         options?: never;
@@ -405,7 +462,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Users */
+        /** All users (pending first, then by username) */
         get: operations["list_users_v1_admin_users_get"];
         put?: never;
         post?: never;
@@ -425,11 +482,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete User */
+        /** Delete a user and their data (not yourself, not the last admin) */
         delete: operations["delete_user_v1_admin_users__user_id__delete"];
         options?: never;
         head?: never;
-        /** Update User */
+        /** Authorize/revoke, make/unmake admin (no self-lockout, never zero admins) */
         patch: operations["update_user_v1_admin_users__user_id__patch"];
         trace?: never;
     };
@@ -442,8 +499,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reset Password */
+        /** Reset a user's password (`current_password` is ignored; ends their sessions) */
         post: operations["reset_password_v1_admin_users__user_id__password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All feedback (research export; total count in X-Total-Count) */
+        get: operations["list_all_feedback_v1_admin_feedback_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -638,6 +712,31 @@ export interface components {
             /** Password */
             password: string;
         };
+        /**
+         * DatasetInfo
+         * @description Response item of ``GET /v1/datasets`` (seeded from ``resources/data``; for the demo picker).
+         */
+        DatasetInfo: {
+            /** Name */
+            name: string;
+            /** Items */
+            items: components["schemas"]["DatasetItemInfo"][];
+        };
+        /** DatasetItemInfo */
+        DatasetItemInfo: {
+            /**
+             * Id
+             * @description `<dataset>_<item>`
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Base Diagram Ids
+             * @description Base diagram ids (`v<N>_base`); two for SE II items.
+             */
+            base_diagram_ids: string[];
+        };
         /** DecodingConfig */
         DecodingConfig: {
             /** Temperature */
@@ -754,6 +853,48 @@ export interface components {
             heuristics: string[] | ("default" | "all");
         };
         /**
+         * EvaluationSave
+         * @description Save an evaluation report (``POST /v1/evaluations``), standalone or linked to a saved generation.
+         */
+        EvaluationSave: {
+            report: components["schemas"]["EvaluationReport"];
+            /**
+             * Generation Id
+             * @description Saved generation of the same user.
+             */
+            generation_id?: string | null;
+        };
+        /** EvaluationSummary */
+        EvaluationSummary: {
+            /** Id */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Generation Id */
+            generation_id?: string | null;
+            /** Source Item Id */
+            source_item_id?: string | null;
+            /** Reference Item Id */
+            reference_item_id?: string | null;
+            /** Reference Diagram Id */
+            reference_diagram_id?: string | null;
+            /**
+             * Has Reference Text
+             * @default false
+             */
+            has_reference_text: boolean;
+            /**
+             * Metrics
+             * @description Metric ids in the report.
+             */
+            metrics?: string[];
+            /** Calibration Version */
+            calibration_version?: string | null;
+        };
+        /**
          * ExampleSelector
          * @enum {string}
          */
@@ -789,6 +930,13 @@ export interface components {
             rating: components["schemas"]["FeedbackRating"];
             /** Comment */
             comment?: string | null;
+            /**
+             * Snapshot
+             * @description Configuration/result snapshot for unsaved targets (ignored for saved ones).
+             */
+            snapshot?: {
+                [key: string]: unknown;
+            } | null;
             /** Id */
             id: string;
             /** User Id */
@@ -798,8 +946,21 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Linked
+             * @description The target is a saved generation/evaluation of the user.
+             * @default false
+             */
+            linked: boolean;
         };
-        /** FeedbackCreate */
+        /**
+         * FeedbackCreate
+         * @description Feedback on a generation or evaluation (logged-in, authorized users only).
+         *
+         *     ``target_id`` is the id of a saved generation/evaluation of the user (the feedback is then linked to it
+         *     and the gateway snapshots its configuration), or any client-side id of an unsaved result, in which case
+         *     ``snapshot`` must carry what the feedback refers to (e.g. the resolved config and the diagram).
+         */
         FeedbackCreate: {
             target_type: components["schemas"]["FeedbackTargetType"];
             /** Target Id */
@@ -807,6 +968,13 @@ export interface components {
             rating: components["schemas"]["FeedbackRating"];
             /** Comment */
             comment?: string | null;
+            /**
+             * Snapshot
+             * @description Configuration/result snapshot for unsaved targets (ignored for saved ones).
+             */
+            snapshot?: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * FeedbackRating
@@ -907,6 +1075,14 @@ export interface components {
              * @description Search index version used for RAG.
              */
             index_version?: string | null;
+        };
+        /**
+         * GenerationRename
+         * @description Body of ``PATCH /v1/generations/{id}``.
+         */
+        GenerationRename: {
+            /** Name */
+            name: string;
         };
         /**
          * GenerationRequest
@@ -1027,6 +1203,28 @@ export interface components {
              * @default 16
              */
             agentic_max_iterations_max: number;
+        };
+        /**
+         * LoginResponse
+         * @description Response of ``POST /v1/auth/login``: the session info plus the opaque session token.
+         *
+         *     The SvelteKit BFF keeps ``token`` in an httpOnly cookie and sends it to the API as
+         *     ``Authorization: Bearer <token>``; it is never exposed to browser JavaScript.
+         */
+        LoginResponse: {
+            user?: components["schemas"]["UserPublic"] | null;
+            /**
+             * Can Save
+             * @description False for anonymous and unauthorized users.
+             */
+            can_save: boolean;
+            /**
+             * Expires At
+             * @description Session expiry (sliding), when logged in.
+             */
+            expires_at?: string | null;
+            /** Token */
+            token: string;
         };
         /**
          * MetricFamily
@@ -1387,6 +1585,22 @@ export interface components {
          * @enum {string}
          */
         RuleKind: "coercion" | "violation" | "schema";
+        /**
+         * SavedEvaluation
+         * @description A saved evaluation (``GET /v1/evaluations/{id}``); ``report.id`` equals ``id``.
+         */
+        SavedEvaluation: {
+            /** Id */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Generation Id */
+            generation_id?: string | null;
+            report: components["schemas"]["EvaluationReport"];
+        };
         /** SearchHit */
         SearchHit: {
             /**
@@ -1548,6 +1762,11 @@ export interface components {
              * @description False for anonymous and unauthorized users.
              */
             can_save: boolean;
+            /**
+             * Expires At
+             * @description Session expiry (sliding), when logged in.
+             */
+            expires_at?: string | null;
         };
         /** SuggestNameRequest */
         SuggestNameRequest: {
@@ -1753,6 +1972,57 @@ export interface operations {
             };
         };
     };
+    models_v1_models_get: {
+        parameters: {
+            query?: {
+                role?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelCapabilities"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    datasets_v1_datasets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetInfo"][];
+                };
+            };
+        };
+    };
     generate_v1_generate_post: {
         parameters: {
             query?: never;
@@ -1784,8 +2054,17 @@ export interface operations {
                     "application/json": components["schemas"]["ConstraintViolationResponse"];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+            /** @description Rate limit exceeded; see the Retry-After header. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Downstream service unavailable (504: timed out). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1795,7 +2074,7 @@ export interface operations {
             };
         };
     };
-    suggest_name_v1_generations_suggest_name_post: {
+    _suggest_name_v1_generations_suggest_name_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -1826,8 +2105,68 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+            /** @description Rate limit exceeded; see the Retry-After header. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Downstream service unavailable (504: timed out). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    _suggest_name_v1_suggest_name_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuggestNameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestNameResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Rate limit exceeded; see the Retry-After header. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Downstream service unavailable (504: timed out). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1860,6 +2199,24 @@ export interface operations {
                     "application/json": components["schemas"]["GenerationSummary"][];
                 };
             };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -1867,15 +2224,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Placeholder: not implemented yet. */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -1902,17 +2250,26 @@ export interface operations {
                     "application/json": components["schemas"]["GenerationSummary"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description Login required. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1942,6 +2299,33 @@ export interface operations {
                     "application/json": components["schemas"]["GenerationRecord"];
                 };
             };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not found (or owned by another user). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -1949,15 +2333,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Placeholder: not implemented yet. */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -1980,6 +2355,33 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not found (or owned by another user). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -1989,13 +2391,66 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+        };
+    };
+    rename_generation_v1_generations__generation_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                generation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerationRename"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationSummary"];
+                };
+            };
+            /** @description Login required. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not found (or owned by another user). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2018,8 +2473,8 @@ export interface operations {
                     "application/json": components["schemas"]["MetricsCatalog"];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+            /** @description Downstream service unavailable (504: timed out). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2060,8 +2515,17 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+            /** @description Rate limit exceeded; see the Retry-After header. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Downstream service unavailable (504: timed out). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2104,8 +2568,17 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+            /** @description Rate limit exceeded; see the Retry-After header. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Downstream service unavailable (504: timed out). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2117,7 +2590,12 @@ export interface operations {
     };
     list_evaluations_v1_evaluations_get: {
         parameters: {
-            query?: never;
+            query?: {
+                generation_id?: string | null;
+                order?: "asc" | "desc";
+                page?: number;
+                page_size?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2130,16 +2608,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EvaluationReport"][];
+                    "application/json": components["schemas"]["EvaluationSummary"][];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+            /** @description Login required. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2153,7 +2649,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["EvaluationReport"];
+                "application/json": components["schemas"]["EvaluationSave"];
             };
         };
         responses: {
@@ -2163,7 +2659,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EvaluationReport"];
+                    "application/json": components["schemas"]["SavedEvaluation"];
+                };
+            };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not found (or owned by another user). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -2173,15 +2696,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Placeholder: not implemented yet. */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -2203,7 +2717,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EvaluationReport"];
+                    "application/json": components["schemas"]["SavedEvaluation"];
+                };
+            };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not found (or owned by another user). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -2215,13 +2756,60 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+        };
+    };
+    delete_evaluation_v1_evaluations__evaluation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                evaluation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Login required. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not found (or owned by another user). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2257,8 +2845,17 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+            /** @description Rate limit exceeded; see the Retry-After header. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Downstream service unavailable (504: timed out). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2299,8 +2896,17 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+            /** @description Rate limit exceeded; see the Retry-After header. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Downstream service unavailable (504: timed out). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2341,8 +2947,17 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+            /** @description Rate limit exceeded; see the Retry-After header. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Downstream service unavailable (504: timed out). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2383,8 +2998,17 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+            /** @description Rate limit exceeded; see the Retry-After header. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Downstream service unavailable (504: timed out). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2425,8 +3049,17 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+            /** @description Rate limit exceeded; see the Retry-After header. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Downstream service unavailable (504: timed out). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2456,6 +3089,15 @@ export interface operations {
                     "application/json": components["schemas"]["ItemDetail"];
                 };
             };
+            /** @description Not found (or owned by another user). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -2465,13 +3107,63 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+            /** @description Downstream service unavailable (504: timed out). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    list_own_feedback_v1_feedback_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Feedback"][];
+                };
+            };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2498,6 +3190,33 @@ export interface operations {
                     "application/json": components["schemas"]["Feedback"];
                 };
             };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not found (or owned by another user). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -2505,15 +3224,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Placeholder: not implemented yet. */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -2537,7 +3247,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionInfo"];
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description Validation Error */
@@ -2549,8 +3268,8 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+            /** @description Rate limit exceeded; see the Retry-After header. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2582,6 +3301,24 @@ export interface operations {
                     "application/json": components["schemas"]["UserPublic"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -2591,8 +3328,8 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+            /** @description Rate limit exceeded; see the Retry-After header. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2618,15 +3355,6 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
-                };
-            };
         };
     };
     me_v1_auth_me_get: {
@@ -2645,15 +3373,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionInfo"];
-                };
-            };
-            /** @description Placeholder: not implemented yet. */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -2678,6 +3397,24 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -2685,15 +3422,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Placeholder: not implemented yet. */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -2716,8 +3444,17 @@ export interface operations {
                     "application/json": components["schemas"]["UserPublic"][];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2745,6 +3482,42 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not found (or owned by another user). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -2752,15 +3525,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Placeholder: not implemented yet. */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -2789,6 +3553,42 @@ export interface operations {
                     "application/json": components["schemas"]["UserPublic"];
                 };
             };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not found (or owned by another user). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -2796,15 +3596,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Placeholder: not implemented yet. */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };
@@ -2831,6 +3622,33 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not found (or owned by another user). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -2840,13 +3658,54 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Placeholder: not implemented yet. */
-            501: {
+        };
+    };
+    list_all_feedback_v1_admin_feedback_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Feedback"][];
+                };
+            };
+            /** @description Login required. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

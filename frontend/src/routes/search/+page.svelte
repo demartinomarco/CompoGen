@@ -1,0 +1,387 @@
+<script lang="ts">
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
+  import { untrack } from "svelte";
+  import { Button } from "$lib/components/ui/button/index.js";
+  import { Textarea } from "$lib/components/ui/textarea/index.js";
+  import { Label } from "$lib/components/ui/label/index.js";
+  import { Badge } from "$lib/components/ui/badge/index.js";
+  import { Skeleton } from "$lib/components/ui/skeleton/index.js";
+  import * as Alert from "$lib/components/ui/alert/index.js";
+  import * as Select from "$lib/components/ui/select/index.js";
+  import * as ToggleGroup from "$lib/components/ui/toggle-group/index.js";
+  import DatasetChecklist from "$lib/components/config/DatasetChecklist.svelte";
+  import ItemViewerDialog from "$lib/components/items/ItemViewerDialog.svelte";
+  import { api, unwrap, getItem } from "$lib/api/client";
+  import { setEvaluateHandoff } from "$lib/stores/handoff";
+  import { safeSnippet } from "$lib/snippet";
+  import { datasetTitle } from "$lib/datasets";
+  import type {
+    ItemDetail,
+    QueryType,
+    SearchHit,
+    SearchMode,
+    SearchPage,
+    SearchTarget,
+  } from "$lib/api/schema";
+  import SearchIcon from "@lucide/svelte/icons/search";
+  import ChevronLeftIcon from "@lucide/svelte/icons/chevron-left";
+  import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
+  import ScaleIcon from "@lucide/svelte/icons/scale";
+
+  let { data } = $props();
+
+  const PAGE_SIZE = 10;
+  const params = untrack(() => page.url.searchParams);
+
+  let target = $state<SearchTarget>(
+    params.get("target") === "diagrams" ? "diagrams" : "specifications",
+  );
+  let queryType = $state<QueryType>(
+    params.get("by") === "diagram" ? "diagram" : "text",
+  );
+  let mode = $state<SearchMode | null>(
+    (params.get("mode") as SearchMode) || null,
+  );
+  let query = $state(params.get("q") ?? "");
+  let datasets = $state<string[] | null>(
+    params.get("datasets")?.split(",") ?? null,
+  );
+  let result = $state<SearchPage | null>(null);
+  let loading = $state(false);
+  let error = $state("");
+
+  const rule = $derived(
+    data.capabilities?.search_modes.find(
+      (r) => r.target === target && r.query_type === queryType,
+    ),
+  );
+  const modes = $derived(rule?.modes ?? []);
+  const effectiveMode = $derived(
+    mode && modes.includes(mode) ? mode : (rule?.default ?? null),
+  );
+  const totalPages = $derived(
+    result ? Math.max(1, Math.ceil(result.total / result.page_size)) : 1,
+  );
+
+  // Viewer
+  let viewerOpen = $state(false);
+  let viewerItem = $state<ItemDetail | null>(null);
+  let viewerLoading = $state(false);
+  let viewerError = $state("");
+  let viewerSelected = $state<string | undefined>(undefined);
+
+  async function search(pageNumber = 1) {
+    if (!query.trim()) return;
+    loading = true;
+    error = "";
+    try {
+      result = unwrap(
+        await api.POST("/v1/search", {
+          body: {
+            query,
+            target,
+            query_type: queryType,
+            mode: effectiveMode,
+            datasets,
+            exclude_item_ids: [],
+            page: pageNumber,
+            page_size: PAGE_SIZE,
+            with_snippets: true,
+          },
+        }),
+      );
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, not reactive state
+      const url = new URL(page.url);
+      url.search = new URLSearchParams({
+        q: query.length < 1500 ? query : "",
+        target,
+        by: queryType,
+        ...(effectiveMode ? { mode: effectiveMode } : {}),
+        ...(datasets ? { datasets: datasets.join(",") } : {}),
+      }).toString();
+      void goto(url, { replaceState: true, keepFocus: true, noScroll: true });
+    } catch (e) {
+      error = (e as Error).message;
+      result = null;
+    } finally {
+      loading = false;
+    }
+  }
+
+  // Run the search from a shared URL once.
+  let initialSearch = false;
+  $effect(() => {
+    if (!initialSearch && query.trim() && untrack(() => params.get("q"))) {
+      initialSearch = true;
+      void search(1);
+    }
+  });
+
+  async function openHit(hit: SearchHit) {
+    viewerOpen = true;
+    viewerLoading = true;
+    viewerError = "";
+    viewerItem = null;
+    viewerSelected = hit.kind === "diagram" ? hit.id.split("/")[1] : undefined;
+    try {
+      viewerItem = await getItem(hit.item_id);
+    } catch (e) {
+      viewerError = (e as Error).message;
+    } finally {
+      viewerLoading = false;
+    }
+  }
+
+  function evaluateItem() {
+    if (!viewerItem) return;
+    const diagram =
+      viewerItem.diagrams.find((d) => d.diagram_id === viewerSelected) ??
+      viewerItem.diagrams[0];
+    setEvaluateHandoff({
+      specification: viewerItem.specification,
+      candidate: diagram?.content ?? "",
+      sourceItemId: viewerItem.item_id,
+      generationId: null,
+    });
+    void goto("/evaluate?from=search");
+  }
+
+  function onKeydown(event: KeyboardEvent) {
+    if (
+      event.key === "Enter" &&
+      (event.ctrlKey || event.metaKey || queryType === "text") &&
+      !event.shiftKey
+    ) {
+      event.preventDefault();
+      void search(1);
+    }
+  }
+</script>
+
+<svelte:head><title>Search · CompoGen</title></svelte:head>
+
+<div
+  class="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 px-3 py-4 md:px-6"
+>
+  <h1 class="text-base font-semibold">Search</h1>
+  {#if data.catalogErrors.length}
+    <Alert.Root variant="destructive">
+      <Alert.Title>Backend not available</Alert.Title>
+      <Alert.Description>{data.catalogErrors.join(" ")}</Alert.Description>
+    </Alert.Root>
+  {/if}
+
+  <form
+    class="grid gap-3 rounded-lg border p-3 md:p-4"
+    onsubmit={(e) => {
+      e.preventDefault();
+      void search(1);
+    }}
+  >
+    <div class="flex flex-wrap items-end gap-x-6 gap-y-3">
+      <div class="grid gap-1.5">
+        <span class="text-xs font-medium text-muted-foreground">Find</span>
+        <ToggleGroup.Root
+          type="single"
+          variant="outline"
+          size="sm"
+          value={target}
+          onValueChange={(v) => v && (target = v as SearchTarget)}
+          aria-label="Search target"
+        >
+          <ToggleGroup.Item value="specifications"
+            >Specifications</ToggleGroup.Item
+          >
+          <ToggleGroup.Item value="diagrams">Diagrams</ToggleGroup.Item>
+        </ToggleGroup.Root>
+      </div>
+      <div class="grid gap-1.5">
+        <span class="text-xs font-medium text-muted-foreground">By</span>
+        <ToggleGroup.Root
+          type="single"
+          variant="outline"
+          size="sm"
+          value={queryType}
+          onValueChange={(v) => v && (queryType = v as QueryType)}
+          aria-label="Query type"
+        >
+          <ToggleGroup.Item value="text">Text</ToggleGroup.Item>
+          <ToggleGroup.Item value="diagram">Diagram</ToggleGroup.Item>
+        </ToggleGroup.Root>
+      </div>
+      <div class="grid gap-1.5">
+        <Label for="search-mode" class="text-xs text-muted-foreground"
+          >Mode</Label
+        >
+        <Select.Root
+          type="single"
+          value={effectiveMode ?? ""}
+          onValueChange={(v) => (mode = v as SearchMode)}
+          disabled={modes.length <= 1}
+        >
+          <Select.Trigger id="search-mode" size="sm" class="w-32"
+            >{effectiveMode ?? "–"}</Select.Trigger
+          >
+          <Select.Content>
+            {#each modes as m (m)}
+              <Select.Item value={m} label={m}>{m}</Select.Item>
+            {/each}
+          </Select.Content>
+        </Select.Root>
+      </div>
+      {#if data.datasets.length}
+        <div class="grid gap-1.5">
+          <span class="text-xs font-medium text-muted-foreground">Datasets</span
+          >
+          <DatasetChecklist
+            id="search-ds"
+            datasets={data.datasets}
+            value={datasets}
+            onchange={(v) => (datasets = v)}
+          />
+        </div>
+      {/if}
+    </div>
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
+      <Textarea
+        bind:value={query}
+        onkeydown={onKeydown}
+        rows={queryType === "diagram" ? 6 : 2}
+        aria-label="Query"
+        placeholder={queryType === "text"
+          ? target === "specifications"
+            ? "e.g. online shop with recommendations and payment"
+            : "Describe the architecture you are looking for"
+          : "@startuml\n[Web Client] --( Order_I\n[Order Manager] -- Order_I\n@enduml"}
+        class="min-h-10 flex-1 resize-y {queryType === 'diagram'
+          ? 'font-mono text-xs'
+          : 'text-sm'}"
+      />
+      <Button type="submit" class="gap-1.5" disabled={!query.trim() || loading}>
+        <SearchIcon class="size-4" /> Search
+      </Button>
+    </div>
+  </form>
+
+  {#if error}
+    <Alert.Root variant="destructive">
+      <Alert.Title>Search failed</Alert.Title>
+      <Alert.Description>{error}</Alert.Description>
+    </Alert.Root>
+  {/if}
+
+  {#if loading}
+    <div class="grid gap-2">
+      {#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-16" />{/each}
+    </div>
+  {:else if result}
+    <div
+      class="flex items-center justify-between text-xs text-muted-foreground"
+    >
+      <span>
+        {result.total} result{result.total === 1 ? "" : "s"} · {result.mode}
+        {#if result.index_version}· index {result.index_version}{/if}
+      </span>
+      <span>Page {result.page} of {totalPages}</span>
+    </div>
+    {#if result.hits.length === 0}
+      <p class="text-sm text-muted-foreground">No results.</p>
+    {:else}
+      <ol class="grid gap-2" start={(result.page - 1) * result.page_size + 1}>
+        {#each result.hits as hit (hit.id)}
+          <li>
+            <button
+              type="button"
+              class="grid w-full gap-1 rounded-lg border p-3 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              onclick={() => openHit(hit)}
+            >
+              <span class="flex items-start justify-between gap-3">
+                <span class="min-w-0">
+                  <span class="font-medium">{hit.title}</span>
+                  <span class="ml-2 inline-flex gap-1 align-middle">
+                    <Badge variant="outline" class="text-[10px]"
+                      >{datasetTitle(hit.dataset)}</Badge
+                    >
+                    {#if (hit.alternatives?.length ?? 0) > 1}
+                      <Badge variant="secondary" class="text-[10px]"
+                        >{hit.alternatives?.length} diagrams</Badge
+                      >
+                    {/if}
+                  </span>
+                </span>
+                <span
+                  class="shrink-0 font-mono text-sm tabular-nums"
+                  title="Similarity score"
+                >
+                  {hit.score.toFixed(3)}
+                </span>
+              </span>
+              {#if hit.snippet}
+                <span
+                  class="line-clamp-3 text-sm text-muted-foreground [&_mark]:rounded-sm [&_mark]:bg-yellow-200/70 [&_mark]:px-0.5 [&_mark]:text-foreground dark:[&_mark]:bg-yellow-700/60"
+                >
+                  <!-- Escaped by safeSnippet: only <mark> highlights survive. -->
+                  <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                  {@html safeSnippet(hit.snippet)}
+                </span>
+              {/if}
+            </button>
+          </li>
+        {/each}
+      </ol>
+      {#if totalPages > 1}
+        <nav
+          class="flex items-center justify-center gap-2"
+          aria-label="Pagination"
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={result.page <= 1}
+            onclick={() => search(result!.page - 1)}
+          >
+            <ChevronLeftIcon class="size-4" /> Previous
+          </Button>
+          <span class="text-sm tabular-nums">{result.page} / {totalPages}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={result.page >= totalPages}
+            onclick={() => search(result!.page + 1)}
+          >
+            Next <ChevronRightIcon class="size-4" />
+          </Button>
+        </nav>
+      {/if}
+    {/if}
+  {:else}
+    <p class="text-sm text-muted-foreground">
+      Search the dataset specifications and their expert diagrams, by text or by
+      diagram (cross-modal).
+    </p>
+  {/if}
+</div>
+
+<ItemViewerDialog
+  bind:open={viewerOpen}
+  bind:selected={viewerSelected}
+  title={viewerItem?.title ?? "Loading…"}
+  subtitle={viewerItem
+    ? `${viewerItem.item_id} · ${datasetTitle(viewerItem.dataset)}`
+    : undefined}
+  specification={viewerItem?.specification ?? ""}
+  diagrams={(viewerItem?.diagrams ?? []).map((d) => ({
+    id: d.diagram_id,
+    label: d.diagram_id,
+    content: d.content,
+  }))}
+  loading={viewerLoading}
+  error={viewerError}
+>
+  {#snippet actions()}
+    <Button size="sm" variant="outline" class="gap-1.5" onclick={evaluateItem}>
+      <ScaleIcon class="size-4" /> Open in Evaluate
+    </Button>
+  {/snippet}
+</ItemViewerDialog>
