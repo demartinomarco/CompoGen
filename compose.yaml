@@ -105,20 +105,19 @@ services:
       context: ./frontend
       dockerfile: ../Docker/web/Dockerfile
       network: ${COMPOGEN_BUILD_NETWORK:-default}
-      args:
-        # Inlined at build time ($env/static/private).
-        DIAGRAM_API_URL: http://api:8000
-        PUBLIC_GITHUB_URL: ${PUBLIC_GITHUB_URL:-}
-        PUBLIC_PROJECT_URL: ${PUBLIC_PROJECT_URL:-}
-        PUBLIC_DOCS_URL: ${PUBLIC_DOCS_URL:-}
     restart: unless-stopped
     ports:
       - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:3000"
     environment:
-      DIAGRAM_API_URL: http://api:8000
+      # Read at run time ($env/dynamic). The BFF proxies /api/v1/* to the gateway and overwrites
+      # X-Forwarded-For with the client address (the api trusts it, see FORWARDED_ALLOW_IPS).
       API_URL: http://api:8000
       PLANTUML_SERVER_URL: http://plantuml:8080
-      MOCK_API: ${MOCK_API:-false}
+      # Never the built-in mock gateway in the stack (MOCK_API in .env is for `npm run dev`).
+      MOCK_API: "0"
+      # Secure flag of the session cookie (default on). Set 0 only for plain-HTTP access from a host
+      # other than localhost.
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-}
       PUBLIC_GITHUB_URL: ${PUBLIC_GITHUB_URL:-}
       PUBLIC_PROJECT_URL: ${PUBLIC_PROJECT_URL:-}
       PUBLIC_DOCS_URL: ${PUBLIC_DOCS_URL:-}

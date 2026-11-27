@@ -61,7 +61,8 @@ documented list. What matters for Docker:
 | `RETRIEVAL_EMBEDDING_MODEL`, `GENERATION_SEARCH_SERVICE_URL` | generation (M1): retrieval embedding model; an empty `GENERATION_SEARCH_SERVICE_URL` switches generation to in-process retrieval |
 | `COMPOGEN_CODE_VERSION` | code version baked into the Python images (build arg; `make` passes the commit sha, default `unknown`) |
 | `PUBLIC_GITHUB_URL`, `PUBLIC_PROJECT_URL`, `PUBLIC_DOCS_URL` | top-bar links (empty = disabled) |
-| `WEB_BIND_ADDRESS`, `WEB_PORT`, `WEB_ORIGIN` | where `web` is published and its public URL (adapter-node `ORIGIN`) |
+| `WEB_BIND_ADDRESS`, `WEB_PORT`, `WEB_ORIGIN` | where `web` is published and its public URL (adapter-node `ORIGIN`, default `http://localhost:$WEB_PORT`) |
+| `SESSION_COOKIE_SECURE` | Secure flag of the web session cookie (default on; `0` only for plain HTTP on a non-localhost host) |
 | `ELASTICSEARCH_HEAP` | Elasticsearch JVM heap (default `512m`) |
 | `ELASTICSEARCH_DISK_THRESHOLD_ENABLED` | Elasticsearch disk watermarks (default `true`; `false` keeps a dev node writable on a nearly full disk) |
 | `COMPOGEN_IMAGE_PREFIX`, `COMPOGEN_IMAGE_TAG` | image names: `<prefix>/<service>:<tag>` |
@@ -74,10 +75,12 @@ Service-to-service URLs are **fixed in compose** (`API_URL=http://api:8000`,
 running the services outside Docker. A new variable a service needs must be added to the `x-backend-env`
 block of `compose.yaml` (and documented in `.env.example`).
 
-The web image is built with `DIAGRAM_API_URL=http://api:8000` as a build argument because the current
-frontend imports it from `$env/static/private` (inlined at build time). The `PUBLIC_*` links are passed both
-as build arguments and at run time, so they work with `$env/static/public` and `$env/dynamic/public`;
-after changing a static one, rebuild `web`.
+The web app reads its configuration at run time (`$env/dynamic/*`: `API_URL`, `PLANTUML_SERVER_URL`,
+`MOCK_API` (always `0` in compose), `PUBLIC_*`, `SESSION_COOKIE_SECURE`, `ORIGIN`), so the image has no
+build arguments; restart `web` after changing them. Its BFF proxies `/api/v1/*` to the gateway with the
+session cookie and overwrites `X-Forwarded-For` with the client address (adapter-node
+`getClientAddress()`, i.e. the socket peer). Behind a reverse proxy, set adapter-node's `ADDRESS_HEADER` /
+`XFF_DEPTH` on `web`, otherwise every user shares the proxy's anonymous rate limit.
 
 ## LLM endpoint: external (default) or bundled
 
@@ -160,7 +163,7 @@ docker compose -f compose.yaml -f Docker/compose.local-llm.yaml -f Docker/compos
     `GENERATION_REQUIREMENT_GROUPS="generation evaluation"` and
     `GENERATION_PIP_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cpu`.
 - `web`: Node 24 slim, `npm ci` → `npm run build` → runtime with the production `node_modules` and
-  `build/`, user `node`, `node build` on port 3000.
+  `build/`, user `node`, `node build` on port 3000, healthcheck `GET /health`.
 - `llm`: see above.
 
 Building one image without compose:
