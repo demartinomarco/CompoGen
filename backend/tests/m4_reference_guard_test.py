@@ -236,3 +236,37 @@ def test_nothing_from_excluded_items_reaches_the_llm(services) -> None:  # noqa:
     assert "expert_median" not in received
     assert "compogen/hidden_context" not in received and "exclude_item_ids" not in received
     assert _diagram(OTHER_ITEM, "rename").lower() not in received  # the user's reference is never echoed
+
+
+# --- the judge's hardcoded few-shots are the expert diagrams of some items ------------------------------
+
+
+def test_judge_few_shot_ids_come_from_the_file() -> None:
+    from uml_generator.evaluation_api.judge_few_shots import judge_few_shot_item_ids
+    assert judge_few_shot_item_ids() == {
+        "se2_exams_20210624", "se2_exams_20220907", "se2_exams_20240719"}
+
+
+def test_judge_is_not_requested_for_a_few_shot_target(services, monkeypatch) -> None:  # noqa: F811
+    from uml_generator.evaluation_api import engine as eval_engine_module
+    requested: list[list[str]] = []
+    original = eval_engine_module.EvaluationEngine.evaluate
+
+    def spy(self, request, *args, **kwargs):
+        requested.append([str(getattr(m, "value", m)) for m in request.metrics])
+        return original(self, request, *args, **kwargs)
+
+    monkeypatch.setattr(eval_engine_module.EvaluationEngine, "evaluate", spy, raising=False)
+    metrics = ["syntax", "llm_judge_spec", "llm_judge_reference"]
+    blocked = call("evaluate_diagram", {"diagram": DIAGRAM, "metrics": metrics},
+                   {"exclude_item_ids": ["se2_exams/20220907"]})
+    assert [i["metric"] for i in blocked["ignored_metrics"]] == ["llm_judge_spec", "llm_judge_reference"]
+    assert {i["reason"] for i in blocked["ignored_metrics"]} == {"not available for this specification"}
+    assert "20220907" not in json.dumps(blocked)
+    assert [r["metric"] for r in blocked["results"]] == ["syntax"]
+    assert not any("llm_judge" in m for call_ in requested for m in call_)
+
+    other = call("evaluate_diagram", {"diagram": DIAGRAM, "metrics": ["llm_judge_spec"]},
+                 {"exclude_item_ids": [ITEM]})
+    assert [r["metric"] for r in other["results"]] == ["llm_judge_spec"]
+    assert "ignored_metrics" not in other

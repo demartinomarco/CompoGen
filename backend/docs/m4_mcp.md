@@ -162,6 +162,16 @@ New violation rule: `agentic_tools_known` (`agentic.tools` ⊆ the agent tool id
 
 ## Decisions
 
+### The LLM judge is off for the judge's few-shot items
+
+The judge prompt (unchanged, ICSA) always contains three hardcoded few-shot examples, each with the specification
+and expert diagram of a dataset item. When any excluded item of the generation is one of them, the judge would see
+the expected answer, so `evaluate_diagram` does not request `llm_judge_spec` / `llm_judge_reference`; they are
+listed in `ignored_metrics` with the generic reason "not available for this specification" (no hint about why or
+which item). Other metrics run normally. The set comes from `evaluation_api.judge_few_shots.judge_few_shot_item_ids()`,
+derived at runtime by matching the few-shot diagrams against the dataset store (cached); if it cannot be
+determined the judge metrics are dropped (fail closed). The human-facing evaluation service and UI are unchanged.
+
 ### The agent compares only against user-provided diagrams
 
 `evaluate_diagram` has no reference argument. Extrinsic metrics run only against the diagram the user attached

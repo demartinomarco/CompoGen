@@ -272,6 +272,24 @@ def user_reference(hidden: AgentHiddenContext) -> str | None:
     return hidden.reference_diagram
 
 
+JUDGE_METRICS = frozenset({MetricId.LLM_JUDGE_SPEC, MetricId.LLM_JUDGE_REFERENCE})
+UNAVAILABLE_REASON = "not available for this specification"
+
+
+def _judge_blocked(hidden: AgentHiddenContext) -> bool:
+    """True when the judge must not run: its prompt hardcodes the specification and expert diagram of some
+    dataset items, so it is off if the target (or any excluded item) is one of them. Fails closed."""
+    excluded = _excluded(hidden)
+    if not excluded:
+        return False
+    try:
+        from uml_generator.evaluation_api.judge_few_shots import judge_few_shot_item_ids
+        return bool(excluded & judge_few_shot_item_ids())
+    except Exception as exc:  # noqa: BLE001 - e.g. dataset store unavailable
+        logger.warning("judge few-shot check failed (%s); judge metrics are not used", type(exc).__name__)
+        return True
+
+
 async def evaluate_diagram(
     hidden: AgentHiddenContext, diagram: str, metrics: list[str] | None = None,
 ) -> dict[str, Any]:
@@ -296,9 +314,12 @@ async def evaluate_diagram(
                 ignored.append({"metric": name, "reason": "not allowed for this generation"})
             else:
                 requested.append(metric)
+    judge_blocked = _judge_blocked(hidden)
     selected: list[str] = []
     for metric in requested:
-        if METRICS[metric].needs_reference and not has_reference:
+        if judge_blocked and metric in JUDGE_METRICS:
+            ignored.append({"metric": metric.value, "reason": UNAVAILABLE_REASON})
+        elif METRICS[metric].needs_reference and not has_reference:
             ignored.append({"metric": metric.value, "reason": NO_REFERENCE_REASON})
         else:
             selected.append(metric.value)
