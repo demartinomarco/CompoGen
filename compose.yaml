@@ -173,8 +173,8 @@ services:
       <<: *python-build
       dockerfile: ../Docker/generation/Dockerfile
       args:
-        # generation.txt includes the MCP client of the agentic tools (M4); the evaluation group is only
-        # needed with AGENTIC_TOOL_BACKEND=inprocess.
+        # generation.txt includes the MCP client of the agentic tools (M4). AGENTIC_TOOL_BACKEND=inprocess
+        # is refused by the service (not leak-safe; offline CLI only).
         REQUIREMENT_GROUPS: ${GENERATION_REQUIREMENT_GROUPS:-generation}
         PIP_EXTRA_INDEX_URL: ${GENERATION_PIP_EXTRA_INDEX_URL:-}
         COMPOGEN_CODE_VERSION: ${COMPOGEN_CODE_VERSION:-unknown}

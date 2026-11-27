@@ -158,8 +158,9 @@ Agentic generation calls the MCP tools of the `mcp` service (`search_specificati
 same `tool_specs()` / `execute()` interface as the in-process `DiagramToolProvider`. The generation
 service sends a hidden context in the MCP request `_meta` (excluded items = `excluded_item_ids`, the target
 specification, the record id as session id, `agentic.metrics`), so it never appears in the tool schemas.
-`AGENTIC_TOOL_BACKEND=mcp|inprocess` selects the backend (service default `mcp` via `MCP_SERVICE_URL`;
-offline CLI runs default to in-process). The agentic branch of `base.jinja` describes the tools; prompts
+`AGENTIC_TOOL_BACKEND=mcp|inprocess` selects the backend (the service only accepts `mcp`, via
+`MCP_SERVICE_URL`, and refuses `inprocess` at startup; offline CLI runs default to in-process, with a
+warning that those tools compare against the target's own diagram). The agentic branch of `base.jinja` describes the tools; prompts
 with agentic mode off are unchanged. Details: `m4_mcp.md`.
 
 ### Record contents
@@ -189,7 +190,7 @@ Every field of the record is filled:
 | `SEARCH_SERVICE_URL` | Use the search service for retrieval. Unset: in-process. |
 | `RETRIEVAL_EMBEDDING_MODEL` | Embedding model for in-process semantic retrieval. Default: the catalog's embedding default. |
 | `COMPOGEN_CODE_VERSION` | Code version stored in records (set it in Docker images, which have no git). |
-| `AGENTIC_TOOL_BACKEND`, `MCP_SERVICE_URL` | Agentic tools: `mcp` (default in the service, endpoint `MCP_SERVICE_URL`) or `inprocess` (M4). |
+| `AGENTIC_TOOL_BACKEND`, `MCP_SERVICE_URL` | Agentic tools: `mcp` (the service default and only accepted value, endpoint `MCP_SERVICE_URL`) or `inprocess` (offline CLI only; refused by the services, M4). |
 
 ## Tests
 

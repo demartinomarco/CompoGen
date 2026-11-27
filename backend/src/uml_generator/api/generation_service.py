@@ -44,7 +44,7 @@ from uml_generator.inference.generation_executor import (
     AgenticGenerationExecutor,
     PreparedPrompt,
 )
-from uml_generator.inference.mcp_tool_provider import tool_provider_from_env
+from uml_generator.inference.mcp_tool_provider import require_service_tool_backend, tool_provider_from_env
 from uml_generator.inference.provider_registry import ProviderRegistry
 from uml_generator.inference.streaming import collect_generation_stream
 from uml_generator.prompts.builders import (
@@ -101,16 +101,17 @@ class GenerationService:
             A fully initialized GenerationService instance.
         """
         load_project_env()
+        require_service_tool_backend()
 
         template_root = Path("./resources/prompt/generation")
         dataset_store = get_dataset_store()
 
         registry = cls._create_provider_registry()
 
-        # Agentic tools: the MCP server (MCP_SERVICE_URL) by default; AGENTIC_TOOL_BACKEND=inprocess
-        # keeps the in-process tools (they need the evaluation group and embed through the remote endpoint).
+        # Agentic tools: the MCP server (MCP_SERVICE_URL). AGENTIC_TOOL_BACKEND=inprocess is refused here
+        # (services): the in-process tools compare against the target's own diagram (offline CLI only).
         def tool_provider() -> Any:
-            return tool_provider_from_env("mcp", embedder_factory=get_remote_embedding)
+            return tool_provider_from_env("mcp", embedder_factory=get_remote_embedding, allow_inprocess=False)
 
         text_executor = AgenticGenerationExecutor(
             dataset_store=dataset_store,

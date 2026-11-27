@@ -10,8 +10,9 @@ the session id, the allowed metrics and the user's reference diagram (if any). T
 beyond a tool's schema are dropped before forwarding.
 
 Backend selection (``tool_provider_from_env``): ``AGENTIC_TOOL_BACKEND=mcp|inprocess``. The generation
-service defaults to ``mcp`` (``MCP_SERVICE_URL``); offline CLI runs default to the in-process
-``DiagramToolProvider``.
+service defaults to ``mcp`` (``MCP_SERVICE_URL``) and refuses ``inprocess`` (fail fast at startup:
+the in-process tools compare against the target's own diagram, not leak-safe); offline CLI runs default to
+the in-process ``DiagramToolProvider`` and log a warning.
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ import asyncio
 import concurrent.futures
 import contextlib
 import json
+import logging
 import os
 import threading
 import time
@@ -29,6 +31,8 @@ from uml_generator.domains.contracts.agent import HIDDEN_CONTEXT_META_KEY, Agent
 from uml_generator.domains.inference import ToolResult, ToolSpec
 from uml_generator.env import redact
 from uml_generator.inference.diagram_tools.context import DiagramToolContext
+
+logger = logging.getLogger(__name__)
 
 AGENTIC_TOOL_BACKEND_VARIABLE = "AGENTIC_TOOL_BACKEND"
 MCP_SERVICE_URL_VARIABLE = "MCP_SERVICE_URL"
@@ -201,12 +205,44 @@ class McpToolProvider:
         return parsed if isinstance(parsed, dict) else {"ok": True, "result": parsed}
 
 
-def tool_provider_from_env(default: str = "inprocess", embedder_factory: Any = None) -> Any:
-    """The agentic tool provider selected by ``AGENTIC_TOOL_BACKEND`` (``mcp`` or ``inprocess``)."""
-    backend = (os.environ.get(AGENTIC_TOOL_BACKEND_VARIABLE) or default).strip().lower()
+INPROCESS_WARNING = (
+    "AGENTIC_TOOL_BACKEND=inprocess: the in-process agent tools compare candidates against the target's own "
+    "expert diagram (by design, for offline CLI experiments). This is NOT leak-safe; the services refuse it."
+)
+SERVICE_INPROCESS_ERROR = (
+    "AGENTIC_TOOL_BACKEND=inprocess is not allowed in the services: the in-process agent tools compare "
+    "against the target's own diagram (not leak-safe). Use AGENTIC_TOOL_BACKEND=mcp (default) with "
+    "MCP_SERVICE_URL; the in-process backend is for offline CLI runs only."
+)
+_warned_inprocess = False
+
+
+def selected_backend(default: str) -> str:
+    return (os.environ.get(AGENTIC_TOOL_BACKEND_VARIABLE) or default).strip().lower()
+
+
+def require_service_tool_backend() -> None:
+    """Fail fast in the services (startup) when the in-process backend is configured."""
+    if selected_backend("mcp") == "inprocess":
+        raise RuntimeError(SERVICE_INPROCESS_ERROR)
+
+
+def tool_provider_from_env(
+    default: str = "inprocess", embedder_factory: Any = None, *, allow_inprocess: bool = True,
+) -> Any:
+    """The agentic tool provider selected by ``AGENTIC_TOOL_BACKEND`` (``mcp`` or ``inprocess``).
+
+    ``allow_inprocess=False`` (services) refuses the in-process backend; offline runs get a warning."""
+    global _warned_inprocess
+    backend = selected_backend(default)
     if backend == "mcp":
         return McpToolProvider(os.environ.get(MCP_SERVICE_URL_VARIABLE) or None)
     if backend == "inprocess":
+        if not allow_inprocess:
+            raise RuntimeError(SERVICE_INPROCESS_ERROR)
+        if not _warned_inprocess:
+            logger.warning(INPROCESS_WARNING)
+            _warned_inprocess = True
         from uml_generator.inference.diagram_tools.registry import DiagramToolProvider
 
         return DiagramToolProvider(embedder_factory=embedder_factory)

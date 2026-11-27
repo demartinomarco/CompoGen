@@ -145,14 +145,25 @@ def test_generation_and_mcp_apps_need_no_evaluation_group(module: str) -> None:
     assert result.stdout.strip().splitlines()[-1] == "[]"
 
 
-def test_agentic_tools_of_the_service_embed_remotely(isolated_env: pytest.MonkeyPatch) -> None:
-    isolated_env.setenv("LLAMA_CPP_BASE_URL", "http://llm:8080")
+def test_services_refuse_the_inprocess_tool_backend(isolated_env: pytest.MonkeyPatch, caplog) -> None:
+    """AGENTIC_TOOL_BACKEND=inprocess compares against the target's own diagram: services fail fast (M4)."""
+    from fastapi.testclient import TestClient
+
+    from uml_generator.inference import mcp_tool_provider
+    from uml_generator.services.generation import app as generation_app
+
     isolated_env.setenv("AGENTIC_TOOL_BACKEND", "inprocess")
+    with pytest.raises(RuntimeError, match="not allowed in the services"):
+        GenerationService.create_default()
+    with pytest.raises(RuntimeError, match="not allowed in the services"):
+        with TestClient(generation_app.app):  # the startup (lifespan) check
+            pass
 
-    service = GenerationService.create_default()
-
-    tools = service.chat_executor.tool_provider._tools_by_name
+    # offline CLI runs keep it, with a warning; the in-process tools still embed remotely
     from uml_generator.evalutation.embedding_cache import get_remote_embedding
 
-    assert tools["embedding_similarity_check"]._embedder_factory is get_remote_embedding
-    assert tools["graph_similarity_check"]._embedder_factory is get_remote_embedding
+    isolated_env.setattr(mcp_tool_provider, "_warned_inprocess", False)
+    with caplog.at_level("WARNING"):
+        provider = mcp_tool_provider.tool_provider_from_env(embedder_factory=get_remote_embedding)
+    assert "NOT leak-safe" in caplog.text
+    assert provider._tools_by_name["embedding_similarity_check"]._embedder_factory is get_remote_embedding

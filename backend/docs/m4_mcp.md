@@ -83,9 +83,13 @@ How it is enforced:
   - runs each async MCP call with `asyncio.run`, or in a helper thread when a loop is already running;
   - appends its own tool-use instructions to the last user message.
 - `AGENTIC_TOOL_BACKEND`: `mcp` or `inprocess`.
-  - `GenerationService.create_default()` defaults to `mcp` (`MCP_SERVICE_URL`).
+  - Services: `GenerationService.create_default()` uses `mcp` (`MCP_SERVICE_URL`) and **refuses
+    `inprocess`** (`RuntimeError`); the generation app checks it at startup (lifespan), so a misconfigured
+    container fails fast with a clear error. The legacy gateway (`api/app.py`) builds the same service and
+    fails the same way.
   - A bare executor (CLI) defaults to `inprocess`, which keeps the old `DiagramToolProvider` and needs the
-    evaluation group.
+    evaluation group. It logs a warning once: these tools compare against the target's own expert diagram
+    (by design, for offline experiments), so they are not leak-safe.
 - The provider tool loops (`inference/clients/*`) are unchanged. The output selection in
   `AgenticRunState.finish` (`agentic_tools.py`) picks the rule set: once an MCP tool is called,
   `select_mcp_agentic_output` (`inference/output_selection.py`): final answer if it contains a diagram

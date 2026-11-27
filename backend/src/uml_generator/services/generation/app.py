@@ -11,9 +11,10 @@ Run: ``uvicorn uml_generator.services.generation.app:app``.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import threading
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from typing import Any
 
 from fastapi import Depends, HTTPException, Request
@@ -30,6 +31,8 @@ from uml_generator.domains.contracts.generation import (
     SuggestNameResponse,
 )
 from uml_generator.domains.contracts.issues import ConstraintViolationResponse
+from uml_generator.env import load_project_env
+from uml_generator.inference.mcp_tool_provider import require_service_tool_backend
 from uml_generator.services.common import create_service_app, get_model_catalog
 from uml_generator.services.generation.engine import GenerationEngine, GenerationFailed, redact
 
@@ -38,6 +41,17 @@ app = create_service_app(
     title="CompoGen generation service",
     description="Few-shot / CoT / RAG prompting, direct and agentic generation, name suggestion.",
 )
+
+
+@contextlib.asynccontextmanager
+async def lifespan(_app: Any) -> AsyncIterator[None]:
+    """Fail fast: the service refuses ``AGENTIC_TOOL_BACKEND=inprocess`` (not leak-safe, CLI only)."""
+    load_project_env()
+    require_service_tool_backend()
+    yield
+
+
+app.router.lifespan_context = lifespan
 
 _ENGINE: GenerationEngine | None = None
 _ENGINE_LOCK = threading.Lock()
