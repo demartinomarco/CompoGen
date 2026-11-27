@@ -257,3 +257,148 @@ class SuggestNameRequest(ContractModel):
 
 class SuggestNameResponse(ContractModel):
     name: str
+
+
+# --------------------------------------------------------------------------------------------------
+# SSE stream of POST /v1/generate (Accept: text/event-stream)
+# --------------------------------------------------------------------------------------------------
+#
+# Every event is sent as
+#
+#     id: <sequence number>
+#     event: <type>
+#     data: {"type": "<type>", "data": {...}}
+#
+# The JSON envelope `{type, data}` is the one of the legacy NDJSON stream of `uml_generator.api.app`
+# (`POST /v1/diagrams/generate`), and `thinking`, `tool_call`, `tool_result`, `output` and `error` keep
+# its `data` fields, so the frontend reducer (`generation-stream.ts`) handles them unchanged.
+# Differences from the legacy stream:
+# - `messages` is replaced by `status` with `stage = "prompt"` (`data.messages` / `data.prompt_text`);
+# - `metadata` and `done` are replaced by the terminal `record` event (full `GenerationRecord`, including
+#   token usage and stop reason). A stream always ends with exactly one `record` or `error` event.
+# - new `status` stages report the resolved config, the selected examples and the start of generation.
+
+
+class StreamEventType(str, Enum):
+    STATUS = "status"
+    THINKING = "thinking"
+    TOOL_CALL = "tool_call"
+    TOOL_RESULT = "tool_result"
+    OUTPUT = "output"
+    RECORD = "record"
+    ERROR = "error"
+
+
+class StatusStage(str, Enum):
+    RESOLVED = "resolved"
+    """Constraints applied: `data.config` (resolved request), `data.adjustments`, `data.excluded_item_ids`."""
+    EXAMPLES = "examples"
+    """Examples selected: `data.examples`, `data.excluded_item_ids`."""
+    PROMPT = "prompt"
+    """Prompt built: `data.messages` (chat; for text, one user message with the prompt) and `data.prompt_text`."""
+    GENERATING = "generating"
+    """The model call started."""
+
+
+class StatusData(ContractModel):
+    stage: StatusStage
+    message: str
+    config: GenerationRequest | None = None
+    adjustments: list[Adjustment] | None = None
+    examples: list[ExampleUsed] | None = None
+    excluded_item_ids: list[str] | None = None
+    messages: list[dict[str, Any]] | None = None
+    prompt_text: str | None = None
+
+
+class ThinkingData(ContractModel):
+    content: str
+    kind: Literal["intermediate"] | None = None
+    timestamp: str | None = None
+
+
+class ToolCallContent(ContractModel):
+    id: str
+    name: str
+    parameters: dict[str, Any] = Field(default_factory=dict)
+
+
+class ToolCallData(ContractModel):
+    content: ToolCallContent
+    kind: Literal["intermediate"] | None = None
+    timestamp: str | None = None
+
+
+class ToolResultContent(ContractModel):
+    callId: str
+    name: str
+    success: bool = True
+    response: Any = None
+
+
+class ToolResultData(ContractModel):
+    content: ToolResultContent
+    kind: Literal["intermediate"] | None = None
+    timestamp: str | None = None
+
+
+class OutputData(ContractModel):
+    content: str
+    kind: Literal["result", "intermediate"] = "result"
+    best_effort: bool = False
+    source: str | None = None
+    duration: int | None = None
+    timestamp: str | None = None
+
+
+class RecordData(ContractModel):
+    record: GenerationRecord
+
+
+class ErrorData(ContractModel):
+    error_type: str
+    message: str
+    detail: Any = None
+    status_code: int | None = Field(default=None, description="HTTP status the JSON route would return.")
+
+
+class StatusEvent(ContractModel):
+    type: Literal["status"] = "status"
+    data: StatusData
+
+
+class ThinkingEvent(ContractModel):
+    type: Literal["thinking"] = "thinking"
+    data: ThinkingData
+
+
+class ToolCallEvent(ContractModel):
+    type: Literal["tool_call"] = "tool_call"
+    data: ToolCallData
+
+
+class ToolResultEvent(ContractModel):
+    type: Literal["tool_result"] = "tool_result"
+    data: ToolResultData
+
+
+class OutputEvent(ContractModel):
+    type: Literal["output"] = "output"
+    data: OutputData
+
+
+class RecordEvent(ContractModel):
+    type: Literal["record"] = "record"
+    data: RecordData
+
+
+class ErrorEvent(ContractModel):
+    type: Literal["error"] = "error"
+    data: ErrorData
+
+
+GenerationEvent = Annotated[
+    Union[StatusEvent, ThinkingEvent, ToolCallEvent, ToolResultEvent, OutputEvent, RecordEvent, ErrorEvent],
+    Field(discriminator="type"),
+]
+"""One SSE event of `POST /v1/generate` (see the comment block above for the wire format)."""
