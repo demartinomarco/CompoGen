@@ -5,7 +5,7 @@
 # Same layout as Docker/api/Dockerfile, plus:
 # - torch comes from the PyTorch CPU index (no CUDA wheels; graph similarity only does CPU matrix work);
 # - isographs is a git dependency, built into a wheel in the `deps` stage (git never reaches the runtime);
-# - the ICSA calibration tables are extracted from results.tar.gz into /app/results (M3 registry);
+# - no calibration files: the calibration sets ship as package data (uml_generator/data/calibration_*.json);
 # - a build-time check that CodeBLEU's tree-sitter grammar loads. The grammars ship as wheels
 #   (tree-sitter-python) and the code uses no NLTK data, so nothing is downloaded at build or run time.
 # No model weights: embeddings and LLM judges go through the remote endpoint (PLAN rule 10).
@@ -35,14 +35,6 @@ RUN --mount=type=bind,source=requirements,target=/tmp/requirements \
       pip wheel --wheel-dir /wheels -r /tmp/requirements/core.txt -r /tmp/requirements/api.txt $args; \
     fi
 
-# --- calibration tables from the replication archive --------------------------------------------------
-FROM python-base AS results
-RUN --mount=type=bind,source=results.tar.gz,target=/tmp/results.tar.gz \
-    mkdir -p /results && tar -xzf /tmp/results.tar.gz -C / \
-      --wildcards 'results/evaluation/calibration_*.csv' \
-      results/icsa2027/calibration_selection.csv \
-      results/generation/eval_heuristics_groundtruth.csv
-
 # --- runtime -------------------------------------------------------------------------------------------
 FROM python-base
 RUN --mount=type=bind,from=deps,source=/wheels,target=/wheels \
@@ -55,7 +47,6 @@ RUN python -c "from codebleu import calc_codebleu; calc_codebleu(['def f(x):\n  
 
 COPY resources/prompt /app/resources/prompt
 COPY resources/data /app/resources/data
-COPY --from=results /results /app/results
 
 # Code version recorded with generations (images have no .git checkout), e.g. the commit sha passed
 # by compose. Declared last so a new value only rebuilds this layer.

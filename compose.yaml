@@ -199,6 +199,9 @@ services:
     environment:
       <<: *backend-env
       EMBEDDING_CACHE_PATH: /data/embedding-cache/evaluation.sqlite
+      # Per-metric time budget and graph-similarity worker processes (default half the CPUs, max 8).
+      COMPOGEN_EVAL_METRIC_TIMEOUT_SECONDS: ${COMPOGEN_EVAL_METRIC_TIMEOUT_SECONDS:-}
+      COMPOGEN_EVAL_GRAPH_WORKERS: ${COMPOGEN_EVAL_GRAPH_WORKERS:-}
     volumes:
       - embedding-cache:/data/embedding-cache
 
@@ -249,7 +252,7 @@ services:
       - uml_generator.tools.gateway_seed           # datasets, items, diagrams (M5)
       # No gateway_create_admin step: it needs --username and an interactive / stdin password.
       # gateway_migrate already creates ADMIN_USERNAME / ADMIN_PASSWORD when no admin exists.
-      - uml_generator.tools.import_calibrations    # calibration registry, if M3 provides it (placeholder)
+      - uml_generator.tools.import_calibrations    # checks the packaged calibration sets (M3; fails if none)
     environment:
       <<: [*backend-env, *gateway-env]
     volumes:

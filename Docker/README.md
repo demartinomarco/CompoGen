@@ -156,10 +156,9 @@ docker compose -f compose.yaml -f Docker/compose.local-llm.yaml -f Docker/compos
     A Dockerfile's `REQUIREMENT_GROUPS` build argument takes any list of `backend/requirements/*.txt`
     names.
   - search: torch from the PyTorch CPU index too (structural re-rank with `isographs`).
-  - evaluation: torch from the PyTorch CPU index (no CUDA wheels), the ICSA calibration tables
-    extracted from `backend/results.tar.gz` into `/app/results` (`results/evaluation/calibration_*.csv`,
-    `results/icsa2027/calibration_selection.csv`, `results/generation/eval_heuristics_groundtruth.csv`),
-    and a build-time CodeBLEU check. The tree-sitter grammar ships as a wheel and the service code uses
+  - evaluation: torch from the PyTorch CPU index (no CUDA wheels) and a build-time CodeBLEU check. The
+    calibration sets ship as package data (`uml_generator/data/calibration_*.json`), so no results files
+    are copied. `COMPOGEN_EVAL_METRIC_TIMEOUT_SECONDS` / `COMPOGEN_EVAL_GRAPH_WORKERS` tune the service. The tree-sitter grammar ships as a wheel and the service code uses
     no NLTK data, so nothing is downloaded at build or run time.
   - generation with the in-process agentic tools (until M4 moves them behind MCP): set
     `GENERATION_REQUIREMENT_GROUPS="generation evaluation"` and
@@ -188,7 +187,7 @@ Two one-shot services run on every `docker compose up` and exit:
 
 | Job | Image | Steps (`python -m …`, in order) | Provided by |
 |---|---|---|---|
-| `init-db` | api | `uml_generator.tools.gateway_migrate` (Alembic `upgrade head`, then the default admin from `ADMIN_USERNAME` / `ADMIN_PASSWORD` if no admin exists), `gateway_seed` (datasets, items, diagrams), `import_calibrations` (placeholder for an M3 calibration import) | M5, M3 |
+| `init-db` | api | `uml_generator.tools.gateway_migrate` (Alembic `upgrade head`, then the default admin from `ADMIN_USERNAME` / `ADMIN_PASSWORD` if no admin exists), `gateway_seed` (datasets, items, diagrams), `import_calibrations` (checks the packaged calibration sets; fails if there are none) | M5, M3 |
 | `init-search` | search | `uml_generator.tools.build_search_index` | M2 |
 
 [`init/run-steps.sh`](init/run-steps.sh) (mounted into the containers) runs each module that exists in

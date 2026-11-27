@@ -7,7 +7,6 @@
 !src/
 !resources/prompt/
 !resources/data/
-!results.tar.gz
 **/__pycache__
 **/*.pyc
 **/*.egg-info
