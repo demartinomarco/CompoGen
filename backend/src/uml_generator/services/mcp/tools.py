@@ -113,6 +113,16 @@ def strip_fences(diagram: str) -> str:
     return (blocks[-1] if blocks else diagram).strip()
 
 
+def canonical_item_id(item_id: str) -> str:
+    """The API form of an item id: the evaluation service also resolves the store key ``<dataset>/<item>``
+    (``evaluation_api.engine.find_item``), which must not bypass the exclusion of ``<dataset>_<item>``."""
+    return item_id.strip().replace("/", "_", 1)
+
+
+def _excluded(hidden: AgentHiddenContext) -> set[str]:
+    return {canonical_item_id(i) for i in hidden.exclude_item_ids}
+
+
 def _error(exc: Exception) -> dict[str, Any]:
     return {"ok": False, "error": redact(str(exc))}
 
@@ -131,16 +141,17 @@ async def _search(
         search_mode = None
     if search_mode not in modes:
         raise ToolError(f"Mode {mode!r} is not available here; allowed: {[m.value for m in modes]}.")
-    excluded = set(hidden.exclude_item_ids)
+    excluded = _excluded(hidden)
     k = _clamp_k(k)
     body = {
         "query": query, "mode": search_mode.value, "datasets": datasets,
-        "exclude_item_ids": sorted(excluded), "page_size": min(50, k + len(excluded)),
+        "exclude_item_ids": sorted(excluded | set(hidden.exclude_item_ids)), "page_size": min(50, k + len(excluded)),
         "with_snippets": False,
     }
     page = await _request("search", hidden, "POST", search_path(target, query_type), json=body)
     # Server-side enforcement: never return an excluded item, whatever the search service did.
-    hits = [h for h in page.get("hits", []) if h.get("item_id") not in excluded][:k]
+    hits = [h for h in page.get("hits", [])
+            if isinstance(h.get("item_id"), str) and canonical_item_id(h["item_id"]) not in excluded][:k]
     return page.get("mode", search_mode.value), hits
 
 
@@ -237,7 +248,7 @@ async def evaluate_diagram(
     hidden: AgentHiddenContext, diagram: str, metrics: list[str] | None = None,
     reference_item_id: str | None = None,
 ) -> dict[str, Any]:
-    if reference_item_id and reference_item_id in set(hidden.exclude_item_ids):
+    if reference_item_id and canonical_item_id(reference_item_id) in _excluded(hidden):
         return {"ok": False, "error": f"Item {reference_item_id!r} cannot be used as a reference "
                 "(excluded for this generation)."}
     allowed = set(hidden.allowed_metrics) if hidden.allowed_metrics is not None else None

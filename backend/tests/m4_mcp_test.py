@@ -152,6 +152,15 @@ def test_evaluate_diagram_refuses_an_excluded_reference(services) -> None:
     refused = call("evaluate_diagram", {"diagram": DIAGRAM, "reference_item_id": ITEM},
                    {"exclude_item_ids": [ITEM]})
     assert refused["ok"] is False and "cannot be used as a reference" in refused["error"]
+    # the evaluation service also resolves the store key <dataset>/<item>: no bypass through it
+    store_key = next(k for k, i in get_dataset_store().items() if i.make_item_id() == ITEM)
+    assert store_key != ITEM
+    refused = call("evaluate_diagram", {"diagram": DIAGRAM, "reference_item_id": f" {store_key}"},
+                   {"exclude_item_ids": [ITEM]})
+    assert refused["ok"] is False and "cannot be used as a reference" in refused["error"]
+    refused = call("evaluate_diagram", {"diagram": DIAGRAM, "reference_item_id": ITEM},
+                   {"exclude_item_ids": [store_key]})
+    assert refused["ok"] is False
     other = next(i.make_item_id() for i in get_dataset_store().values() if i.make_item_id() != ITEM)
     allowed = call("evaluate_diagram", {"diagram": DIAGRAM, "metrics": ["codebleu"], "reference_item_id": other},
                    {"exclude_item_ids": [ITEM]})
