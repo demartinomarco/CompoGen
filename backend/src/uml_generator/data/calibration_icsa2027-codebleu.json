@@ -1,0 +1,50 @@
+{
+  "id": "icsa2027-codebleu",
+  "description": "ICSA 2027 CodeBLEU threshold (model-independent; not selected in the paper, F1 < 0.7).",
+  "backend": null,
+  "version": "2026-10-06",
+  "method": "5-fold CV (seed 42) x 500 bootstrap PR-optimal thresholds, median; out-of-fold TPR/FPR",
+  "source": "results/evaluation/calibration_codebleu.csv",
+  "entries": [
+    {
+      "metric": "codebleu",
+      "mode": "extrinsic",
+      "dataset": "all",
+      "threshold": 0.5172730201282167,
+      "tpr": 0.569620253164557,
+      "fpr": 0.3885350318471338,
+      "precision": 0.19736842105263158,
+      "f1": 0.2931596091205212,
+      "accuracy": 0.6054545454545455,
+      "support_positive": 79,
+      "support_negative": 471,
+      "selected": false
+    },
+    {
+      "metric": "codebleu",
+      "mode": "extrinsic",
+      "dataset": "lissa",
+      "threshold": 0.5172730201282167,
+      "tpr": 0.0,
+      "fpr": 0.33333333333333337,
+      "precision": 0.0,
+      "f1": 0.0,
+      "accuracy": 0.5,
+      "support_positive": 1,
+      "support_negative": 3
+    },
+    {
+      "metric": "codebleu",
+      "mode": "extrinsic",
+      "dataset": "se2_exams",
+      "threshold": 0.5172730201282167,
+      "tpr": 0.5769230769230769,
+      "fpr": 0.38888888888888884,
+      "precision": 0.19823788546255505,
+      "f1": 0.29508196721311475,
+      "accuracy": 0.6062271062271062,
+      "support_positive": 78,
+      "support_negative": 468
+    }
+  ]
+}

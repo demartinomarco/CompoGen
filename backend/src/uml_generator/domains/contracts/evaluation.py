@@ -58,6 +58,11 @@ class MetricInfo(ContractModel):
     provisional: bool = Field(
         default=False, description="Shortcut for calibration_status == provisional."
     )
+    calibrated_models: list[str] = Field(
+        default_factory=list,
+        description="Judge / embedding models with a calibration valid for the catalog's backend "
+        "(filled by `GET /v1/metrics`).",
+    )
 
 
 METRICS: dict[MetricId, MetricInfo] = {
@@ -139,6 +144,31 @@ DEFAULT_HEURISTICS: tuple[str, ...] = (
 """The 11 heuristics reported in the paper (RQ4, ``HEUR`` in ``notebooks/icsa2027_analysis.py``)."""
 
 
+class CalibrationEntry(ContractModel):
+    """One calibrated classifier: the binarisation threshold of a metric for a model/backend and its
+    out-of-fold rates on the calibration set (PLAN §2.5)."""
+
+    metric: MetricId
+    mode: MetricMode
+    model: str | None = Field(default=None, description="Judge or embedding model; None = model-independent.")
+    model_host: str | None = Field(default=None, description="Host of a judge model (llamacpp, gemini, ...).")
+    backend: CalibrationBackend | None = Field(
+        default=None, description="Serving backend (embedding metrics: st-hf or llamacpp-gguf)."
+    )
+    dataset: str = Field(default="all", description="`all` (the calibration) or a per-dataset breakdown.")
+    threshold: float | None = Field(default=None, description="None for LLM judges (binary output).")
+    tpr: float
+    fpr: float
+    precision: float | None = Field(default=None, description="Positive predictive value of the classifier.")
+    f1: float | None = None
+    accuracy: float | None = None
+    support_positive: int | None = None
+    support_negative: int | None = None
+    selected: bool | None = Field(
+        default=None, description="ICSA selection rule: out-of-fold F1 >= 0.7 (dataset `all` only)."
+    )
+
+
 class CalibrationInfo(ContractModel):
     """A set of calibrated thresholds and the models / embedding backend they are valid for."""
 
@@ -151,36 +181,83 @@ class CalibrationInfo(ContractModel):
     backend: CalibrationBackend | None = Field(
         default=None, description="Embedding backend the calibration was computed with (embedding metrics)."
     )
+    version: str | None = Field(default=None, description="Calibration data version (date of the run).")
+    method: str | None = None
+    entries: list[CalibrationEntry] = Field(default_factory=list, exclude=True)
 
 
-CALIBRATIONS: tuple[CalibrationInfo, ...] = (
-    CalibrationInfo(
-        id="icsa2027-embedding",
-        description="ICSA 2027 thresholds of the embedding metrics and of the structural graph similarity "
-        "(embedding-based node matching), computed with in-process sentence-transformers.",
-        metrics=[MetricId.EMBEDDING_SPEC, MetricId.EMBEDDING_REFERENCE, MetricId.GRAPH_SIMILARITY],
-        models=["Qwen/Qwen3-Embedding-4B"],
-        backend=CalibrationBackend.ST_HF,
-    ),
-    CalibrationInfo(
-        id="icsa2027-llm-judge",
-        description="ICSA 2027 LLM-judge calibration (in-process llama.cpp and provider APIs).",
-        metrics=[MetricId.LLM_JUDGE_SPEC, MetricId.LLM_JUDGE_REFERENCE],
-        models=[
-            "Qwen3-4B-Q4_K_M", "Qwen3-8B-Q4_K_M", "Qwen3-14B-Q4_K_M", "Qwen3-32B-Q4_K_M",
-            "gemma-3-4b-it-q4_0", "gemma-3-4b-pt-q4_0", "gemma-3-12b-it-q4_0", "gemma-3-12b-pt-q4_0",
-            "gemma-3-27b-it-q4_0", "gemma-3-27b-pt-q4_0",
-            "gemini-3.1-flash-lite", "mistral-large-2512", "gpt-5.2-2025-12-11",
-        ],
-    ),
-    CalibrationInfo(
-        id="icsa2027-codebleu",
-        description="ICSA 2027 CodeBLEU threshold (model-independent).",
-        metrics=[MetricId.CODEBLEU],
-    ),
-)
-"""Known calibrations. The new defaults (judge ``qwen3.5-9b``, embeddings ``embeddinggemma-2`` through
-the ``llamacpp-gguf`` backend) are not covered: their metrics are provisional until M3 recalibrates."""
+CALIBRATION_FILE_GLOB = "calibration_*.json"
+"""Shipped calibration sets: ``src/uml_generator/data/calibration_<id>.json`` (package data)."""
+
+
+def load_calibration_sets(directory: Any = None) -> tuple[CalibrationInfo, ...]:
+    """Loads the shipped calibration sets (ICSA ``st-hf`` ones and the ``llamacpp-gguf`` recalibrations).
+
+    Args:
+        directory: Optional directory (a ``Path`` or importlib resource) with ``calibration_*.json``
+            files; defaults to the package data of ``uml_generator.data``.
+
+    Returns:
+        The calibration sets with their entries, sorted by id.
+    """
+    import fnmatch
+    import json
+    from importlib import resources
+    from pathlib import Path
+
+    root = resources.files("uml_generator.data") if directory is None else Path(directory)
+    files: dict[str, Any] = {}
+    for path in root.iterdir():  # Traversable: also works for namespace packages spanning several dirs
+        if fnmatch.fnmatch(path.name, CALIBRATION_FILE_GLOB):
+            files.setdefault(path.name, path)
+    sets: list[CalibrationInfo] = []
+    for _, path in sorted(files.items()):
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        entries = [CalibrationEntry.model_validate(e) for e in raw.pop("entries", [])]
+        raw.pop("$comment", None)
+        raw.pop("source", None)
+        metrics = list(dict.fromkeys(e.metric for e in entries))
+        models = sorted({e.model for e in entries if e.model})
+        sets.append(CalibrationInfo(**raw, metrics=metrics, models=models, entries=entries))
+    return tuple(sorted(sets, key=lambda c: c.id))
+
+
+CALIBRATIONS: tuple[CalibrationInfo, ...] = load_calibration_sets()
+"""Known calibrations: ICSA 2027 (``icsa2027-*``, sentence-transformers backend ``st-hf`` for the embedding
+metrics) and the M3 recalibrations for the remote ``llamacpp-gguf`` backend (``llamacpp-gguf-*``). Metrics
+whose model/backend has no entry are provisional."""
+
+
+def find_calibration(
+    metric: MetricId,
+    *,
+    model: str | None = None,
+    backend: CalibrationBackend | None = None,
+    dataset: str = "all",
+    calibrations: tuple[CalibrationInfo, ...] | None = None,
+) -> tuple[CalibrationInfo, CalibrationEntry] | None:
+    """Looks up the calibration of a metric by (metric, mode, model, backend, dataset).
+
+    The mode is implied by the metric. Model-independent metrics (CodeBLEU) ignore ``model``. For the
+    embedding-based metrics the backend must match (an ``st-hf`` threshold is not valid for
+    ``llamacpp-gguf`` scores); for the judges a calibration without a backend matches any backend.
+
+    Returns:
+        The calibration set and entry, or None.
+    """
+    info = METRICS[metric]
+    for calibration in calibrations if calibrations is not None else CALIBRATIONS:
+        for entry in calibration.entries:
+            if entry.metric != metric or entry.mode != info.mode or entry.dataset != dataset:
+                continue
+            if (info.needs_judge or info.needs_embedding) and entry.model != model:
+                continue
+            if info.needs_embedding and entry.backend != backend:
+                continue
+            if info.needs_judge and entry.backend not in (None, backend):
+                continue
+            return calibration, entry
+    return None
 
 
 def calibration_status(
@@ -196,7 +273,7 @@ def calibration_status(
         metric: The metric.
         judge_model: The LLM judge model (for the judge metrics).
         embedding_model: The embedding model (for the embedding and graph-similarity metrics).
-        embedding_backend: The embedding backend; services always use the remote ``llamacpp-gguf``.
+        embedding_backend: The serving backend; services always use the remote ``llamacpp-gguf``.
 
     Returns:
         ``calibrated``, ``provisional`` (needs a calibration that does not exist for this model), or
@@ -205,16 +282,36 @@ def calibration_status(
     info = METRICS[metric]
     if not info.calibrated:
         return CalibrationStatus.NOT_APPLICABLE
-    if not (info.needs_judge or info.needs_embedding):
-        return CalibrationStatus.CALIBRATED
     model = judge_model if info.needs_judge else embedding_model
+    found = find_calibration(metric, model=model, backend=embedding_backend)
+    return CalibrationStatus.CALIBRATED if found else CalibrationStatus.PROVISIONAL
+
+
+def calibrated_models(metric: MetricId, backend: CalibrationBackend | None = None) -> list[str]:
+    """Models with a calibration of the metric; with ``backend``, only those valid for that backend."""
+    needs_embedding = METRICS[metric].needs_embedding
+    models: list[str] = []
     for calibration in CALIBRATIONS:
-        if metric not in calibration.metrics or model not in calibration.models:
-            continue
-        if info.needs_embedding and calibration.backend not in (None, embedding_backend):
-            continue
-        return CalibrationStatus.CALIBRATED
-    return CalibrationStatus.PROVISIONAL
+        for entry in calibration.entries:
+            if entry.metric != metric or entry.dataset != "all" or not entry.model:
+                continue
+            if backend is not None and entry.backend != backend and (needs_embedding or entry.backend is not None):
+                continue
+            if entry.model not in models:
+                models.append(entry.model)
+    return models
+
+
+def rogan_gladen(rate: float, tpr: float, fpr: float) -> float | None:
+    """π = (rate − FPR)/(TPR − FPR) clipped to [0, 1] (PLAN §2.5; ``rogan_gladen`` in the ICSA analysis).
+
+    ``rate`` is the observed acceptance rate (share of decisions that are positive; the "PPV" of PLAN §2.5).
+    For one diagram the rate is 0 or 1, so π is 0 or 1; over a set of diagrams it estimates the share of
+    correct ones, corrected for the classifier's errors. None when TPR == FPR (uninformative classifier).
+    """
+    if tpr == fpr:
+        return None
+    return min(1.0, max(0.0, (rate - fpr) / (tpr - fpr)))
 
 
 def default_suite(has_reference: bool) -> list[MetricId]:
@@ -230,7 +327,12 @@ class ReferenceInput(ContractModel):
     """A reference diagram: either a dataset diagram (item + diagram id) or free PlantUML text."""
 
     item_id: str | None = None
-    diagram_id: str | None = Field(default=None, description="Defaults to the item's first base diagram.")
+    diagram_id: str | None = Field(
+        default=None,
+        description="A base diagram of the item (e.g. `v0_base`). When omitted, the candidate is compared "
+        "with every base diagram of the item and the best score is reported (ICSA rule: a diagram matching "
+        "either expert diagram is accepted).",
+    )
     text: str | None = None
 
     @model_validator(mode="after")
@@ -251,13 +353,37 @@ class EvaluationRequest(ContractModel):
     judge_model: str | None = Field(default=None, description="Catalog model id; None = default judge.")
     embedding_model: str | None = Field(default=None, description="None = default embedding model.")
     heuristics: list[str] | Literal["default", "all"] = "default"
+    options: "EvaluationOptions | None" = Field(default=None, description="Latency/accuracy trade-offs.")
+
+
+class EvaluationOptions(ContractModel):
+    """Run options of an evaluation (all optional; defaults keep the ICSA computation)."""
+
+    graph_similarity_steps: int | None = Field(
+        default=None, ge=100, le=5000,
+        description="Optimisation steps of the graph matching. None = 5000 (ICSA, the calibrated setting, "
+        "about 20 s of CPU per direction and reference). Fewer steps are faster but shift the score; the "
+        "result is then flagged provisional (see docs/m3_evaluation.md).",
+    )
+    metric_timeout_seconds: float | None = Field(
+        default=None, gt=0, le=600,
+        description="Per-metric time limit of a synchronous request (service default otherwise). A metric "
+        "that runs over is reported with status `error` and `details.timeout = true`.",
+    )
 
 
 class HeuristicValue(ContractModel):
     name: str
     value: float | None
     direction: Literal["higher_better", "lower_better", "neutral"] | None = None
-    expert_median: float | None = None
+    expert_median: float | None = Field(
+        default=None, description="Median over the expert (`base`) diagrams of all datasets."
+    )
+    label: str | None = None
+    category: str | None = None
+    strict: bool | None = Field(
+        default=None, description="False when the direction is only usually preferable (starred in the table)."
+    )
 
 
 class MetricStatus(str, Enum):
@@ -279,10 +405,57 @@ class MetricResult(ContractModel):
     calibration_id: str | None = None
     calibration_backend: CalibrationBackend | None = None
     provisional: bool = Field(default=False, description="Threshold not yet recalibrated for this backend.")
+    calibration_status: CalibrationStatus | None = None
     model: str | None = Field(default=None, description="Judge or embedding model used.")
     heuristics: list[HeuristicValue] | None = None
     details: dict[str, Any] = Field(default_factory=dict)
     error: str | None = None
+
+
+class EvaluationJobStatus(str, Enum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    DONE = "done"
+    ERROR = "error"
+
+
+class EvaluationJob(ContractModel):
+    """An asynchronous evaluation (``POST /v1/evaluate/jobs``), polled with ``GET /v1/evaluate/jobs/{id}``."""
+
+    id: str
+    status: EvaluationJobStatus
+    created_at: datetime
+    finished_at: datetime | None = None
+    report: "EvaluationReport | None" = None
+    error: str | None = None
+
+
+class PiRequest(ContractModel):
+    """Aggregate π over a set of decisions of one calibrated metric (``POST /v1/calibrations/pi``)."""
+
+    metric: MetricId
+    model: str | None = None
+    backend: CalibrationBackend | None = CalibrationBackend.LLAMACPP_GGUF
+    dataset: str = "all"
+    decisions: list[bool] | None = Field(default=None, description="Per-diagram decisions.")
+    acceptance_rate: float | None = Field(default=None, ge=0, le=1, description="Or the acceptance rate.")
+
+    @model_validator(mode="after")
+    def _one_input(self) -> "PiRequest":
+        if (self.decisions is None) == (self.acceptance_rate is None):
+            raise ValueError("Exactly one of `decisions` or `acceptance_rate` must be set.")
+        if self.decisions is not None and not self.decisions:
+            raise ValueError("`decisions` must not be empty.")
+        return self
+
+
+class PiResult(ContractModel):
+    metric: MetricId
+    acceptance_rate: float
+    pi: float | None
+    n: int | None = None
+    calibration_id: str
+    calibration: CalibrationEntry
 
 
 class EvaluationReport(ContractModel):
@@ -300,7 +473,7 @@ class MetricsCatalog(ContractModel):
     metrics: list[MetricInfo]
     default_heuristics: list[str]
     calibrations: list[CalibrationInfo] = Field(
-        default_factory=list, description="Available calibrations (M3 adds the llamacpp-gguf ones)."
+        default_factory=list, description="Available calibrations (ICSA st-hf and M3 llamacpp-gguf sets)."
     )
     judge_model: str | None = Field(default=None, description="Default LLM judge the statuses refer to.")
     embedding_model: str | None = Field(default=None, description="Default embedding model the statuses refer to.")
@@ -321,6 +494,7 @@ def metrics_catalog(
         )
         metrics.append(info.model_copy(update={
             "calibration_status": status, "provisional": status == CalibrationStatus.PROVISIONAL,
+            "calibrated_models": calibrated_models(info.id, embedding_backend) if info.calibrated else [],
         }))
     return MetricsCatalog(
         metrics=metrics,
@@ -330,3 +504,7 @@ def metrics_catalog(
         embedding_model=embedding_model,
         embedding_backend=embedding_backend,
     )
+
+
+EvaluationRequest.model_rebuild()
+EvaluationJob.model_rebuild()
