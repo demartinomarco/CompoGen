@@ -386,6 +386,7 @@ class GenerationEngine:
         trace: list[Any] = []
         final: OutputData | None = None
         metadata = GenerationMetadata()
+        stream_info: dict[str, Any] | None = None
         first_token_ms: int | None = None
         generation_t0 = time.perf_counter()
         try:
@@ -395,6 +396,8 @@ class GenerationEngine:
                     value = raw.data.get("metadata")
                     if isinstance(value, GenerationMetadata):
                         metadata = value
+                    if isinstance(raw.data.get("generation_info"), dict):
+                        stream_info = raw.data["generation_info"]
                     continue
                 if event is None:
                     continue
@@ -421,9 +424,11 @@ class GenerationEngine:
             yield self._error(exc, status)
             return
 
+        # Per-request info from the stream; the shared client's own value is only a fallback.
         try:
-            client = service.provider_registry.get_client(config)
-            info = public_generation_info(client.generation_info())
+            if stream_info is None:
+                stream_info = service.provider_registry.get_client(config).generation_info()
+            info = public_generation_info(stream_info)
         except Exception:  # noqa: BLE001 - optional information
             info = None
 

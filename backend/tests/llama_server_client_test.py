@@ -135,6 +135,21 @@ def test_generation_info_records_the_served_model(client, endpoint) -> None:
     assert info["endpoint"] == "chat/completions"
 
 
+def test_generation_info_is_per_thread_and_carried_in_the_stream(client, endpoint) -> None:
+    import threading
+
+    client.generate(make_config(PromptFormat.CHAT, gcd=False), CHAT_REQUEST)
+    seen: list[object] = []
+    worker = threading.Thread(target=lambda: seen.append(client.generation_info()))
+    worker.start()
+    worker.join()
+    assert seen == [None]  # another request's thread doesn't see this request's info
+
+    events = list(client.stream_generate(make_config(PromptFormat.CHAT, gcd=False), CHAT_REQUEST))
+    metadata = [e for e in events if e.type == "metadata"][0]
+    assert metadata.data["generation_info"]["served_model"] == "served/model:Q8_0"
+
+
 def test_model_override_is_still_supported_for_the_replication_cli(endpoint) -> None:
     client = LlamaServerClient(model_override="local")
     client._client = endpoint

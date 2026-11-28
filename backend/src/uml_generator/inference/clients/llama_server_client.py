@@ -9,6 +9,7 @@ instance, supporting both simple text generation and agentic tool-use loops.
 import json
 import os
 import re
+import threading
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -111,7 +112,8 @@ class LlamaServerClient(InferenceClient):
         self._preserve_thinking = preserve_thinking
         self._parse_tool_calls = parse_tool_calls
         self._reasoning_format = reasoning_format
-        self._last_generation_info: dict[str, Any] | None = None
+        # Per thread: the services share one client across concurrent requests.
+        self._local = threading.local()
 
     @classmethod
     def from_env(
@@ -155,8 +157,8 @@ class LlamaServerClient(InferenceClient):
         )
 
     def generation_info(self) -> dict[str, Any] | None:
-        """Details of the endpoint and the model that served the last generation."""
-        return self._last_generation_info
+        """Details of the endpoint and the model that served this thread's last generation."""
+        return getattr(self._local, "generation_info", None)
 
     def generate(self, config: ModelConfig, request: PromptRequest) -> GenerationResult:
         """Generate a response from the model.
@@ -238,9 +240,9 @@ class LlamaServerClient(InferenceClient):
         response: Any,
         *,
         endpoint: str,
-    ) -> None:
+    ) -> dict[str, Any]:
         """Stores what served the last request, for the run records (`generation_info`)."""
-        self._last_generation_info = {
+        info = {
             "backend": "llama-server",
             "base_url": self._active_base_url,
             "endpoint": endpoint,
@@ -248,6 +250,8 @@ class LlamaServerClient(InferenceClient):
             "served_model": getattr(response, "model", None),
             "system_fingerprint": getattr(response, "system_fingerprint", None),
         }
+        self._local.generation_info = info
+        return info
 
     def generate_with_tools(
         self,
@@ -334,7 +338,7 @@ class LlamaServerClient(InferenceClient):
                 tool_choice="none" if last_chance_without_tools else "auto",
                 **self._generation_kwargs(config),
             )
-            self._record_generation_info(config, response, endpoint="chat/completions")
+            info = self._record_generation_info(config, response, endpoint="chat/completions")
 
             choice = response.choices[0]
             message = choice.message
@@ -368,7 +372,7 @@ class LlamaServerClient(InferenceClient):
                     result=True,
                     duration=output.duration,
                 )
-                yield metadata_event(output.metadata)
+                yield metadata_event(output.metadata, generation_info=info)
                 return
 
             output_step = state.record_output(output_text)
@@ -404,7 +408,7 @@ class LlamaServerClient(InferenceClient):
                     result=True,
                     duration=output.duration,
                 )
-                yield metadata_event(output.metadata)
+                yield metadata_event(output.metadata, generation_info=info)
                 return
 
             messages.append(
