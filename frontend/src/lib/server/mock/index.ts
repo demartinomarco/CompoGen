@@ -351,9 +351,11 @@ route("POST", "/v1/feedback", async (ctx) => {
     return json({ detail: "target_id and rating are required." }, 422);
   const state = mockState();
   const linked =
-    payload.target_type === "generation"
-      ? state.saved.get(payload.target_id)?.userId === ctx.user!.id
-      : state.evaluations.get(payload.target_id)?.user_id === ctx.user!.id;
+    payload.target_type === "search"
+      ? false
+      : payload.target_type === "generation"
+        ? state.saved.get(payload.target_id)?.userId === ctx.user!.id
+        : state.evaluations.get(payload.target_id)?.user_id === ctx.user!.id;
   if (!linked && !payload.snapshot)
     return json({ detail: "Unknown target and no snapshot." }, 404);
   const feedback: Feedback = {

@@ -211,7 +211,9 @@ def create_feedback(db: Session, user_id: str, body: FeedbackCreate) -> Feedback
     """
     generation_id = evaluation_id = None
     snapshot = body.snapshot
-    if body.target_type == FeedbackTargetType.GENERATION:
+    if body.target_type == FeedbackTargetType.SEARCH:
+        pass  # no saved row: the snapshot is the only record
+    elif body.target_type == FeedbackTargetType.GENERATION:
         target = db.get(GenerationRow, body.target_id)
         if target is not None and target.user_id == user_id:
             generation_id = target.id

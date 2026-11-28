@@ -15,6 +15,7 @@ from uml_generator.domains.contracts.generation import GenerationRecord
 class FeedbackTargetType(str, Enum):
     GENERATION = "generation"
     EVALUATION = "evaluation"
+    SEARCH = "search"
 
 
 class FeedbackRating(str, Enum):
@@ -23,11 +24,13 @@ class FeedbackRating(str, Enum):
 
 
 class FeedbackCreate(ContractModel):
-    """Feedback on a generation or evaluation (logged-in, authorized users only).
+    """Thumbs up/down on a generation, evaluation or search result list (logged-in, authorized users only).
 
     ``target_id`` is the id of a saved generation/evaluation of the user (the feedback is then linked to it
     and the gateway snapshots its configuration), or any client-side id of an unsaved result, in which case
     ``snapshot`` must carry what the feedback refers to (e.g. the resolved config and the diagram).
+    A ``search`` target has no saved row: ``snapshot`` is required (query, mode, datasets, top hits...).
+    ``comment`` is accepted for backward compatibility only; the UI no longer sends it.
     """
 
     target_type: FeedbackTargetType

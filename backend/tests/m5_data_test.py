@@ -143,6 +143,16 @@ def test_feedback_on_saved_and_unsaved_targets(client, alice, bob) -> None:
                        headers=alice).status_code == 422
 
 
+def test_search_feedback_needs_snapshot_and_is_never_linked(client, alice) -> None:
+    snap = {"query": "order", "mode": "hybrid", "hits": [{"id": "d1", "score": 0.9}]}
+    ok = client.post("/v1/feedback", json={"target_type": "search", "target_id": "s-1", "rating": "up",
+                                           "snapshot": snap}, headers=alice)
+    assert ok.status_code == 201 and ok.json()["linked"] is False and ok.json()["snapshot"] == snap
+    bad = client.post("/v1/feedback", json={"target_type": "search", "target_id": "s-2", "rating": "up"},
+                      headers=alice)
+    assert bad.status_code == 404
+
+
 def test_admin_feedback_export_and_datasets(client, alice) -> None:
     from m5_support import admin_headers
 

@@ -317,6 +317,6 @@ def test_feedback_create() -> None:
     fb = FeedbackCreate.model_validate({"target_type": "generation", "target_id": "g1", "rating": "up"})
     assert fb.comment is None
     with pytest.raises(ValidationError):
-        FeedbackCreate.model_validate({"target_type": "search", "target_id": "g1", "rating": "up"})
+        FeedbackCreate.model_validate({"target_type": "nonsense", "target_id": "g1", "rating": "up"})
     with pytest.raises(ValidationError):
         FeedbackCreate.model_validate({"target_type": "generation", "target_id": "g1", "rating": 5})

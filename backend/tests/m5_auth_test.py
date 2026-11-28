@@ -162,6 +162,8 @@ SAVE_CALLS = [
     ("get", "/v1/feedback", None),
     ("post", "/v1/feedback", {"target_type": "generation", "target_id": "g", "rating": "up",
                               "snapshot": {"diagram": "x"}}),
+    ("post", "/v1/feedback", {"target_type": "search", "target_id": "s", "rating": "down",
+                              "snapshot": {"query": "q"}}),
 ]
 ADMIN_CALLS = [("get", "/v1/admin/users", None), ("get", "/v1/admin/feedback", None)]
 

@@ -314,7 +314,7 @@ async def item_detail(item_id: Annotated[str, Path(pattern=_ITEM_ID_PATTERN, max
 
 
 @router.post("/v1/feedback", response_model=Feedback, status_code=201, responses={**_SAVER, **_E404},
-             tags=["feedback"], summary="Thumbs up/down + comment on a generation or evaluation")
+             tags=["feedback"], summary="Thumbs up/down on a generation, evaluation or search result list")
 def create_feedback(body: FeedbackCreate, principal: Saver, gateway: GatewayDep) -> Feedback:
     with gateway.session() as db:
         try:

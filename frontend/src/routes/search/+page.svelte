@@ -11,6 +11,7 @@
   import * as Select from "$lib/components/ui/select/index.js";
   import * as ToggleGroup from "$lib/components/ui/toggle-group/index.js";
   import DatasetChecklist from "$lib/components/config/DatasetChecklist.svelte";
+  import FeedbackButton from "$lib/components/feedback/FeedbackButton.svelte";
   import ItemViewerDialog from "$lib/components/items/ItemViewerDialog.svelte";
   import { api, unwrap, getItem } from "$lib/api/client";
   import { setEvaluateHandoff } from "$lib/stores/handoff";
@@ -49,6 +50,8 @@
   );
   let result = $state<SearchPage | null>(null);
   let loading = $state(false);
+  /** Context of the executed search, sent as the feedback snapshot (one id per executed search). */
+  let feedbackSnapshot = $state<Record<string, unknown> | null>(null);
   let error = $state("");
 
   const rule = $derived(
@@ -91,6 +94,19 @@
           },
         }),
       );
+      feedbackSnapshot = {
+        id: crypto.randomUUID(),
+        query: query.slice(0, 2000),
+        query_truncated: query.length > 2000,
+        target,
+        query_type: queryType,
+        mode: result.mode,
+        datasets,
+        page: result.page,
+        hits: result.hits
+          .slice(0, 10)
+          .map((h) => ({ id: h.id, score: h.score })),
+      };
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, not reactive state
       const url = new URL(page.url);
       url.search = new URLSearchParams({
@@ -287,7 +303,15 @@
         {#if result.index_version}· index {result.index_version}{/if}
         {#if result.embedding_model}· {result.embedding_model}{/if}
       </span>
-      <span>Page {result.page} of {totalPages}</span>
+      <span class="flex items-center gap-2">
+        Page {result.page} of {totalPages}
+        <FeedbackButton
+          session={data.session}
+          targetType="search"
+          targetId={null}
+          snapshot={feedbackSnapshot}
+        />
+      </span>
     </div>
     {#each result.warnings ?? [] as warning, i (i)}
       <p class="text-xs text-amber-700 dark:text-amber-400">{warning}</p>

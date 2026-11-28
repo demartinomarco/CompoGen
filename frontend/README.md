@@ -16,7 +16,7 @@ Pages:
   automatically after you stop typing (debounced; the request in flight is aborted) or with the Generate
   button. A dataset example sets `source_item_id`, and a badge shows that the source item is excluded from
   the examples (leak filter). Actions: _Open in Evaluate_, _Feedback_ and _Save_ (with an LLM-suggested
-  name). Feedback and Save need an authorized account.
+  name). Feedback (thumbs up/down, also on Search results) and Save need an authorized account.
 - **Evaluate**: three columns (specification | diagram | report). Adding a reference splits the diagram
   column into _generated_ and _reference_; picking an SE II item with two expert architectures opens the
   split automatically (v0 as generated, v1 as reference). The report is grouped by mode and family and
