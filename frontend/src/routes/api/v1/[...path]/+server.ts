@@ -14,6 +14,7 @@ const PASS_HEADERS = [
   "x-ratelimit-limit",
   "x-ratelimit-remaining",
   "x-ratelimit-reset",
+  "x-total-count",
 ];
 
 /** Handled by sibling routes (they set/clear the session cookie); never proxied. */
