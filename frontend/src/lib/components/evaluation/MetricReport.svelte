@@ -137,7 +137,7 @@
                       are indicative.
                     </Tooltip.Content>
                   </Tooltip.Root>
-                {:else if r.calibration_status === 'stale'}
+                {:else if r.calibration_status === "stale"}
                   <Tooltip.Root>
                     <Tooltip.Trigger>
                       {#snippet child({ props })}

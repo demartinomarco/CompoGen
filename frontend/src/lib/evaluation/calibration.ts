@@ -14,10 +14,14 @@ export interface StaleNotice {
  */
 export function staleNotice(r: MetricResult): StaleNotice | null {
   if (r.status !== "ok" || r.calibration_status !== "stale") return null;
-  const reason = r.calibration_reason?.trim() || "the calibration no longer matches the model or dataset";
+  const reason =
+    r.calibration_reason?.trim() ||
+    "the calibration no longer matches the model or dataset";
   const verdict = r.decision !== null && r.decision !== undefined;
   return {
-    label: verdict ? "uncalibrated verdict (stale calibration)" : "uncalibrated score (stale calibration)",
+    label: verdict
+      ? "uncalibrated verdict (stale calibration)"
+      : "uncalibrated score (stale calibration)",
     note:
       `Stale calibration: ${reason}. ` +
       (verdict

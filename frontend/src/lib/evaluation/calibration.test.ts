@@ -34,7 +34,15 @@ describe("staleNotice", () => {
   });
 
   it("ignores calibrated and failed results", () => {
-    expect(staleNotice({ ...base, calibration_status: "calibrated", decision: true })).toBeNull();
-    expect(staleNotice({ ...base, status: "error", calibration_status: "stale" })).toBeNull();
+    expect(
+      staleNotice({
+        ...base,
+        calibration_status: "calibrated",
+        decision: true,
+      }),
+    ).toBeNull();
+    expect(
+      staleNotice({ ...base, status: "error", calibration_status: "stale" }),
+    ).toBeNull();
   });
 });
