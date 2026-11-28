@@ -104,3 +104,20 @@ uml-build-search-index = "uml_generator.tools.build_search_index.__main__:main"
 testpaths = ["tests"]
 python_files = ["*_test.py", "test_*.py"]
 pythonpath = ["src"]
+
+[tool.ruff]
+# Lenient on purpose: the ICSA replication code is kept as published (dev-icsa wins), so only rules that
+# catch real bugs are enforced (syntax errors, undefined names, unused variables, redefinitions, ...).
+target-version = "py312"
+line-length = 120
+extend-exclude = ["notebooks", "results", "resources"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+ignore = [
+    "E402",  # imports after sys.path / env setup in CLI tools and tests
+    "E712",  # `== True` in the ICSA generation executor (kept byte-for-byte)
+    "E731",  # lambda assignments
+    "E741",  # short variable names (l, I) in metric code
+    "F401",  # unused imports (re-exports and optional imports in the ICSA code)
+]

@@ -6,6 +6,7 @@ experiments
 .DS_Store
 .copilot/
 .github/
+!/.github/
 resources/models/
 node_modules/
 .svelte-kit/
