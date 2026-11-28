@@ -7,9 +7,9 @@
   import { toast } from "svelte-sonner";
 
   /**
-   * Thumbs up / thumbs down on a generation, evaluation or search result list. Only logged-in, authorized
+   * Thumbs up / thumbs down on a generation, evaluation or search result (one hit). Only logged-in, authorized
    * users can send feedback (others see disabled buttons with a tooltip). Saved targets are referenced by
-   * id; unsaved results (and searches) send a `snapshot`, with the record id or a client id as `target_id`.
+   * id; unsaved results (and search hits) send a `snapshot`, with the record id or a client id as `target_id`.
    */
   let {
     session,
@@ -17,6 +17,7 @@
     targetId,
     snapshot = null,
     disabled = false,
+    compact = false,
   }: {
     session: SessionInfo;
     targetType: "generation" | "evaluation" | "search";
@@ -25,6 +26,8 @@
     /** The unsaved result (or search context), used when `targetId` is not set. */
     snapshot?: Record<string, unknown> | null;
     disabled?: boolean;
+    /** Smaller buttons, for use inside list rows. */
+    compact?: boolean;
   } = $props();
 
   const allowed = $derived(Boolean(session.user && session.can_save));
@@ -60,7 +63,7 @@
             target_type: targetType,
             target_id: id,
             rating,
-            snapshot: targetId ? null : snapshot,
+            snapshot: targetId && targetType !== "search" ? null : snapshot,
           },
         }),
       );
@@ -83,23 +86,23 @@
   <Button
     variant={current === "up" ? "default" : "outline"}
     size="icon"
-    class="size-8"
+    class={compact ? "size-6" : "size-8"}
     aria-label="Thumbs up"
     aria-pressed={current === "up"}
     disabled={disabled || !allowed || !effectiveId || busy}
     onclick={() => send("up")}
   >
-    <ThumbsUpIcon class="size-4" />
+    <ThumbsUpIcon class={compact ? "size-3.5" : "size-4"} />
   </Button>
   <Button
     variant={current === "down" ? "destructive" : "outline"}
     size="icon"
-    class="size-8"
+    class={compact ? "size-6" : "size-8"}
     aria-label="Thumbs down"
     aria-pressed={current === "down"}
     disabled={disabled || !allowed || !effectiveId || busy}
     onclick={() => send("down")}
   >
-    <ThumbsDownIcon class="size-4" />
+    <ThumbsDownIcon class={compact ? "size-3.5" : "size-4"} />
   </Button>
 </span>

@@ -24,12 +24,12 @@ class FeedbackRating(str, Enum):
 
 
 class FeedbackCreate(ContractModel):
-    """Thumbs up/down on a generation, evaluation or search result list (logged-in, authorized users only).
+    """Thumbs up/down on a generation, evaluation or search hit (logged-in, authorized users only).
 
     ``target_id`` is the id of a saved generation/evaluation of the user (the feedback is then linked to it
     and the gateway snapshots its configuration), or any client-side id of an unsaved result, in which case
     ``snapshot`` must carry what the feedback refers to (e.g. the resolved config and the diagram).
-    A ``search`` target has no saved row: ``snapshot`` is required (query, mode, datasets, top hits...).
+    A ``search`` target has no saved row: ``snapshot`` is required (query, mode, datasets, hit id, rank, score...).
     ``comment`` is accepted for backward compatibility only; the UI no longer sends it.
     """
 

@@ -126,7 +126,7 @@ while revoking their authorization returns 422.
 | `GET /v1/evaluations?generation_id&order&page&page_size` | saver | `EvaluationSummary[]`, `X-Total-Count` |
 | `POST /v1/evaluations` `{report, generation_id?}` | saver | 201 `SavedEvaluation`. The generation must be the user's own (else 404) |
 | `GET /v1/evaluations/{id}`, `DELETE /v1/evaluations/{id}` | saver | |
-| `POST /v1/feedback` `{target_type, target_id, rating, comment?, snapshot?}` | saver | linked to the user's saved target (snapshot taken server-side), or stored with the client `snapshot` for unsaved results (404 if neither); `target_type: "search"` (thumbs on a search result list) is never linked and requires a `snapshot`; the UI sends only up/down (`comment` is legacy) |
+| `POST /v1/feedback` `{target_type, target_id, rating, comment?, snapshot?}` | saver | linked to the user's saved target (snapshot taken server-side), or stored with the client `snapshot` for unsaved results (404 if neither); `target_type: "search"` (thumbs on one search hit, `target_id` = the hit id) is never linked and requires a `snapshot`; the UI sends only up/down (`comment` is legacy) |
 | `GET /v1/feedback` | saver | own feedback |
 | `POST /v1/auth/register` | – (auth limit) | 201 pending user; 409 taken; 403 when registration is disabled |
 | `POST /v1/auth/login` | – (auth limit) | `LoginResponse` with token; 401 on bad credentials |

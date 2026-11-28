@@ -50,8 +50,8 @@
   );
   let result = $state<SearchPage | null>(null);
   let loading = $state(false);
-  /** Context of the executed search, sent as the feedback snapshot (one id per executed search). */
-  let feedbackSnapshot = $state<Record<string, unknown> | null>(null);
+  /** Context of the executed search; per-hit feedback snapshots are built from it. */
+  let searchContext = $state<Record<string, unknown> | null>(null);
   let error = $state("");
 
   const rule = $derived(
@@ -94,7 +94,7 @@
           },
         }),
       );
-      feedbackSnapshot = {
+      searchContext = {
         id: crypto.randomUUID(),
         query: query.slice(0, 2000),
         query_truncated: query.length > 2000,
@@ -103,9 +103,6 @@
         mode: result.mode,
         datasets,
         page: result.page,
-        hits: result.hits
-          .slice(0, 10)
-          .map((h) => ({ id: h.id, score: h.score })),
       };
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, not reactive state
       const url = new URL(page.url);
@@ -150,6 +147,18 @@
     } finally {
       viewerLoading = false;
     }
+  }
+
+  function hitSnapshot(hit: SearchHit, index: number) {
+    return {
+      ...searchContext,
+      hit_id: hit.id,
+      rank:
+        ((result?.page ?? 1) - 1) * (result?.page_size ?? PAGE_SIZE) +
+        index +
+        1,
+      score: hit.score,
+    };
   }
 
   function evaluateItem() {
@@ -303,15 +312,7 @@
         {#if result.index_version}· index {result.index_version}{/if}
         {#if result.embedding_model}· {result.embedding_model}{/if}
       </span>
-      <span class="flex items-center gap-2">
-        Page {result.page} of {totalPages}
-        <FeedbackButton
-          session={data.session}
-          targetType="search"
-          targetId={null}
-          snapshot={feedbackSnapshot}
-        />
-      </span>
+      <span>Page {result.page} of {totalPages}</span>
     </div>
     {#each result.warnings ?? [] as warning, i (i)}
       <p class="text-xs text-amber-700 dark:text-amber-400">{warning}</p>
@@ -320,11 +321,11 @@
       <p class="text-sm text-muted-foreground">No results.</p>
     {:else}
       <ol class="grid gap-2" start={(result.page - 1) * result.page_size + 1}>
-        {#each result.hits as hit (hit.id)}
-          <li>
+        {#each result.hits as hit, i (hit.id)}
+          <li class="relative">
             <button
               type="button"
-              class="grid w-full gap-1 rounded-lg border p-3 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              class="grid w-full gap-1 rounded-lg border p-3 pr-16 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               onclick={() => openHit(hit)}
             >
               <span class="flex items-start justify-between gap-3">
@@ -358,6 +359,21 @@
                 </span>
               {/if}
             </button>
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div
+              class="absolute top-2 right-2"
+              onclick={(e) => e.stopPropagation()}
+            >
+              {#key searchContext?.id}
+                <FeedbackButton
+                  compact
+                  session={data.session}
+                  targetType="search"
+                  targetId={hit.id}
+                  snapshot={hitSnapshot(hit, i)}
+                />
+              {/key}
+            </div>
           </li>
         {/each}
       </ol>
