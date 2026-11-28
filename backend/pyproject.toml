@@ -50,6 +50,7 @@ api = { file = ["requirements/api.txt"] }
 mcp = { file = ["requirements/mcp.txt"] }
 replication = { file = ["requirements/replication.txt"] }
 dev = { file = ["requirements/dev.txt"] }
+analysis = { file = ["requirements/analysis.txt"] }
 
 [tool.setuptools.packages.find]
 # uml_generator and most sub-packages have no __init__.py (implicit namespace packages),

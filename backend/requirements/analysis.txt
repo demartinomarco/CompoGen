@@ -1,0 +1,4 @@
+# Paper analysis (notebooks/icsa2027_*.py, `make icsa-check`). Verified to reproduce results/icsa2027
+# from results.tar.gz with these versions (numbers equal within 1e-13).
+pandas~=3.1.1
+matplotlib~=3.11.2
