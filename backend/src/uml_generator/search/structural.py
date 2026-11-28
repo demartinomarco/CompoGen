@@ -46,6 +46,9 @@ class StructuralSettings:
     timeout_s: float = 30.0
     workers: int = 4
     cache_size: int = 4096
+    max_backlog: int = 40
+    """Timed-out pairs keep running in the background (to fill the cache) only while fewer than this many
+    are outstanding; beyond it, the not-yet-started ones are cancelled."""
 
     @classmethod
     def from_env(cls) -> "StructuralSettings":
@@ -58,6 +61,7 @@ class StructuralSettings:
             steps=number("SEARCH_STRUCTURAL_STEPS", cls.steps),
             timeout_s=number("SEARCH_STRUCTURAL_TIMEOUT_S", cls.timeout_s, float),
             workers=number("SEARCH_STRUCTURAL_WORKERS", cls.workers),
+            max_backlog=number("SEARCH_STRUCTURAL_MAX_BACKLOG", cls.max_backlog),
         )
 
 
@@ -157,6 +161,7 @@ class StructuralReranker:
         self._pool_lock = threading.Lock()
         self._cache: OrderedDict[tuple[str, str, str, int], PairResult] = OrderedDict()
         self._cache_lock = threading.Lock()
+        self._outstanding: set[Future] = set()
 
     # cache ----------------------------------------------------------------------------------------
 
@@ -255,6 +260,8 @@ class StructuralReranker:
             for doc in pending:
                 future = executor.submit(score_pair, *job_args(doc))
                 key = (query_key, doc["id"], index_version, steps)
+                with self._cache_lock:
+                    self._outstanding.add(future)
                 future.add_done_callback(lambda f, key=key: self._store_future(key, f))
                 futures[future] = doc["id"]
             done, not_done = wait(futures, timeout=max(0.0, deadline - time.monotonic()))
@@ -270,6 +277,11 @@ class StructuralReranker:
             if failed:
                 warnings.append(f"Structural re-rank: scoring failed for {failed} of {len(candidates)} candidates.")
             timed_out = len(not_done)
+            with self._cache_lock:
+                over_backlog = len(self._outstanding) > self.settings.max_backlog
+            if over_backlog:  # don't let abandoned work pile up behind new requests
+                for future in not_done:
+                    future.cancel()
             if timed_out:
                 warnings.append(
                     f"Structural re-rank: {timed_out} of {len(candidates)} candidates were not scored within "
@@ -280,5 +292,7 @@ class StructuralReranker:
         return results, warnings
 
     def _store_future(self, key, future: Future) -> None:
+        with self._cache_lock:
+            self._outstanding.discard(future)
         if not future.cancelled() and future.exception() is None:
             self._cache_put(key, future.result())

@@ -70,6 +70,7 @@ failed startup build retries after `SEARCH_INDEX_RETRY_SECONDS` and then finds t
 | `SEARCH_STRUCTURAL_STEPS` | `500` | graph-matching optimisation steps (the metric uses 5000) |
 | `SEARCH_STRUCTURAL_TIMEOUT_S` | `30` | time budget of one structural re-rank |
 | `SEARCH_STRUCTURAL_WORKERS` | `4` | worker processes for the re-rank (`0` = in-process) |
+| `SEARCH_STRUCTURAL_MAX_BACKLOG` | `40` | timed-out pairs keep scoring in the background (to fill the cache) only while fewer than this many are outstanding; beyond it the not-yet-started ones are cancelled |
 | `SEARCH_SERVICE_URL` | `http://search:8000` | base URL used by `HttpExampleRetriever` (generation service) |
 | `EMBEDDING_CACHE_PATH` | unset | persistent SQLite cache of embedding vectors (shared with the metrics) |
 
