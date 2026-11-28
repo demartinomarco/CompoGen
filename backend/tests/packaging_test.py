@@ -91,7 +91,7 @@ def test_replication_group_holds_the_in_process_dependencies() -> None:
 def test_every_extra_points_to_a_requirements_file() -> None:
     extras = PYPROJECT["tool"]["setuptools"]["dynamic"]["optional-dependencies"]
 
-    assert set(extras) == {"generation", "evaluation", "search", "api", "mcp", "replication", "dev"}
+    assert set(extras) == {"generation", "evaluation", "search", "api", "mcp", "replication", "dev", "analysis"}
     for spec in extras.values():
         for file in spec["file"]:
             assert (BACKEND_ROOT / file).is_file(), file
