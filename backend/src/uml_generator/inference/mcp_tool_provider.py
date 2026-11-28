@@ -103,14 +103,15 @@ class McpToolProvider:
 
     @contextlib.asynccontextmanager
     async def _http_session(self) -> AsyncIterator[Any]:
+        import httpx
         from mcp import ClientSession
-        from mcp.client.streamable_http import streamablehttp_client
+        from mcp.client.streamable_http import streamable_http_client
+        from mcp.shared._httpx_utils import create_mcp_http_client
 
         if not self.url:
             raise RuntimeError(f"{MCP_SERVICE_URL_VARIABLE} is not set (agentic tools over MCP).")
-        async with streamablehttp_client(self.url, timeout=30, sse_read_timeout=self.timeout_seconds) as (
-            read, write, _,
-        ):
+        http_client = create_mcp_http_client(timeout=httpx.Timeout(30, read=self.timeout_seconds))
+        async with http_client, streamable_http_client(self.url, http_client=http_client) as (read, write, _):
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 yield session
