@@ -39,7 +39,7 @@ Requirements: Node.js 22 and npm.
 
 ```bash
 cd frontend
-npm install
+npm ci               # exact versions from package-lock.json
 npm run dev          # http://localhost:5173, mock gateway when API_URL is unset
 ```
 
@@ -76,7 +76,7 @@ through `gatewayFetch` (`src/lib/server/gateway.ts`).
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `npm run check`                       | svelte-check (types)                                                                                     |
 | `npm run lint`                        | prettier + eslint                                                                                        |
-| `npm test`                            | vitest (PlantUML parser, constraint logic, SSE reducer)                                                  |
+| `npm test`                            | vitest (PlantUML parser, constraint logic, SSE reducer, tool results, calibration labels, session cache) |
 | `npm run build`                       | production build (adapter-node, `node build`)                                                            |
 | `npm run gen:api-types [path-or-url]` | regenerate `src/lib/api/types.ts` from the gateway OpenAPI (default `../dev/contracts/api.openapi.json`) |
 | `npm run gen:mock-fixtures`           | rebuild the mock fixtures from the backend (needs the repo `.venv`)                                      |
@@ -85,13 +85,13 @@ through `gatewayFetch` (`src/lib/server/gateway.ts`).
 
 ```
 src/
-├── hooks.server.ts                 # session cookie → GET /v1/auth/me → locals.session
+├── hooks.server.ts                 # session cookie → GET /v1/auth/me (cached 30 s per session) → locals.session
 ├── lib/
 │   ├── api/                        # generated OpenAPI types, schema aliases, browser client (→ /api/v1)
 │   ├── config/constraints.ts       # capability rules: disabled controls, coercions, violations
 │   ├── generation/stream.ts        # SSE parser + reducer for the generation stream
 │   ├── plantuml/                   # PlantUML subset parser, elkjs layered layout
-│   ├── server/                     # gateway client, session adapter, config, mock gateway, PlantUML encoding
+│   ├── server/                     # gateway client, session adapter + cache, config, mock gateway, PlantUML encoding
 │   ├── stores/                     # page handoff (Generate → Evaluate), auth dialog state
 │   └── components/
 │       ├── app/                    # navbar, auth and password dialogs, theme toggle
@@ -109,5 +109,20 @@ src/
     ├── api/render/                 # PlantUML → SVG through PLANTUML_SERVER_URL
     └── health/
 ```
+
+## Sessions
+
+The BFF keeps the gateway session token in the httpOnly `compogen_session` cookie and never returns it to
+the browser. `hooks.server.ts` resolves the session with `GET /v1/auth/me` and caches the answer for 30 s per
+session (`src/lib/server/sessionCache.ts`); the cache entry is dropped on logout, on any `POST`/`PATCH` to
+`/v1/auth/*` (e.g. a password change) and on a 401. Only the UI's view is cached: every proxied call still
+carries the token and the gateway enforces authorization, so a change made by an admin (authorize, revoke,
+make admin) shows up in the affected user's UI within 30 s.
+
+## CI and end-to-end test
+
+CI ([`../.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs `npm ci`, `npm run check`,
+`npm run lint`, `npm test` and `npm run build` on Node 22. The compose-level smoke test (`make e2e`,
+[`../Docker/e2e.sh`](../Docker/e2e.sh)) drives the real stack through this BFF like a browser does.
 
 Contract gaps and assumptions: [`docs/api-gaps.md`](docs/api-gaps.md).

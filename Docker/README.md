@@ -44,7 +44,7 @@ Open `http://localhost:3000`. Stop with `docker compose down` (add `--volumes` t
 the search index and the embedding cache).
 
 A [`Makefile`](../Makefile) wraps the common commands: `make up`, `make up-local-llm`, `make up-gpu`,
-`make health`, `make logs`, `make down`, `make clean`.
+`make health`, `make logs`, `make e2e`, `make down`, `make clean`.
 
 ## Environment
 
@@ -218,6 +218,36 @@ every `SEARCH_INDEX_RETRY_SECONDS` (default 600). `SEARCH_AUTO_INDEX=0` turns th
   `make prebuild-index`.
 - Logs: `docker compose logs init-db init-search`.
 - To add a step, append the module to the job's `command` list in `compose.yaml`.
+
+## End-to-end smoke test
+
+[`e2e.sh`](e2e.sh) (`make e2e`) drives a running stack through the web app's BFF, like a browser (cookie
+jar, httpOnly session cookie): web health → capabilities and datasets → register (pending) → admin login and
+authorization → user login → item → lexical search (the source item must be excluded) → evaluation (syntax +
+heuristics on the item's expert diagram) → save a generation and its evaluation → feedback → Data listings →
+anonymous save refused → admin listings → logout; the test user (and its data) is deleted at the end. It
+prints a pass/fail table (exit code 1 on a failure) and never prints passwords or tokens.
+
+```bash
+make up && make e2e                 # admin credentials: E2E_ADMIN_USERNAME / E2E_ADMIN_PASSWORD, else from .env
+E2E_LLM=1 make e2e                  # + generation: zero-shot (SSE), few-shot, CoT, few-shot + CoT, RAG,
+                                    #   RAG + CoT, GCD, agentic with MCP tools (needs the LLM endpoint)
+```
+
+Other knobs: `E2E_BASE_URL` (default `http://localhost:$WEB_PORT`), `E2E_MODEL` (`qwen3.5-9b`),
+`E2E_INDEX_WAIT` (seconds to wait for the search index, 300), `E2E_KEEP=1` (keep the test user). The owner's
+LLM endpoint is reachable from the KIT network only, so the generation steps run there (or with the
+`local-llm` profile). Without `E2E_LLM` the save step uses a synthetic generation record. Each run makes three
+auth calls; with the default `RATE_LIMIT_AUTH=10/minute`, wait a minute between repeated runs if a login step
+reports HTTP 429.
+
+## CI
+
+[`../.github/workflows/ci.yml`](../.github/workflows/ci.yml) (GitHub Actions) validates the compose files
+(`docker compose config -q` without an env file, with `.env.example`, with every profile and with the
+`local-llm` and GPU overrides) and checks `e2e.sh` with `bash -n`, next to the backend (ruff, pytest) and
+frontend (check, lint, test, build) jobs. The image build (`docker buildx bake -f compose.yaml`, no push) runs
+only on demand: Actions → CI → Run workflow with `build_images`. No secrets are needed.
 
 ## Troubleshooting
 

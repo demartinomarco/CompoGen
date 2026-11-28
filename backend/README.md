@@ -80,8 +80,11 @@ Prompt Construction ──► Generation Strategy
 
 ```bash
 pip install -e .            # full ICSA replication set, as before
-pip install -e ".[dev]"     # ... plus the test tools (pytest, httpx)
+pip install -e ".[dev]"     # ... plus the test and lint tools (pytest, httpx, ruff)
+pip install -r requirements/analysis.txt   # pandas, matplotlib: paper analysis (make icsa-check)
 ```
+
+The project venv lives at the repository root (`../.venv`); run the commands below from `backend/`.
 
 `pip install -e .` installs everything the ICSA replication CLI needs, including the in-process
 `llama-cpp-python` (see its [installation guide](https://github.com/abetlen/llama-cpp-python) for GPU builds)
@@ -98,10 +101,12 @@ The package metadata lives in `pyproject.toml`; the dependencies are listed once
 | `core` | domain logic, prompts, storage, remote LLM clients (OpenAI SDK for llama-server/llama-swap, OpenAI, Mistral, Gemini) |
 | `generation` | generation service (empty for now: the clients are in `core`; in-process agentic tools also need `evaluation` until they move behind MCP) |
 | `evaluation` | metrics: CodeBLEU/tree-sitter, `isographs` + CPU `torch`, `networkx` + `scipy` (heuristics), `joblib` |
-| `search`, `mcp` | service-specific dependencies (added by later steps) |
+| `search` | Elasticsearch client, `isographs` + CPU `torch` (structural re-rank), `joblib` |
+| `mcp` | the MCP SDK (`mcp`), for the MCP server; the generation service uses it as a client |
 | `api` | FastAPI and uvicorn |
 | `replication` | ICSA in-process inference and notebooks only: `llama-cpp-python`, `sentence-transformers`, `transformers`, `accelerate`, `bitsandbytes`, `nltk`, `textstat` |
-| `dev` | `pytest`, `httpx` |
+| `dev` | `pytest`, `httpx`, `ruff` |
+| `analysis` | `pandas`, `matplotlib` (paper analysis notebooks; not part of the default install) |
 
 The default install (`pip install -e .`) is `core` + `generation` + `evaluation` + `api` + `replication`, and
 each group is also an extra (`pip install -e ".[dev]"`). Python packaging has no way to *remove* default
@@ -143,9 +148,27 @@ Check an endpoint with the smoke test (it never prints secrets or the endpoint U
 PYTHONPATH=src python script/smoke_test_llm_endpoint.py --chat-model qwen3.5-9b --embedding-model embeddinggemma-2
 ```
 
-### Running the HTTP API
+### Running the services
 
-To start the backend HTTP API server for interactive diagram generation and evaluation:
+The interactive backend is a set of thin FastAPI apps on top of the core package (the MCP server is a
+FastMCP app). In Docker they run behind the web app (see [`../Docker/README.md`](../Docker/README.md)); for
+development they can run directly from `backend/` with the URLs of `../.env.example`:
+
+| Service | Command | Port | Docs |
+|---|---|---|---|
+| `api` (gateway: auth, users, data, feedback, rate limits, routing) | `uvicorn uml_generator.services.api.app:app --port 8000` | 8000 | [`docs/m5_gateway.md`](docs/m5_gateway.md) |
+| `generation` (prompting matrix, direct / agentic generation, SSE) | `uvicorn uml_generator.services.generation.app:app --port 8001` | 8001 | [`docs/m1_prompting.md`](docs/m1_prompting.md) |
+| `evaluation` (8 metrics, heuristics, calibration registry, π) | `uvicorn uml_generator.services.evaluation.app:app --port 8002` | 8002 | [`docs/m3_evaluation.md`](docs/m3_evaluation.md) |
+| `search` (BM25, kNN, structural re-rank; index built at startup) | `uvicorn uml_generator.services.search.app:app --port 8003` | 8003 | [`docs/m2_search.md`](docs/m2_search.md) |
+| `mcp` (agent tools over streamable HTTP at `/mcp`) | `uvicorn uml_generator.services.mcp.app:app --port 8004` | 8004 | [`docs/m4_mcp.md`](docs/m4_mcp.md) |
+
+The gateway needs PostgreSQL (`DATABASE_URL`; SQLite works for tests) and optionally Redis for the rate
+limits; search uses Elasticsearch (`ELASTICSEARCH_URL`) or an in-memory backend. Every service has
+`GET /health`. All LLM calls go to `LLAMA_CPP_BASE_URL` or the provider APIs (remote only).
+
+#### Legacy single-process API (`uml-api`)
+
+To start the original backend HTTP API server for interactive diagram generation and evaluation:
 
 ```bash
 uml-api
@@ -157,7 +180,14 @@ Once started, the API serves endpoints for diagram generation (standard and agen
 
 ```bash
 pytest tests/   # from backend/
+ruff check .    # lint (lenient config in pyproject.toml: only bug-catching rules)
 ```
+
+Live tests against the LLM endpoint are opt-in (`COMPOGEN_LIVE_TESTS=1`; the owner's endpoint is reachable
+from the KIT network only) and skip otherwise. `tests/m8_gcd_thinking_live_test.py` is a report-only probe of
+whether the endpoint can combine GCD with native thinking:
+`COMPOGEN_LIVE_TESTS=1 python -m pytest tests/m8_gcd_thinking_live_test.py -s -q`. CI
+([`../.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs ruff and pytest on Python 3.12.
 
 `tests/prompt_golden_test.py` checks that the generation prompts with CoT, RAG and agentic mode off are
 byte-identical to the ICSA ones (golden files in `tests/golden/prompts/`, regenerated from the `dev-icsa`
@@ -229,8 +259,9 @@ A run counts as completed when a complete run folder exists on disk, so moving r
 1. **Smoke test first**, from a *separate checkout* (the runners use `./experiments` and `./evaluations` relative to the working directory; the tool refuses to run next to other experiments). It generates with 4 local models and Mistral on 3 items, 1 seed and part of the prompt settings (96 + 12 generations), checks the generations, runs every evaluation stage with local and Mistral judges only (Gemini and OpenAI are never called), and exports `smoke_eval.csv`:
 
    ```bash
-   git clone <repo> smoke && cd smoke && pip install -e .
-   ln -s /path/to/models models && cp /path/to/.env .   # .env: Mistral API key
+   git clone <repo> smoke && cd smoke/backend && pip install -e .
+   ln -s /path/to/models models                          # GGUF files (./models/<model>.gguf)
+   export COMPOGEN_ENV_FILE=/path/to/.env                # .env: Mistral API key
    python -m uml_generator.tools.run_smoke_test                    # uml-smoke-test
    python -m uml_generator.tools.run_smoke_test --skip-mistral     # no API calls at all
    python -m uml_generator.tools.run_smoke_test --stages llm export  # resume from a stage
@@ -312,6 +343,31 @@ that directory, such as `../results/`. Both notebooks are kept as percent-format
 
 ```bash
 python script/py_to_ipynb.py notebooks/icsa2027_analysis.py notebooks/icsa2027_analysis.ipynb
+```
+
+### ICSA artifact check
+
+One command checks the artifact without any model or API key:
+
+```bash
+pip install -r requirements/analysis.txt   # once
+make icsa-check                            # from the repository root (= python script/icsa_check.py here)
+```
+
+It (a) runs the prompt regression goldens (`tests/prompt_golden_test.py`, `prompt_builder_test.py`,
+`m1_prompt_matrix_test.py`, `m3_equivalence_test.py`: prompts with CoT, RAG and agentic mode off and the judge
+prompts are byte-identical to the ICSA ones) and (b) extracts `results.tar.gz` into a temporary directory (the
+working tree's `results/` is not touched), runs `notebooks/icsa2027_analysis.py` and
+`icsa2027_human_evaluation.py` there as scripts and compares every regenerated `results/icsa2027/*.csv` /
+`summary.json` with the shipped one (numbers within a relative tolerance of 1e-9; `--tolerance`, `--keep`).
+Last result: all 31 outputs match (14 files differ only in the last printed float digit, below 1e-13).
+
+The generation side (`run_smoke_test`: in-process llama.cpp with 4 local GGUF models + Mistral, every
+evaluation stage) needs the models and a Mistral key. From the repository root, it runs in a clean clone of
+the committed `HEAD` (see "Re-running the self-hosted generations"):
+
+```bash
+make icsa-smoke MODELS_DIR=/path/to/gguf/models     # SMOKE_DIR (default /tmp/compogen-smoke), SMOKE_ARGS="--skip-mistral"
 ```
 
 ### Human Evaluation Survey
@@ -403,8 +459,13 @@ resources/
 │   └── limesurvey/         # Survey built from the triplets (uml-build-survey)
 └── prompt/                 # Jinja2 prompt templates and GBNF grammar
 src/uml_generator/
-├── api/                    # HTTP API endpoint handlers and routing (uml-api)
-├── domains/                # Data models (ModelConfig, Experiment, evaluation payloads)
+├── api/                    # Legacy single-process HTTP API (uml-api)
+├── services/               # FastAPI / MCP apps: api (gateway), generation, evaluation, search, mcp
+├── gateway/                # Gateway persistence (SQLAlchemy models, Alembic migrations), auth, rate limits
+├── evaluation_api/         # Evaluation engine behind the evaluation service (metrics, jobs, calibrations)
+├── search/                 # Search backends (Elasticsearch, in-memory), indexing, structural re-rank
+├── data/                   # Packaged model catalog overlay (models.json)
+├── domains/                # Data models (ModelConfig, Experiment, contracts, capabilities, constraints)
 ├── inference/              # LLM client abstraction (Llama.cpp, OpenAI, Gemini, Mistral)
 ├── prompts/                # Prompt builders, few-shot selection, Jinja2 environment
 ├── evalutation/            # PlantUML parser, graph similarity, embeddings, CodeBLEU
@@ -423,7 +484,8 @@ results/
 ├── survey/                 # Human-evaluation survey export
 └── icsa2027/               # Paper tables and figures (icsa2027_*.ipynb)
 notebooks/                  # Analysis and visualization notebooks
-script/                     # Experiment launchers and notebook conversion (py_to_ipynb.py)
+docs/                       # Service documentation (m1_prompting, m2_search, m3_evaluation, m4_mcp, m5_gateway)
+script/                     # Experiment launchers, notebook conversion (py_to_ipynb.py), ICSA check (icsa_check.py)
 ```
 
 ---
