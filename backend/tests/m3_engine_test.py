@@ -285,3 +285,19 @@ def test_llamacpp_judge_prompt_format_follows_the_icsa_rule(model: str, formats,
     judge = make_judge(model, "llamacpp", registry=Registry(),
                        prompt_formats=[PromptFormat(f) for f in formats] if formats else None)
     assert judge.config.prompt_format == PromptFormat(expected)
+
+
+def test_job_store_drops_finished_jobs_before_running_ones() -> None:
+    from datetime import datetime, timezone
+
+    from uml_generator.domains.contracts.evaluation import EvaluationJob, EvaluationJobStatus
+
+    jobs = JobStore(engine(), max_jobs=3)
+    now = datetime.now(timezone.utc)
+    jobs._jobs["running"] = EvaluationJob(id="running", status=EvaluationJobStatus.RUNNING, created_at=now)
+    jobs._jobs["done"] = EvaluationJob(id="done", status=EvaluationJobStatus.DONE, created_at=now, finished_at=now)
+    jobs._jobs["queued"] = EvaluationJob(id="queued", status=EvaluationJobStatus.QUEUED, created_at=now)
+    with jobs._lock:
+        jobs._expire()
+    assert list(jobs._jobs) == ["running", "queued"]
+    jobs.shutdown()

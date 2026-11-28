@@ -654,5 +654,9 @@ class JobStore:
             job = self._jobs[job_id]
             if job.finished_at and (now - job.finished_at).total_seconds() > self._ttl:
                 del self._jobs[job_id]
+        if len(self._jobs) >= self._max_jobs:  # drop the oldest finished jobs first, queued/running last
+            finished = [job_id for job_id, job in self._jobs.items() if job.finished_at]
+            for job_id in finished[: len(self._jobs) - self._max_jobs + 1]:
+                del self._jobs[job_id]
         while len(self._jobs) >= self._max_jobs:
             self._jobs.popitem(last=False)
