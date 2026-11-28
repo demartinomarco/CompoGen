@@ -7,6 +7,7 @@
   import * as Tooltip from "$lib/components/ui/tooltip/index.js";
   import { Badge } from "$lib/components/ui/badge/index.js";
   import ThemeToggle from "./ThemeToggle.svelte";
+  import logo from "$lib/assets/logo.png";
   import PasswordDialog from "./PasswordDialog.svelte";
   import { authDialog } from "$lib/stores/auth-dialog.svelte";
   import type { SessionInfo } from "$lib/api/schema";
@@ -88,8 +89,9 @@
     </Button>
     <a
       href="/generate"
-      class="mr-3 font-heading text-base font-semibold tracking-tight"
+      class="mr-3 flex items-center gap-2 font-heading text-base font-semibold tracking-tight"
     >
+      <img src={logo} alt="" class="size-8 shrink-0 object-contain" />
       CompoGen
     </a>
     {#if mock}
@@ -212,7 +214,10 @@
 <Sheet.Root bind:open={mobileOpen}>
   <Sheet.Content side="left" class="w-72">
     <Sheet.Header>
-      <Sheet.Title class="font-heading">CompoGen</Sheet.Title>
+      <Sheet.Title class="flex items-center gap-2 font-heading">
+        <img src={logo} alt="" class="size-7 shrink-0 object-contain" />
+        CompoGen
+      </Sheet.Title>
     </Sheet.Header>
     <nav class="flex flex-col gap-1 px-4" aria-label="Main (mobile)">
       {#each nav as item (item.href)}
