@@ -171,10 +171,11 @@ def authorize():
     expect(status, body, 200)
     target = next((u for u in body if u["username"] == user_name), None)
     assert target is not None, "registered user not listed"
+    context["user_id"] = target["id"]  # from here on, the cleanup step deletes the user even if a step fails
     assert not target.get("is_authorized"), "new user is already authorized"
     status, _, body = admin.call("PATCH", f"/api/v1/admin/users/{target['id']}", {"is_authorized": True})
     expect(status, body, 200)
-    context["user_id"] = target["id"]
+    context["authorized"] = True
     return "pending user authorized"
 
 
@@ -355,7 +356,7 @@ step("datasets", datasets)
 step("register (pending)", register)
 step("admin login (BFF)", admin_login)
 step("admin authorizes user", authorize, needs=("admin",))
-step("user login (BFF) + me", user_login, needs=("user_id",))
+step("user login (BFF) + me", user_login, needs=("authorized",))
 step("item detail", item, needs=("item_id",))
 step("search lexical", search, needs=("user", "spec"))
 step("evaluate syntax+heuristics", evaluate, needs=("user", "spec"))
