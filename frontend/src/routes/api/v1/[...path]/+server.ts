@@ -5,6 +5,7 @@
  */
 import type { RequestHandler } from "./$types";
 import { gatewayFetch, json } from "$lib/server/gateway";
+import { forgetSession } from "$lib/server/sessionCache";
 
 const PASS_HEADERS = [
   "content-type",
@@ -61,6 +62,12 @@ const proxy: RequestHandler = async ({
     token: locals.token,
     clientAddress,
   });
+  // The UI's cached view of the session is stale after a session change (e.g. a password change).
+  if (
+    upstream.status === 401 ||
+    (method !== "GET" && path.startsWith("/v1/auth/"))
+  )
+    forgetSession(locals.token);
 
   const responseHeaders = new Headers();
   for (const name of PASS_HEADERS) {
