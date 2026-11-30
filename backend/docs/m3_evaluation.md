@@ -78,8 +78,11 @@ may carry a `provenance_note`.
 - **Model identity** (`domains/model_identity.py`): from the endpoint's `GET /v1/models` entry of the model
   (llama-swap / llama-server): `served_model`, `file` (basename only), `quantization` (reported or parsed from
   the file name, e.g. `Q4_K_M`), `n_params`, `size_bytes`, `n_embd`, `n_vocab`, `n_ctx_train`. `created`,
-  `owned_by` and the server build are not part of it. Cached 5 min (failures 1 min); unknown when the endpoint
-  is unreachable. API judges and the ICSA in-process calibrations have no identity (`null`).
+  `owned_by` and the server build are not part of it. llama-swap's own list has ids only, so an entry without a
+  file is completed from the model's llama-server through llama-swap's pass-through
+  (`/upstream/<model>/v1/models` → `meta`, `/upstream/<model>/props` → `model_path`); this starts the model if
+  it isn't loaded (only the judge / embedding models are asked). `COMPOGEN_MODEL_IDENTITY_UPSTREAM=0` turns it
+  off. Cached 5 min per model (failures 1 min); unknown when the endpoint is unreachable. API judges and the ICSA in-process calibrations have no identity (`null`).
 - **Rule.** At lookup (engine, `GET /v1/metrics`, `GET /v1/calibrations`) the entry is `stale` when its dataset
   version differs from the current one, or its model identity differs from the served one on a field both
   identities know. An unknown value on either side is never compared (no false stale). Stale → raw score,
@@ -111,6 +114,33 @@ share of correct diagrams) is computed over a set of decisions with `POST /v1/ca
 
 The ported fit reproduces every ICSA threshold, TPR and FPR exactly from the stored calibration matrices
 (`tests/m3_calibration_test.py`, skipped when `results/` is not extracted).
+
+## Automatic recalibration (service)
+
+`evaluation_api/autocalibration.py`. At startup and every `COMPOGEN_AUTO_CALIBRATION_INTERVAL_SECONDS` (default
+600) the evaluation service checks, in a background thread, the calibrations of the catalog's default embedding
+model (embedding metrics, then graph similarity) and default llama.cpp judge. A kind is recalibrated (with the
+functions below) only when its configuration changed: no `llamacpp-gguf` entry for the model, an entry is
+`stale` (served model identity or dataset version changed), an entry has no recorded model identity /
+dataset version, or its recorded identity lacks fields the served model reports now. Otherwise nothing runs. A judge calibrated by an ICSA set (backend-independent, found first)
+and API judges are left alone; when the served identity is unknown (endpoint unreachable) the check waits for
+the next interval.
+
+- Output: `COMPOGEN_CALIBRATION_DIR` (compose: volume `calibrations` at `/data/calibrations`). Its
+  `calibration_<id>.json` files replace the shipped files of the same name at load time
+  (`load_calibration_sets`); before the first write the shipped set is copied there, so the other entries of
+  the set are kept. The registry is reloaded in-process (`reload_calibrations`): new thresholds apply without
+  a restart. Shipped package data is never written. Unset → automatic recalibration off.
+- Raw caches (judge answers, structural cells, embedding vectors) live in `<dir>/work/<kind>-<model>-<fingerprint>`
+  and the embedding cache key includes the fingerprint (model, served identity, dataset version): an
+  interrupted run resumes after a restart, a changed model never reuses old scores. A file lock keeps two
+  processes from calibrating the same directory.
+- Status: `GET /health` → `details.auto_calibration` (`state`: `checking`, `calibrating` (+ `current`),
+  `up_to_date`, `waiting`, `error`; per-task status and reason). Until a stale kind is recalibrated it is
+  reported stale; entries without provenance keep being applied meanwhile.
+- `COMPOGEN_AUTO_CALIBRATION=0` turns it off; `COMPOGEN_AUTO_CALIBRATION_CONCURRENCY` (default 4) sets the
+  concurrent judge calls / graph pairs. The first run with the shipped sets (no model identity recorded)
+  recalibrates everything: about 50 min, mostly graph similarity, sharing the CPU with requests.
 
 ## Recalibration (`llamacpp-gguf`)
 
@@ -193,5 +223,5 @@ setting) by default; `options.graph_similarity_steps` is an opt-in and marks the
 
 `COMPOGEN_EVAL_METRIC_TIMEOUT_SECONDS` (default 120), `COMPOGEN_EVAL_GRAPH_WORKERS` (graph worker
 processes, default half the CPUs, max 8), `EMBEDDING_CACHE_PATH` (persistent embedding cache),
-`COMPOGEN_CODE_VERSION` (reported in reports; otherwise `git rev-parse`). The service needs the working
+`COMPOGEN_CODE_VERSION` (reported in reports; otherwise `git rev-parse`), `COMPOGEN_CALIBRATION_DIR`, `COMPOGEN_AUTO_CALIBRATION`, `COMPOGEN_AUTO_CALIBRATION_INTERVAL_SECONDS`, `COMPOGEN_AUTO_CALIBRATION_CONCURRENCY` (automatic recalibration, above). The service needs the working
 directory `backend/` (dataset and prompt templates are read from `resources/`).

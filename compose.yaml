@@ -209,8 +209,15 @@ services:
       # Per-metric time budget and graph-similarity worker processes (default half the CPUs, max 8).
       COMPOGEN_EVAL_METRIC_TIMEOUT_SECONDS: ${COMPOGEN_EVAL_METRIC_TIMEOUT_SECONDS:-}
       COMPOGEN_EVAL_GRAPH_WORKERS: ${COMPOGEN_EVAL_GRAPH_WORKERS:-}
+      # Automatic recalibration (startup + periodic check) into the persistent calibrations volume.
+      COMPOGEN_CALIBRATION_DIR: /data/calibrations
+      COMPOGEN_AUTO_CALIBRATION: ${COMPOGEN_AUTO_CALIBRATION:-}
+      COMPOGEN_AUTO_CALIBRATION_INTERVAL_SECONDS: ${COMPOGEN_AUTO_CALIBRATION_INTERVAL_SECONDS:-}
+      COMPOGEN_AUTO_CALIBRATION_CONCURRENCY: ${COMPOGEN_AUTO_CALIBRATION_CONCURRENCY:-}
+      COMPOGEN_MODEL_IDENTITY_UPSTREAM: ${COMPOGEN_MODEL_IDENTITY_UPSTREAM:-}
     volumes:
       - embedding-cache:/data/embedding-cache
+      - calibrations:/data/calibrations
 
   search:
     <<: *python-service
@@ -412,3 +419,4 @@ volumes:
   postgres-data: {}
   elasticsearch-data: {}
   embedding-cache: {}
+  calibrations: {}

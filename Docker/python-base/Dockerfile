@@ -31,7 +31,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN groupadd --system --gid 10001 compogen \
  && useradd --system --uid 10001 --gid compogen --create-home --home-dir /home/compogen compogen \
  && python -m venv "$VIRTUAL_ENV" \
- && mkdir -p /app /data/embedding-cache \
+ && mkdir -p /app /data/embedding-cache /data/calibrations \
  && chown -R compogen:compogen /app /data
 
 COPY requirements/core.txt requirements/api.txt /tmp/requirements/

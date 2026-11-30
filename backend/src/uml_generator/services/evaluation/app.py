@@ -9,6 +9,10 @@ Endpoints:
 - ``POST /v1/evaluate/jobs`` + ``GET /v1/evaluate/jobs/{id}``: asynchronous evaluation without timeouts;
 - ``GET /v1/calibrations`` (with entries) and ``POST /v1/calibrations/pi`` (aggregate π over decisions).
 
+At startup (and every 10 min) the calibrations of the default embedding model and llama.cpp judge are checked
+against the served model and the dataset, and recalibrated in the background when needed
+(``evaluation_api/autocalibration.py``; state in ``GET /health``).
+
 Only remote LLM/embedding access (``LLAMA_CPP_BASE_URL``); no model weights are loaded (PLAN §1.10). torch is
 used for the graph-similarity matching only.
 
@@ -25,7 +29,6 @@ from fastapi.responses import JSONResponse
 from uml_generator.domains.capabilities import ModelCatalog, ModelRole
 from uml_generator.domains.contracts.common import CalibrationBackend
 from uml_generator.domains.contracts.evaluation import (
-    CALIBRATIONS,
     EvaluationJob,
     EvaluationReport,
     EvaluationRequest,
@@ -34,6 +37,7 @@ from uml_generator.domains.contracts.evaluation import (
     MetricsCatalog,
     PiRequest,
     PiResult,
+    current_calibrations,
     find_calibration,
     metrics_catalog,
     stale_reason,
@@ -42,15 +46,24 @@ from uml_generator.domains.contracts.evaluation import (
 from uml_generator.evaluation_api.engine import EvaluationEngine, EvaluationInputError, JobStore
 from uml_generator.services.common import create_service_app, get_model_catalog
 
+_ENGINE: Any = None
+_JOBS: Any = None
+_CALIBRATOR: Any = None
+_LOCK = threading.Lock()
+
+
+def _health() -> tuple[str, dict[str, Any] | None]:
+    """``ok``; with automatic recalibration on, its state (``evaluation_api/autocalibration.py``)."""
+    calibrator = _CALIBRATOR
+    return "ok", ({"auto_calibration": calibrator.status()} if calibrator is not None else None)
+
+
 app = create_service_app(
     "evaluation",
     title="CompoGen evaluation service",
     description="Syntactic, semantic and structural metrics with calibrated decisions (PLAN §2.5).",
+    health_status=_health,
 )
-
-_ENGINE: Any = None
-_JOBS: Any = None
-_LOCK = threading.Lock()
 
 
 def get_engine():
@@ -80,10 +93,27 @@ def set_engine(engine: Any) -> None:
         _JOBS = None
 
 
+def _start_auto_calibration() -> None:
+    """Startup hook: check the calibrations and recalibrate in the background when the configuration
+    requires it (needs ``COMPOGEN_CALIBRATION_DIR``; ``COMPOGEN_AUTO_CALIBRATION=0`` turns it off)."""
+    global _CALIBRATOR
+    from uml_generator.evaluation_api.autocalibration import AutoCalibrator
+
+    get_model_catalog()  # loads the project .env once
+    with _LOCK:
+        if _CALIBRATOR is None:
+            _CALIBRATOR = AutoCalibrator.from_env()
+        calibrator = _CALIBRATOR
+    if calibrator is not None:
+        calibrator.start()
+
+
 def _shutdown() -> None:
-    """Stops the engine's threads and the graph-similarity worker processes."""
+    """Stops the engine's threads, the calibrator and the graph-similarity worker processes."""
     import sys
 
+    if _CALIBRATOR is not None:
+        _CALIBRATOR.stop(timeout=1.0)
     if _ENGINE is not None:
         _ENGINE.shutdown()
     if _JOBS is not None:
@@ -93,6 +123,7 @@ def _shutdown() -> None:
         graph_pool.shutdown_graph_pool()
 
 
+app.add_event_handler("startup", _start_auto_calibration)
 app.add_event_handler("shutdown", _shutdown)
 
 
@@ -180,7 +211,7 @@ def list_calibrations() -> list[dict[str, Any]]:
 
     return [
         {**c.model_dump(mode="json"), "current_dataset_version": version, "entries": [entry(e) for e in c.entries]}
-        for c in CALIBRATIONS
+        for c in current_calibrations()
     ]
 
 

@@ -205,13 +205,27 @@ class CalibrationInfo(ContractModel):
 CALIBRATION_FILE_GLOB = "calibration_*.json"
 """Shipped calibration sets: ``src/uml_generator/data/calibration_<id>.json`` (package data)."""
 
+CALIBRATION_DIR_ENV = "COMPOGEN_CALIBRATION_DIR"
+"""Writable directory of the service's own (automatic) recalibrations. Its ``calibration_<id>.json`` files
+replace the shipped files of the same name; unset = shipped sets only."""
+
+
+def calibration_dir() -> Any:
+    """The writable calibration directory (``COMPOGEN_CALIBRATION_DIR``) as a ``Path``, or None when unset."""
+    import os
+    from pathlib import Path
+
+    value = os.environ.get(CALIBRATION_DIR_ENV, "").strip()
+    return Path(value) if value else None
+
 
 def load_calibration_sets(directory: Any = None) -> tuple[CalibrationInfo, ...]:
-    """Loads the shipped calibration sets (ICSA ``st-hf`` ones and the ``llamacpp-gguf`` recalibrations).
+    """Loads the calibration sets (ICSA ``st-hf`` ones and the ``llamacpp-gguf`` recalibrations).
 
     Args:
         directory: Optional directory (a ``Path`` or importlib resource) with ``calibration_*.json``
-            files; defaults to the package data of ``uml_generator.data``.
+            files: only that directory is read. By default, the package data of ``uml_generator.data``,
+            with the files of ``COMPOGEN_CALIBRATION_DIR`` (when set) replacing shipped files of the same name.
 
     Returns:
         The calibration sets with their entries, sorted by id.
@@ -221,11 +235,17 @@ def load_calibration_sets(directory: Any = None) -> tuple[CalibrationInfo, ...]:
     from importlib import resources
     from pathlib import Path
 
-    root = resources.files("uml_generator.data") if directory is None else Path(directory)
+    if directory is not None:
+        roots: list[Any] = [Path(directory)]
+    else:
+        override = calibration_dir()
+        roots = [override] if override is not None and override.is_dir() else []
+        roots.append(resources.files("uml_generator.data"))
     files: dict[str, Any] = {}
-    for path in root.iterdir():  # Traversable: also works for namespace packages spanning several dirs
-        if fnmatch.fnmatch(path.name, CALIBRATION_FILE_GLOB):
-            files.setdefault(path.name, path)
+    for root in roots:  # the first root wins for a file name (override before package data)
+        for path in root.iterdir():  # Traversable: also works for namespace packages spanning several dirs
+            if fnmatch.fnmatch(path.name, CALIBRATION_FILE_GLOB):
+                files.setdefault(path.name, path)
     sets: list[CalibrationInfo] = []
     for _, path in sorted(files.items()):
         raw = json.loads(path.read_text(encoding="utf-8"))
@@ -242,6 +262,18 @@ CALIBRATIONS: tuple[CalibrationInfo, ...] = load_calibration_sets()
 """Known calibrations: ICSA 2027 (``icsa2027-*``, sentence-transformers backend ``st-hf`` for the embedding
 metrics) and the M3 recalibrations for the remote ``llamacpp-gguf`` backend (``llamacpp-gguf-*``). Metrics
 whose model/backend has no entry are provisional."""
+
+
+def current_calibrations() -> tuple[CalibrationInfo, ...]:
+    """The calibration registry in use (``CALIBRATIONS``, replaced by `reload_calibrations`)."""
+    return CALIBRATIONS
+
+
+def reload_calibrations() -> tuple[CalibrationInfo, ...]:
+    """Re-reads the calibration sets (e.g. after an automatic recalibration) and makes them current."""
+    global CALIBRATIONS
+    CALIBRATIONS = load_calibration_sets()
+    return CALIBRATIONS
 
 
 def find_calibration(

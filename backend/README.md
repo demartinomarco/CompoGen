@@ -184,9 +184,7 @@ ruff check .    # lint (lenient config in pyproject.toml: only bug-catching rule
 ```
 
 Live tests against the LLM endpoint are opt-in (`COMPOGEN_LIVE_TESTS=1`; the owner's endpoint is reachable
-from the KIT network only) and skip otherwise. `tests/m8_gcd_thinking_live_test.py` is a report-only probe of
-whether the endpoint can combine GCD with native thinking:
-`COMPOGEN_LIVE_TESTS=1 python -m pytest tests/m8_gcd_thinking_live_test.py -s -q`. CI
+from the KIT network only) and skip otherwise. CI
 ([`../.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs ruff and pytest on Python 3.12.
 
 `tests/prompt_golden_test.py` checks that the generation prompts with CoT, RAG and agentic mode off are

@@ -1,6 +1,8 @@
 """Calibration provenance: dataset version, served model identity and the `stale` status."""
 from __future__ import annotations
 
+import pytest
+
 from fastapi.testclient import TestClient
 
 from m3_engine_test import SPEC, engine
@@ -97,6 +99,66 @@ def test_identity_provider_caches_and_tolerates_failures() -> None:
     assert provider(MODEL) is None
     assert provider(MODEL) == {"served_model": MODEL, "n_params": 300}
     assert provider("unknown") is None and len(calls) == 2
+
+
+def test_identity_is_completed_from_the_model_server_when_llama_swap_lists_ids_only() -> None:
+    calls: list[str] = []
+
+    def details(model: str):
+        calls.append(model)
+        if model == "plain":
+            raise RuntimeError("model details failed: HTTPError")  # no pass-through: base identity only
+        return {"served_model": "unsloth/X-GGUF:Q8_0", "file": "X-Q8_0.gguf", "quantization": "Q8_0",
+                "size_bytes": 10}
+
+    provider = ServedIdentityProvider(lambda: [{"id": MODEL}, {"id": "plain"}], ttl=60, failure_ttl=60,
+                                      details=details)
+    assert provider(MODEL) == {"served_model": MODEL, "file": "X-Q8_0.gguf", "quantization": "Q8_0",
+                               "size_bytes": 10}
+    assert provider("plain") == {"served_model": "plain"}
+    provider(MODEL), provider("plain")
+    assert calls == [MODEL, "plain"]  # cached per model, failures too
+
+
+def test_entries_that_already_report_a_file_are_not_completed() -> None:
+    def details(model: str):
+        raise AssertionError("not called")
+
+    provider = ServedIdentityProvider(lambda: [{"id": MODEL, "meta": {"model_path": "/m/X-Q4_K_M.gguf"}}],
+                                      details=details)
+    assert provider(MODEL)["file"] == "X-Q4_K_M.gguf"
+
+
+def test_upstream_details_from_llama_swap(monkeypatch: pytest.MonkeyPatch) -> None:
+    from uml_generator.domains import model_identity
+
+    class Response:
+        def __init__(self, status: int, payload: dict):
+            self.status_code, self._payload = status, payload
+
+        def json(self):
+            return self._payload
+
+    seen: list[str] = []
+
+    def get(url: str, headers: dict, timeout: float):
+        seen.append(url)
+        if url.endswith("/upstream/qwen3.5-9b/v1/models"):
+            return Response(200, {"data": [{"id": "unsloth/Qwen3.5-9B-GGUF:Q8_0",
+                                            "meta": {"ftype": "Q8_0", "size": 9, "n_params": 8}}]})
+        if url.endswith("/upstream/qwen3.5-9b/props"):
+            return Response(200, {"model_path": "/srv/models/secret/Qwen3.5-9B-Q8_0.gguf"})
+        return Response(404, {})
+
+    import requests
+    monkeypatch.setattr(requests, "get", get)
+    monkeypatch.setenv("LLAMA_CPP_BASE_URL", "http://swap.example:8080/v1")
+    assert model_identity._fetch_upstream_from_env("qwen3.5-9b") == {
+        "file": "Qwen3.5-9B-Q8_0.gguf", "quantization": "Q8_0", "size_bytes": 9, "n_params": 8}
+    assert seen[0] == "http://swap.example:8080/upstream/qwen3.5-9b/v1/models"
+    assert model_identity._fetch_upstream_from_env("other") is None
+    monkeypatch.setenv(model_identity.UPSTREAM_ENV, "0")
+    assert model_identity._fetch_upstream_from_env("qwen3.5-9b") is None
 
 
 # --- stale rule --------------------------------------------------------------------------------------

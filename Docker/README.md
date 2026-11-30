@@ -63,6 +63,7 @@ documented list. What matters for Docker:
 | `RETRIEVAL_EMBEDDING_MODEL`, `GENERATION_SEARCH_SERVICE_URL` | generation (M1): retrieval embedding model; an empty `GENERATION_SEARCH_SERVICE_URL` switches generation to in-process retrieval |
 | `AGENTIC_TOOL_BACKEND` | generation (M4): agentic tools through the `mcp` service (`mcp`, the only accepted value). `inprocess` is **refused**: the service fails at startup, because the in-process tools compare against the target's own diagram (not leak-safe; offline CLI runs only) |
 | `MCP_EVALUATION_TIMEOUT_SECONDS`, `MCP_ALLOWED_HOSTS` | mcp (M4): time budget of one `evaluate_diagram` call (default 180 s); optional `host:port` allow-list that turns on DNS-rebinding protection (off by default: internal network only) |
+| `COMPOGEN_AUTO_CALIBRATION`, `COMPOGEN_AUTO_CALIBRATION_INTERVAL_SECONDS`, `COMPOGEN_AUTO_CALIBRATION_CONCURRENCY`, `COMPOGEN_MODEL_IDENTITY_UPSTREAM` | evaluation (M3): automatic recalibration (default on, check every 600 s, 4 concurrent judge / graph calls); compose sets `COMPOGEN_CALIBRATION_DIR=/data/calibrations`. The served model identity (file, quantization) is read through llama-swap's `/upstream/<model>/` routes (`0` = off) |
 | `COMPOGEN_CODE_VERSION` | code version baked into the Python images (build arg; `make` passes the commit sha, default `unknown`) |
 | `PUBLIC_GITHUB_URL`, `PUBLIC_PROJECT_URL`, `PUBLIC_DOCS_URL` | top-bar links (empty = disabled) |
 | `WEB_BIND_ADDRESS`, `WEB_PORT`, `WEB_ORIGIN` | where `web` is published and its public URL (adapter-node `ORIGIN`, default `http://localhost:$WEB_PORT`) |
@@ -160,7 +161,7 @@ docker compose -f compose.yaml -f Docker/compose.local-llm.yaml -f Docker/compos
   - search: torch from the PyTorch CPU index too (structural re-rank with `isographs`).
   - evaluation: torch from the PyTorch CPU index (no CUDA wheels) and a build-time CodeBLEU check. The
     calibration sets ship as package data (`uml_generator/data/calibration_*.json`), so no results files
-    are copied. `COMPOGEN_EVAL_METRIC_TIMEOUT_SECONDS` / `COMPOGEN_EVAL_GRAPH_WORKERS` tune the service. The tree-sitter grammar ships as a wheel and the service code uses
+    are copied. `COMPOGEN_EVAL_METRIC_TIMEOUT_SECONDS` / `COMPOGEN_EVAL_GRAPH_WORKERS` tune the service. At startup and every 10 min it recalibrates the default embedding model and llama.cpp judge when the served model or the dataset changed (or no provenance is recorded yet) into the `calibrations` volume; progress in its `/health` (`details.auto_calibration`), `COMPOGEN_AUTO_CALIBRATION=0` turns it off (see `backend/docs/m3_evaluation.md`). The tree-sitter grammar ships as a wheel and the service code uses
     no NLTK data, so nothing is downloaded at build or run time.
   - generation: `generation.txt` includes the MCP client SDK; agentic tools go through the `mcp` service
     (`MCP_SERVICE_URL=http://mcp:8000/mcp`), so no evaluation dependencies. `AGENTIC_TOOL_BACKEND=inprocess`
@@ -182,7 +183,8 @@ docker build -t compogen/llm:cpu Docker/llm          # --build-arg LLAMA_SWAP_TA
 ```
 
 Volumes: `postgres-data`, `elasticsearch-data`, `embedding-cache` (one SQLite file per service:
-`/data/embedding-cache/<service>.sqlite`, through `EMBEDDING_CACHE_PATH`), and the `./models` bind mount
+`/data/embedding-cache/<service>.sqlite`, through `EMBEDDING_CACHE_PATH`), `calibrations` (the evaluation
+service's automatic recalibrations and their resumable caches, `COMPOGEN_CALIBRATION_DIR`), and the `./models` bind mount
 of `llm`.
 
 ## Init jobs

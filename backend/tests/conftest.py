@@ -17,6 +17,7 @@ def _isolate_model_catalog(monkeypatch: pytest.MonkeyPatch, request: pytest.Fixt
         return
     monkeypatch.setenv("COMPOGEN_ENV_FILE", str(tmp_path_factory.getbasetemp() / "no.env"))
     monkeypatch.setenv(capabilities.MODEL_DISCOVERY_ENV, "0")
+    monkeypatch.delenv("COMPOGEN_CALIBRATION_DIR", raising=False)  # no automatic recalibration in tests
     capabilities.set_catalog_provider(None)
     yield
     capabilities.set_catalog_provider(None)
