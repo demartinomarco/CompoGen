@@ -62,6 +62,20 @@ describe("defaults", () => {
   it("uses the catalog's default generation model", () => {
     expect(defaultGenerationConfig(caps).model.model).toBe("qwen3.5-9b");
   });
+
+  it("defaults to chat, 1-shot, grammar prompting and GCD where the model allows it", () => {
+    const c = defaultGenerationConfig(caps);
+    expect(c.prompting.format).toBe("chat");
+    expect(c.prompting.few_shot).toMatchObject({
+      enabled: true,
+      k: 1,
+      selection: "random",
+    });
+    expect(c.prompting.grammar_prompting).toBe(true);
+    expect(c.prompting.gcd).toBe(true); // qwen3.5-9b: llama.cpp with GCD
+    expect(coerceConfig(c, caps).adjustments).toEqual([]);
+    expect(validateConfig(c, caps)).toEqual([]);
+  });
 });
 
 describe("controlStates", () => {
@@ -137,9 +151,25 @@ describe("controlStates", () => {
 });
 
 describe("coerceConfig", () => {
+  it("turning CoT on with the default GCD turns GCD off, with the reason", () => {
+    const { config: out, adjustments } = coerceConfig(
+      config((c) => (c.prompting.cot.enabled = true)),
+      caps,
+    );
+    expect(out.prompting.cot.enabled).toBe(true);
+    expect(out.prompting.gcd).toBe(false);
+    expect(adjustments.map((a) => a.rule)).toEqual(["gcd_not_with_cot"]);
+  });
+
   it("RAG + CoT forces few-shot with k = min(rag.k, 3) and selection = RAG mode", () => {
     const { config: out, adjustments } = coerceConfig(
       config((c) => {
+        c.prompting.few_shot = {
+          ...c.prompting.few_shot,
+          enabled: false,
+          k: 0,
+        };
+        c.prompting.gcd = false;
         c.prompting.rag = {
           ...c.prompting.rag,
           enabled: true,
@@ -207,7 +237,10 @@ describe("coerceConfig", () => {
 describe("validateConfig", () => {
   it("reports what the backend would reject", () => {
     const violations = validateConfig(
-      config((c) => (c.prompting.cot.enabled = true), "qwen2.5-7b-instruct"),
+      config((c) => {
+        c.prompting.gcd = false;
+        c.prompting.cot.enabled = true;
+      }, "qwen2.5-7b-instruct"),
       caps,
     );
     expect(violations.map((v) => v.rule)).toEqual(["cot_requires_thinking"]);

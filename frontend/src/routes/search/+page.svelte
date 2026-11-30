@@ -325,7 +325,7 @@
           <li class="relative">
             <button
               type="button"
-              class="grid w-full gap-1 rounded-lg border p-3 pr-16 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              class="grid w-full gap-1 rounded-lg border p-3 pr-28 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               onclick={() => openHit(hit)}
             >
               <span class="flex items-start justify-between gap-3">
@@ -343,10 +343,13 @@
                   </span>
                 </span>
                 <span
-                  class="shrink-0 font-mono text-sm tabular-nums"
+                  class="shrink-0 text-sm text-muted-foreground"
                   title="Similarity score"
                 >
-                  {hit.score.toFixed(3)}
+                  score
+                  <span class="font-mono text-foreground tabular-nums"
+                    >{hit.score.toFixed(3)}</span
+                  >
                 </span>
               </span>
               {#if hit.snippet}

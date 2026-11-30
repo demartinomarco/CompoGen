@@ -137,9 +137,9 @@ export function defaultGenerationConfig(
     },
     prompting: {
       few_shot: {
-        enabled: false,
-        k: 0,
-        selection: null,
+        enabled: true,
+        k: 1,
+        selection: "random",
         datasets: null,
       },
       rag: {
@@ -150,9 +150,10 @@ export function defaultGenerationConfig(
         target: "spec",
       },
       cot: { enabled: false },
-      grammar_prompting: false,
-      gcd: false,
-      format: null,
+      grammar_prompting: true,
+      // Only where the model allows them (GCD: llama.cpp models with GCD support).
+      gcd: Boolean(model?.model_host === "llamacpp" && model.supports_gcd),
+      format: model && !isTextOnly(model) ? "chat" : null,
       system_prompt: null,
     },
     agentic: { enabled: false, max_iterations: 4, tools: null, metrics: null },

@@ -82,7 +82,6 @@
   );
 
   onMount(() => {
-    panelOpen = window.matchMedia("(min-width: 1536px)").matches;
     const handoff = takeEvaluateHandoff();
     if (handoff) {
       specification = handoff.specification;

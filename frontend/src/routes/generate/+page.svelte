@@ -43,7 +43,8 @@
 
   let { data } = $props();
 
-  const CONFIG_KEY = "compogen.generate.config";
+  // Bumped when the defaults change, so browsers pick up the new defaults once.
+  const CONFIG_KEY = "compogen.generate.config.v2";
   const AUTO_DELAY_MS = 2500;
   const AUTO_MIN_LENGTH = 40;
 
@@ -75,7 +76,6 @@
   const hasResult = $derived(Boolean(gen.diagram));
 
   onMount(() => {
-    panelOpen = window.matchMedia("(min-width: 1280px)").matches;
     try {
       const saved = localStorage.getItem(CONFIG_KEY);
       if (saved) {
