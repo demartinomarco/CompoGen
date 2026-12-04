@@ -186,6 +186,18 @@ describe("coerceConfig", () => {
     expect(adjustments.map((a) => a.rule)).toContain("rag_cot_forces_few_shot");
   });
 
+  it("forces the RAG retrieval target to the specification (no adjustment)", () => {
+    const { config: out, adjustments } = coerceConfig(
+      config((c) => {
+        c.prompting.rag.enabled = true;
+        c.prompting.rag.target = "diagram";
+      }),
+      caps,
+    );
+    expect(out.prompting.rag.target).toBe("spec");
+    expect(adjustments.map((a) => a.rule)).not.toContain("rag_target");
+  });
+
   it("few-shot with k = 0 is turned off; selection is random without RAG", () => {
     const { config: out, adjustments } = coerceConfig(
       config((c) => {

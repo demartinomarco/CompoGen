@@ -319,7 +319,7 @@
     <ToggleRow
       id="cfg-rag"
       label="RAG"
-      hint="Retrieve similar systems as reference material."
+      hint="Searches the dataset for systems with a similar specification text and uses them as reference material."
       checked={p.rag.enabled}
       onchange={(v) => update((d) => (d.prompting.rag.enabled = v))}
     />
@@ -343,23 +343,6 @@
               <Select.Item value="semantic" label="semantic"
                 >semantic</Select.Item
               >
-            </Select.Content>
-          </Select.Root>
-        </div>
-        <div class="flex items-center justify-between gap-2">
-          <Label for="cfg-rag-target" class="text-xs">Match on</Label>
-          <Select.Root
-            type="single"
-            value={p.rag.target}
-            onValueChange={(v) =>
-              update((d) => (d.prompting.rag.target = v as "spec" | "diagram"))}
-          >
-            <Select.Trigger id="cfg-rag-target" class="h-8 w-32" size="sm"
-              >{p.rag.target}</Select.Trigger
-            >
-            <Select.Content>
-              <Select.Item value="spec" label="spec">spec</Select.Item>
-              <Select.Item value="diagram" label="diagram">diagram</Select.Item>
             </Select.Content>
           </Select.Root>
         </div>

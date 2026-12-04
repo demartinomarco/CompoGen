@@ -307,6 +307,10 @@ export function coerceConfig(
   // §3.5 coercions, identical to resolve_and_validate.
   const fs = p.few_shot;
   const rag = p.rag;
+  // G3: the workbench always retrieves against the specifications; the backend keeps the
+  // `diagram` target for the experiment plane, but the UI no longer offers it (and stored
+  // configs from older versions are migrated silently).
+  rag.target = "spec";
   if (rag.enabled && p.cot.enabled && !fs.enabled) {
     adjust(
       "rag_cot_forces_few_shot",
