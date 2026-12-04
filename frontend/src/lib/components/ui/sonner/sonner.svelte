@@ -25,18 +25,18 @@
   {...restProps}
 >
   {#snippet loadingIcon()}
-    <SpinnerIcon class="size-4 animate-spin" />
+    <SpinnerIcon class="size-4 animate-spin text-muted-foreground" />
   {/snippet}
   {#snippet successIcon()}
-    <CheckCircleIcon class="size-4" />
+    <CheckCircleIcon class="size-4 text-green-600 dark:text-green-400" />
   {/snippet}
   {#snippet errorIcon()}
-    <XCircleIcon class="size-4" />
+    <XCircleIcon class="size-4 text-destructive" />
   {/snippet}
   {#snippet infoIcon()}
-    <InfoIcon class="size-4" />
+    <InfoIcon class="size-4 text-blue-600 dark:text-blue-400" />
   {/snippet}
   {#snippet warningIcon()}
-    <WarningIcon class="size-4" />
+    <WarningIcon class="size-4 text-amber-600 dark:text-amber-400" />
   {/snippet}
 </Sonner>

@@ -24,7 +24,7 @@
   <title>CompoGen</title>
 </svelte:head>
 <ModeWatcher />
-<Toaster richColors closeButton />
+<Toaster position="top-center" closeButton />
 <Tooltip.Provider delayDuration={250}>
   <div class="flex min-h-dvh flex-col">
     <Navbar session={data.session} links={data.links} mock={data.mock} />
