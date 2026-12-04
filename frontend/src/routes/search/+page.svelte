@@ -46,7 +46,12 @@
   );
   let query = $state(params.get("q") ?? "");
   let datasets = $state<string[] | null>(
-    params.get("datasets")?.split(",") ?? null,
+    // Absent param = "all" (null); `datasets=` (empty) is an explicit "none".
+    params.get("datasets") === null
+      ? null
+      : params.get("datasets") === ""
+        ? []
+        : (params.get("datasets") as string).split(","),
   );
   let result = $state<SearchPage | null>(null);
   let loading = $state(false);
@@ -60,6 +65,10 @@
     ),
   );
   const modes = $derived(rule?.modes ?? []);
+  /** Search is meaningless (and disabled) with an explicit empty selection. */
+  const noDatasetsSelected = $derived(
+    datasets !== null && datasets.length === 0,
+  );
   const effectiveMode = $derived(
     mode && modes.includes(mode) ? mode : (rule?.default ?? null),
   );
@@ -75,7 +84,7 @@
   let viewerSelected = $state<string | undefined>(undefined);
 
   async function search(pageNumber = 1) {
-    if (!query.trim()) return;
+    if (!query.trim() || noDatasetsSelected) return;
     loading = true;
     error = "";
     try {
@@ -259,16 +268,12 @@
         </Select.Root>
       </div>
       {#if data.datasets.length}
-        <div class="grid gap-1.5">
-          <span class="text-xs font-medium text-muted-foreground">Datasets</span
-          >
-          <DatasetChecklist
-            id="search-ds"
-            datasets={data.datasets}
-            value={datasets}
-            onchange={(v) => (datasets = v)}
-          />
-        </div>
+        <DatasetChecklist
+          id="search-ds"
+          datasets={data.datasets}
+          value={datasets}
+          onchange={(v) => (datasets = v)}
+        />
       {/if}
     </div>
     <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
@@ -286,7 +291,11 @@
           ? 'font-mono text-xs'
           : 'text-sm'}"
       />
-      <Button type="submit" class="gap-1.5" disabled={!query.trim() || loading}>
+      <Button
+        type="submit"
+        class="gap-1.5"
+        disabled={!query.trim() || loading || noDatasetsSelected}
+      >
         <SearchIcon class="size-4" /> Search
       </Button>
     </div>

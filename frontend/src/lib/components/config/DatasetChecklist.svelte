@@ -1,10 +1,11 @@
 <script lang="ts">
   import { Checkbox } from "$lib/components/ui/checkbox/index.js";
   import { Label } from "$lib/components/ui/label/index.js";
+  import { Button } from "$lib/components/ui/button/index.js";
   import type { DatasetInfo } from "$lib/api/schema";
-  import { datasetTitle } from "$lib/datasets";
+  import { datasetTitle, toggleDataset } from "$lib/datasets";
 
-  /** Dataset multiselect; `null` means "all datasets". */
+  /** Dataset multiselect; `null` means "all datasets", `[]` means "none". */
   let {
     id,
     datasets,
@@ -19,30 +20,53 @@
     disabled?: boolean;
   } = $props();
 
+  const allNames = $derived(datasets.map((d) => d.name));
+  const allSelected = $derived(!value || value.length >= allNames.length);
+  /** Explicit empty selection (`[]`); `null`/`undefined` means "all". */
+  const noneSelected = $derived(value != null && value.length === 0);
+
   function toggle(dataset: string, checked: boolean) {
-    const current = value ?? datasets.map((d) => d.name);
-    const next = checked
-      ? [...new Set([...current, dataset])]
-      : current.filter((d) => d !== dataset);
-    onchange(
-      next.length === datasets.length || next.length === 0 ? null : next,
-    );
+    onchange(toggleDataset(value, allNames, dataset, checked));
   }
 </script>
 
-<div class="flex flex-wrap gap-x-4 gap-y-1.5">
-  {#each datasets as dataset (dataset.name)}
-    <div class="flex items-center gap-1.5">
-      <Checkbox
-        id="{id}-{dataset.name}"
-        checked={!value || value.includes(dataset.name)}
-        {disabled}
-        onCheckedChange={(c) => toggle(dataset.name, c === true)}
-      />
-      <Label for="{id}-{dataset.name}" class="text-xs font-normal">
-        {datasetTitle(dataset.name)}
-        <span class="text-muted-foreground">({dataset.items.length})</span>
-      </Label>
+<!-- Two rows only (label + controls), so the block keeps the same rhythm as
+     other form inputs when they sit side by side; the empty state swaps the
+     label text instead of adding a row, which keeps the layout stable. -->
+<div class="grid gap-1.5">
+  <span class="text-xs font-medium text-muted-foreground">Datasets</span>
+  <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+    {#each datasets as dataset (dataset.name)}
+      <div class="flex items-center gap-1.5">
+        <Checkbox
+          id="{id}-{dataset.name}"
+          checked={!value || value.includes(dataset.name)}
+          {disabled}
+          onCheckedChange={(c) => toggle(dataset.name, c === true)}
+        />
+        <Label for="{id}-{dataset.name}" class="text-xs font-normal">
+          {datasetTitle(dataset.name)}
+          <span class="text-muted-foreground">({dataset.items.length})</span>
+        </Label>
+      </div>
+    {/each}
+    <div class="ml-auto flex gap-1">
+      <Button
+        variant="ghost"
+        size="xs"
+        disabled={disabled || allSelected}
+        onclick={() => onchange(null)}
+      >
+        Select all
+      </Button>
+      <Button
+        variant="ghost"
+        size="xs"
+        disabled={disabled || noneSelected}
+        onclick={() => onchange([])}
+      >
+        Deselect all
+      </Button>
     </div>
-  {/each}
+  </div>
 </div>
