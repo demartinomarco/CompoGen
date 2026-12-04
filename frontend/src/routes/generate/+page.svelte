@@ -74,6 +74,11 @@
     specification.trim().length > 0 && violations.length === 0,
   );
   const hasResult = $derived(Boolean(gen.diagram));
+  /** Examples used / excluded by the last run, shown in the config panel (G2). */
+  const runInfo = $derived({
+    excludedItemIds: gen.excludedItemIds,
+    examples: gen.examples,
+  });
 
   onMount(() => {
     try {
@@ -372,28 +377,13 @@
               <Alert.Description>{gen.error}</Alert.Description>
             </Alert.Root>
           {/if}
-          {#if gen.adjustments.length || gen.excludedItemIds.length || gen.examples.length}
+          {#if gen.adjustments.length}
             <div
               class="grid gap-1 rounded-md border bg-muted/40 px-3 py-2 text-xs"
             >
               {#each gen.adjustments as a, i (i)}
                 <span>⚙ {a.message}</span>
               {/each}
-              {#if gen.excludedItemIds.length}
-                <span class="text-muted-foreground">
-                  Excluded from examples: {gen.excludedItemIds.join(", ")}
-                </span>
-              {/if}
-              {#if gen.examples.length}
-                <span class="text-muted-foreground">
-                  Examples: {gen.examples
-                    .map(
-                      (e) =>
-                        `${e.item_id}${e.score != null ? ` (${e.score})` : ""}`,
-                    )
-                    .join(", ")}
-                </span>
-              {/if}
             </div>
           {/if}
 
@@ -449,6 +439,7 @@
       caps={data.capabilities}
       datasets={data.datasets}
       metrics={data.metrics}
+      {runInfo}
     />
   </ConfigPanel>
 </div>

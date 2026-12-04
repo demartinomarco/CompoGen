@@ -21,19 +21,28 @@
     Adjustment,
     CapabilitiesResponse,
     DatasetInfo,
+    ExampleUsed,
     MetricsCatalog,
   } from "$lib/api/schema";
+
+  /** Outcome of the last generation run, shown next to the example controls (G2). */
+  export type RunInfo = {
+    excludedItemIds: string[];
+    examples: ExampleUsed[];
+  };
 
   let {
     config = $bindable(),
     caps,
     datasets = [],
     metrics = null,
+    runInfo = null,
   }: {
     config: GenerationConfig;
     caps: CapabilitiesResponse | null;
     datasets?: DatasetInfo[];
     metrics?: MetricsCatalog | null;
+    runInfo?: RunInfo | null;
   } = $props();
 
   let notes = $state<Adjustment[]>([]);
@@ -244,6 +253,26 @@
     >
       Examples
     </h3>
+    {#if runInfo && (runInfo.examples.length || runInfo.excludedItemIds.length) && (p.few_shot.enabled || p.rag.enabled || config.agentic.enabled)}
+      <!-- From the last run (G2): examples actually used and examples excluded by the leak filter. -->
+      <div class="grid gap-1 rounded-md border bg-muted/40 px-2.5 py-2 text-xs">
+        <span class="font-medium">From the last generation</span>
+        {#if runInfo.examples.length}
+          <span class="text-muted-foreground">
+            Examples used: {runInfo.examples
+              .map(
+                (e) => `${e.item_id}${e.score != null ? ` (${e.score})` : ""}`,
+              )
+              .join(", ")}
+          </span>
+        {/if}
+        {#if runInfo.excludedItemIds.length}
+          <span class="text-muted-foreground">
+            Excluded from examples: {runInfo.excludedItemIds.join(", ")}
+          </span>
+        {/if}
+      </div>
+    {/if}
     <ToggleRow
       id="cfg-fewshot"
       label="Few-shot"
