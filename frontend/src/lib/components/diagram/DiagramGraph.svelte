@@ -135,6 +135,14 @@
     >
       <span>── provides</span><span>- - → requires</span><span>○ interface</span
       >
+      <!-- C2: the dashed red circle marks an interface nobody provides (an unresolved dependency). -->
+      <span class="flex items-center gap-1">
+        <span
+          class="inline-block size-3 shrink-0 rounded-full border-2 border-dashed border-destructive"
+          aria-hidden="true"
+        ></span>
+        unprovided interface
+      </span>
     </div>
   {/if}
 </div>
