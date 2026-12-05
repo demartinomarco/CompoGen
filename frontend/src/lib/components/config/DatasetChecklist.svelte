@@ -30,27 +30,13 @@
   }
 </script>
 
-<!-- Two rows only (label + controls), so the block keeps the same rhythm as
-     other form inputs when they sit side by side; the empty state swaps the
-     label text instead of adding a row, which keeps the layout stable. -->
+<!-- Two rows on purpose: label + bulk actions, then the checkboxes. Keeps
+     the block compact next to other form inputs and shift-free when the
+     selection changes (no row appears or disappears). -->
 <div class="grid gap-1.5">
-  <span class="text-xs font-medium text-muted-foreground">Datasets</span>
-  <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-    {#each datasets as dataset (dataset.name)}
-      <div class="flex items-center gap-1.5">
-        <Checkbox
-          id="{id}-{dataset.name}"
-          checked={!value || value.includes(dataset.name)}
-          {disabled}
-          onCheckedChange={(c) => toggle(dataset.name, c === true)}
-        />
-        <Label for="{id}-{dataset.name}" class="text-xs font-normal">
-          {datasetTitle(dataset.name)}
-          <span class="text-muted-foreground">({dataset.items.length})</span>
-        </Label>
-      </div>
-    {/each}
-    <div class="ml-auto flex gap-1">
+  <div class="flex items-center justify-between gap-2">
+    <span class="text-xs font-medium text-muted-foreground">Datasets</span>
+    <div class="flex gap-1">
       <Button
         variant="ghost"
         size="xs"
@@ -68,5 +54,21 @@
         Deselect all
       </Button>
     </div>
+  </div>
+  <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+    {#each datasets as dataset (dataset.name)}
+      <div class="flex items-center gap-1.5">
+        <Checkbox
+          id="{id}-{dataset.name}"
+          checked={!value || value.includes(dataset.name)}
+          {disabled}
+          onCheckedChange={(c) => toggle(dataset.name, c === true)}
+        />
+        <Label for="{id}-{dataset.name}" class="text-xs font-normal">
+          {datasetTitle(dataset.name)}
+          <span class="text-muted-foreground">({dataset.items.length})</span>
+        </Label>
+      </div>
+    {/each}
   </div>
 </div>
