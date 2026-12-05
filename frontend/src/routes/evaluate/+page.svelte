@@ -134,7 +134,7 @@
             <DiagramViewer
               bind:source={evaluateState.candidate}
               editable
-              view="code"
+              bind:view={evaluateState.candidateView}
               title={evaluateState.showReference ? "Generated" : "Diagram"}
             >
               {#snippet actions()}
@@ -158,7 +158,7 @@
               <DiagramViewer
                 bind:source={evaluateState.reference}
                 editable
-                view="code"
+                bind:view={evaluateState.referenceView}
                 title="Reference"
                 placeholder="Paste a reference diagram (PlantUML), or pick an expert diagram of the source item."
               >

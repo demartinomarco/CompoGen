@@ -87,6 +87,11 @@ class GenerateState {
         s.diagramView === "graph"
       )
         this.diagramView = s.diagramView;
+      if (s.gen && typeof s.gen === "object")
+        this.gen = {
+          ...createGenerationState(),
+          ...(s.gen as GenerationState),
+        };
       if (typeof s.panelOpen === "boolean") this.panelOpen = s.panelOpen;
     } catch {
       /* corrupt snapshot */
@@ -180,6 +185,9 @@ class GenerateState {
           savedId: this.savedId,
           diagramView: this.diagramView,
           panelOpen: this.panelOpen,
+          // Only a completed result is snapshotted: a reload never
+          // resurrects an interrupted stream (C1).
+          gen: this.gen.done && this.gen.diagram ? this.gen : null,
         }),
       );
     } catch {

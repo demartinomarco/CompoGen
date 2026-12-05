@@ -46,6 +46,9 @@ class EvaluateState {
 
   config = $state<EvaluationConfig>(defaultEvaluationConfig());
   panelOpen = $state(false);
+  /** Viewer tab of each diagram pane (Code/Image/Graph). */
+  candidateView = $state<"code" | "image" | "graph">("code");
+  referenceView = $state<"code" | "image" | "graph">("code");
 
   report = $state<EvaluationReport | null>(null);
   /** JSON of the request the current report was produced from (staleness check). */
@@ -75,6 +78,18 @@ class EvaluateState {
         this.referenceOrigin = (s.referenceOrigin as ReferenceOrigin) ?? null;
       if (typeof s.showReference === "boolean")
         this.showReference = s.showReference;
+      if (
+        s.candidateView === "code" ||
+        s.candidateView === "image" ||
+        s.candidateView === "graph"
+      )
+        this.candidateView = s.candidateView;
+      if (
+        s.referenceView === "code" ||
+        s.referenceView === "image" ||
+        s.referenceView === "graph"
+      )
+        this.referenceView = s.referenceView;
       if (s.config && typeof s.config === "object")
         this.config = {
           ...defaultEvaluationConfig(),
@@ -146,6 +161,8 @@ class EvaluateState {
           referenceOrigin: this.referenceOrigin,
           config: this.config,
           panelOpen: this.panelOpen,
+          candidateView: this.candidateView,
+          referenceView: this.referenceView,
           report: this.report,
           evaluatedKey: this.evaluatedKey,
           savedEvaluationId: this.savedEvaluationId,

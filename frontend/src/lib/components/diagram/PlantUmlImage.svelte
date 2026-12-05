@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { browser } from "$app/environment";
+  import { onDestroy, untrack } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
   import { Skeleton } from "$lib/components/ui/skeleton/index.js";
   import { Button } from "$lib/components/ui/button/index.js";
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
@@ -9,6 +11,87 @@
   let { source, onUseGraph }: { source: string; onUseGraph?: () => void } =
     $props();
 
+  /** Pan/zoom of the rendered image (panzoom scale + translation). */
+  type ImageViewport = { scale: number; x: number; y: number };
+
+  /** One cached render. `blobUrl` is session-local (recreated from `svg` after a reload). */
+  type RenderEntry = {
+    svg: string;
+    error: string;
+    viewport?: ImageViewport;
+    blobUrl?: string;
+  };
+
+  /**
+   * Render cache at module scope, so switching pages does not re-render
+   * through the PlantUML server and the pan/zoom position survives. Persisted
+   * to sessionStorage as SVG text (blob URLs do not survive a reload), bounded
+   * LRU — oldest entries dropped first. Blob URLs are never revoked: the cap
+   * bounds the memory and the browser frees them on unload.
+   */
+  const CACHE_KEY = "compogen.diagram.render.v1";
+  const MAX_CACHE = 3;
+  const renderCache = new SvelteMap<string, RenderEntry>();
+
+  function blobUrlFor(entry: RenderEntry): string {
+    if (!entry.blobUrl) {
+      entry.blobUrl = URL.createObjectURL(
+        new Blob([entry.svg], { type: "image/svg+xml" }),
+      );
+    }
+    return entry.blobUrl;
+  }
+
+  function persistRenderCache() {
+    if (!browser) return;
+    try {
+      const entries = [...renderCache.entries()].map(([source, e]) => ({
+        source,
+        svg: e.svg,
+        error: e.error,
+        viewport: e.viewport,
+      }));
+      sessionStorage.setItem(CACHE_KEY, JSON.stringify(entries));
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  function rememberRender(text: string, entry: Omit<RenderEntry, "blobUrl">) {
+    renderCache.set(text, entry);
+    while (renderCache.size > MAX_CACHE) {
+      const oldest = renderCache.keys().next().value;
+      if (oldest === undefined) break;
+      renderCache.delete(oldest);
+    }
+    persistRenderCache();
+  }
+
+  if (browser) {
+    try {
+      const raw = sessionStorage.getItem(CACHE_KEY);
+      if (raw) {
+        const entries = JSON.parse(raw) as Array<{
+          source: string;
+          svg: string;
+          error?: string;
+          viewport?: ImageViewport;
+        }>;
+        for (const e of entries) {
+          if (typeof e.source === "string" && typeof e.svg === "string") {
+            renderCache.set(e.source, {
+              svg: e.svg,
+              error: e.error ?? "",
+              viewport: e.viewport,
+            });
+          }
+        }
+      }
+    } catch {
+      /* corrupt cache */
+    }
+  }
+
   let url = $state("");
   let error = $state("");
   let loading = $state(false);
@@ -16,25 +99,40 @@
   let panzoom: {
     zoomIn: () => void;
     zoomOut: () => void;
-    reset: () => void;
+    reset: (options?: {
+      startX?: number;
+      startY?: number;
+      startScale?: number;
+    }) => void;
     destroy: () => void;
     zoomWithWheel: (e: WheelEvent) => void;
   } | null = null;
+  /** Viewport to apply once the panzoom instance exists (cache hit). */
+  let pendingViewport: ImageViewport | null = null;
 
   function setUrl(next: string) {
-    if (url) URL.revokeObjectURL(url);
     url = next;
   }
 
   // Debounced render through the BFF (/api/render → plantuml-server); the SVG is shown as an <img>,
-  // so scripts embedded in it never run.
+  // so scripts embedded in it never run. A cached render is shown immediately instead.
   $effect(() => {
     const text = source;
     if (!text.trim()) {
       setUrl("");
       error = "";
+      pendingViewport = null;
       return;
     }
+    // untrack: the effect must only react to `source`, not to cache writes.
+    const cached = untrack(() => renderCache.get(text));
+    if (cached) {
+      setUrl(blobUrlFor(cached));
+      error = cached.error;
+      pendingViewport = cached.viewport ?? null;
+      return;
+    }
+    pendingViewport = null;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       loading = true;
@@ -56,9 +154,11 @@
         }
         const blob = await response.blob();
         setUrl(URL.createObjectURL(blob));
-        error = response.ok
+        const message = response.ok
           ? ""
           : "PlantUML reported a syntax error (see the image).";
+        error = message;
+        rememberRender(text, { svg: await blob.text(), error: message });
       } catch (e) {
         if ((e as Error).name === "AbortError") return;
         setUrl("");
@@ -77,19 +177,41 @@
     if (!host || !url) return;
     const el = host;
     let disposed = false;
+    let onChange: ((e: Event) => void) | null = null;
     import("@panzoom/panzoom").then(({ default: Panzoom }) => {
       if (disposed) return;
       panzoom?.destroy();
+      // The saved viewport goes in as the panzoom start transform: the library
+      // applies scale synchronously and pan in a deferred task. Restoring
+      // manually after init would be clobbered by that deferred pan (and its
+      // change events would corrupt the cached viewport).
+      const saved = pendingViewport;
+      pendingViewport = null;
       const instance = Panzoom(el, {
         maxScale: 8,
         minScale: 0.2,
         canvas: true,
+        startX: saved?.x ?? 0,
+        startY: saved?.y ?? 0,
+        startScale: saved?.scale ?? 1,
       });
       panzoom = instance;
       el.parentElement?.addEventListener("wheel", instance.zoomWithWheel);
+      // Track the viewport live: panzoom fires `panzoomchange` (with {x, y,
+      // scale}) on every gesture, so the cache entry is always current — no
+      // dependence on teardown order when the component is destroyed.
+      const entrySource = source;
+      onChange = (e: Event) => {
+        const d = (e as CustomEvent<{ x: number; y: number; scale: number }>)
+          .detail;
+        const entry = renderCache.get(entrySource);
+        if (entry) entry.viewport = { scale: d.scale, x: d.x, y: d.y };
+      };
+      el.addEventListener("panzoomchange", onChange);
     });
     return () => {
       disposed = true;
+      if (onChange) el.removeEventListener("panzoomchange", onChange);
       if (panzoom) {
         el.parentElement?.removeEventListener("wheel", panzoom.zoomWithWheel);
         panzoom.destroy();
@@ -98,7 +220,17 @@
     };
   });
 
-  onDestroy(() => setUrl(""));
+  function onPageHide() {
+    // The viewport is tracked live in memory; only the reload needs the flush.
+    persistRenderCache();
+  }
+
+  // pagehide also fires on a reload, where Svelte's destroy may not run.
+  if (browser) window.addEventListener("pagehide", onPageHide);
+
+  onDestroy(() => {
+    window.removeEventListener("pagehide", onPageHide);
+  });
 </script>
 
 <div class="relative h-full min-h-64 w-full overflow-hidden">
@@ -152,7 +284,10 @@
         variant="outline"
         class="size-8"
         aria-label="Reset zoom"
-        onclick={() => panzoom?.reset()}
+        onclick={() =>
+          // reset() returns to the panzoom start transform, which is the
+          // restored viewport here; reset to the default view explicitly.
+          panzoom?.reset({ startX: 0, startY: 0, startScale: 1 })}
       >
         <MaximizeIcon class="size-4" />
       </Button>
