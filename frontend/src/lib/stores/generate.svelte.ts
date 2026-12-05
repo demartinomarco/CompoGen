@@ -292,12 +292,6 @@ class GenerateState {
     if (this.autoGenerate) void this.generate();
   }
 
-  /** Clears the demo source item together with its reference diagram (G8). */
-  clearSourceItem() {
-    this.sourceItem = null;
-    this.referenceDiagramId = null;
-  }
-
   openInEvaluate() {
     setEvaluateHandoff({
       specification: this.specification.trim(),

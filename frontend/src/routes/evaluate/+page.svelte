@@ -13,7 +13,6 @@
   import MetricReport from "$lib/components/evaluation/MetricReport.svelte";
   import FeedbackButton from "$lib/components/feedback/FeedbackButton.svelte";
   import DemoPicker from "$lib/components/items/DemoPicker.svelte";
-  import SourceItemBadge from "$lib/components/items/SourceItemBadge.svelte";
   import { evaluateState } from "$lib/stores/evaluate.svelte";
   import { takeEvaluateHandoff } from "$lib/stores/handoff";
   import { toast } from "svelte-sonner";
@@ -123,13 +122,6 @@
           <Label for="eval-spec" class="text-sm font-medium"
             >Specification</Label
           >
-          {#if evaluateState.sourceItem}
-            <SourceItemBadge
-              itemId={evaluateState.sourceItem.item_id}
-              title={evaluateState.sourceItem.title}
-              onclear={() => (evaluateState.sourceItem = null)}
-            />
-          {/if}
         </div>
         <div class="flex min-h-0 flex-1 flex-col p-3 md:px-4">
           <Textarea

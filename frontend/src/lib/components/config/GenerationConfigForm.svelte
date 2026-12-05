@@ -264,6 +264,12 @@
     >
       Examples
     </h3>
+    <!-- C9: the leak rule is a product constant (the removed SourceItemBadge
+         announced it per run); say it once, here. -->
+    <p class="text-xs text-muted-foreground">
+      The loaded source item and its diagram variants are always excluded from
+      examples and agent search.
+    </p>
     {#if runInfo && (runInfo.examples.length || runInfo.excludedItemIds.length) && (p.few_shot.enabled || p.rag.enabled || config.agentic.enabled)}
       <!-- From the last run (G2): examples actually used and examples excluded by the leak filter. -->
       <div class="grid gap-1 rounded-md border bg-muted/40 px-2.5 py-2 text-xs">

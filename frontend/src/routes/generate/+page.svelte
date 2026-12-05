@@ -15,7 +15,6 @@
   import FeedbackButton from "$lib/components/feedback/FeedbackButton.svelte";
   import DemoPicker from "$lib/components/items/DemoPicker.svelte";
   import ItemCombobox from "$lib/components/items/ItemCombobox.svelte";
-  import SourceItemBadge from "$lib/components/items/SourceItemBadge.svelte";
   import ItemViewerDialog from "$lib/components/items/ItemViewerDialog.svelte";
   import { Separator } from "$lib/components/ui/separator/index.js";
   import { generateState } from "$lib/stores/generate.svelte";
@@ -163,13 +162,6 @@
       >
         <div class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-5">
           <Label for="spec" class="text-sm font-medium">Specification</Label>
-          {#if generateState.sourceItem}
-            <SourceItemBadge
-              itemId={generateState.sourceItem.id}
-              title={generateState.sourceItem.title}
-              onclear={() => generateState.clearSourceItem()}
-            />
-          {/if}
           <span class="ml-auto text-xs text-muted-foreground"
             >{generateState.specification.length} chars</span
           >
