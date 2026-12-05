@@ -2,6 +2,7 @@
   import { Button } from "$lib/components/ui/button/index.js";
   import { api, unwrap } from "$lib/api/client";
   import type { FeedbackRating, SessionInfo } from "$lib/api/schema";
+  import { uniqueId } from "$lib/id";
   import ThumbsUpIcon from "@lucide/svelte/icons/thumbs-up";
   import ThumbsDownIcon from "@lucide/svelte/icons/thumbs-down";
   import { toast } from "svelte-sonner";
@@ -43,7 +44,7 @@
     if (targetId) return targetId;
     if (!snapshot) return null;
     const id = snapshot.id;
-    return typeof id === "string" && id ? id : crypto.randomUUID();
+    return typeof id === "string" && id ? id : uniqueId();
   });
 
   let sent = $state<{ id: string; rating: FeedbackRating } | null>(null);
