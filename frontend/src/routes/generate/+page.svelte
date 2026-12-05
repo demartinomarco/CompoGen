@@ -81,20 +81,7 @@
     <!-- Toolbar -->
     <div class="flex flex-wrap items-center gap-2 border-b px-3 py-2 md:px-5">
       <h1 class="mr-2 text-base font-semibold">Generate</h1>
-      <DemoPicker
-        datasets={data.datasets}
-        onpick={(item) => generateState.pickDemo(item)}
-      />
-      <div class="mx-1 flex h-6 items-center">
-        <Separator orientation="vertical" />
-      </div>
-      <ItemCombobox
-        datasets={data.datasets}
-        selectedId={generateState.sourceItem?.id ?? null}
-        custom={comboboxCustom}
-        onselect={selectItem}
-      />
-      <div class="ml-auto flex items-center gap-2">
+      <div class="order-2 ml-auto flex items-center gap-2 lg:order-3">
         <div class="flex items-center gap-1.5">
           <Switch
             id="auto-generate"
@@ -136,6 +123,24 @@
         >
           <SlidersIcon class="size-4" />
         </Button>
+      </div>
+      <!-- Narrow screens: the item-selection controls move to their own
+           full-width row below title and actions (order-4 after the break). -->
+      <div class="order-3 basis-full lg:hidden" aria-hidden="true"></div>
+      <div class="order-4 flex min-w-0 flex-1 items-center gap-2 lg:order-2">
+        <DemoPicker
+          datasets={data.datasets}
+          onpick={(item) => generateState.pickDemo(item)}
+        />
+        <div class="mx-1 flex h-6 items-center">
+          <Separator orientation="vertical" />
+        </div>
+        <ItemCombobox
+          datasets={data.datasets}
+          selectedId={generateState.sourceItem?.id ?? null}
+          custom={comboboxCustom}
+          onselect={selectItem}
+        />
       </div>
     </div>
 
