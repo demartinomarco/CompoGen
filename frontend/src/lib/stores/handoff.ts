@@ -8,6 +8,11 @@ export type EvaluateHandoff = {
   specification: string;
   candidate: string;
   sourceItemId: string | null;
+  /**
+   * Reference diagram chosen at generation time (G8); absent on older
+   * handoffs, where the Evaluate page falls back to its own resolution.
+   */
+  referenceDiagramId?: string | null;
   /** Saved generation id (links a saved evaluation to it, EvaluationSave.generation_id). */
   generationId: string | null;
   generationName?: string | null;

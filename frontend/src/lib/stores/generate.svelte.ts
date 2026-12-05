@@ -58,6 +58,12 @@ class GenerateState {
    * source (the item is excluded from few-shot/RAG/agent search).
    */
   specCustom = $state(false);
+  /**
+   * Reference diagram for the Evaluate handoff (G8): the first diagram of
+   * the picked source item. Captured at pick time so the Evaluate page does
+   * not have to choose the reference implicitly after navigation.
+   */
+  referenceDiagramId = $state<string | null>(null);
   /** Seeded once by `init`; the page asserts non-null after the sync init. */
   config = $state<GenerationConfig | null>(null);
   panelOpen = $state(false);
@@ -87,6 +93,12 @@ class GenerateState {
       if (s.sourceItem === null || typeof s.sourceItem === "object")
         this.sourceItem = (s.sourceItem as SourceItem) ?? null;
       if (typeof s.specCustom === "boolean") this.specCustom = s.specCustom;
+      if (
+        s.referenceDiagramId === null ||
+        typeof s.referenceDiagramId === "string"
+      )
+        this.referenceDiagramId =
+          (s.referenceDiagramId as string | null) ?? null;
       if (typeof s.savedId === "string") this.savedId = s.savedId;
       if (
         s.diagramView === "code" ||
@@ -190,6 +202,7 @@ class GenerateState {
           specification: this.specification,
           sourceItem: this.sourceItem,
           specCustom: this.specCustom,
+          referenceDiagramId: this.referenceDiagramId,
           savedId: this.savedId,
           diagramView: this.diagramView,
           panelOpen: this.panelOpen,
@@ -271,9 +284,16 @@ class GenerateState {
   pickDemo(item: ItemDetail) {
     this.specification = item.specification;
     this.sourceItem = { id: item.item_id, title: item.title };
+    this.referenceDiagramId = item.diagrams[0]?.diagram_id ?? null;
     this.specCustom = false;
     toast.info(`Loaded ${item.title}`);
     if (this.autoGenerate) void this.generate();
+  }
+
+  /** Clears the demo source item together with its reference diagram (G8). */
+  clearSourceItem() {
+    this.sourceItem = null;
+    this.referenceDiagramId = null;
   }
 
   openInEvaluate() {
@@ -281,6 +301,7 @@ class GenerateState {
       specification: this.specification.trim(),
       candidate: this.gen.diagram,
       sourceItemId: this.sourceItem?.id ?? null,
+      referenceDiagramId: this.referenceDiagramId,
       generationId: this.savedId,
     });
     void goto("/evaluate?from=generate");

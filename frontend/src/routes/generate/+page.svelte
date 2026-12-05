@@ -163,7 +163,7 @@
             <SourceItemBadge
               itemId={generateState.sourceItem.id}
               title={generateState.sourceItem.title}
-              onclear={() => (generateState.sourceItem = null)}
+              onclear={() => generateState.clearSourceItem()}
             />
           {/if}
           <span class="ml-auto text-xs text-muted-foreground"
@@ -221,29 +221,19 @@
             </span>
           {/if}
           <div class="ml-auto flex flex-wrap gap-2">
+            <!-- Demo flow (M4): the expert diagram goes to the human evaluation, never to the agent. -->
             <Button
               size="sm"
               variant="outline"
               class="gap-1.5"
               disabled={!hasResult || generateState.running}
               onclick={() => generateState.openInEvaluate()}
+              title={generateState.sourceItem
+                ? `Uses the expert diagram of ${generateState.sourceItem.title} as reference when available`
+                : undefined}
             >
               <ScaleIcon class="size-4" /> Open in Evaluate
             </Button>
-            {#if generateState.sourceItem}
-              <!-- Demo flow (M4): the expert diagram goes to the human evaluation, never to the agent. -->
-              <Button
-                size="sm"
-                variant="outline"
-                class="gap-1.5"
-                disabled={!hasResult || generateState.running}
-                onclick={() => generateState.openInEvaluate()}
-                title="Opens Evaluate with the expert diagram of {generateState
-                  .sourceItem.title} as reference"
-              >
-                <ScaleIcon class="size-4" /> Evaluate against the expert diagram
-              </Button>
-            {/if}
             <FeedbackButton
               session={data.session}
               targetType="generation"

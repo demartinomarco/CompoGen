@@ -187,9 +187,13 @@ class EvaluateState {
       getItem(handoff.sourceItemId)
         .then((item) => {
           this.sourceItem = item;
-          // Offer the expert diagram(s) of the source item as reference.
-          if (item.diagrams.length)
-            this.setReferenceFromItem(item, item.diagrams[0].diagram_id);
+          // The reference diagram is chosen at generation time (G8); fall
+          // back to the first diagram for handoffs without one.
+          const diagram =
+            item.diagrams.find(
+              (d) => d.diagram_id === handoff.referenceDiagramId,
+            ) ?? item.diagrams[0];
+          if (diagram) this.setReferenceFromItem(item, diagram.diagram_id);
         })
         .catch(() => (this.sourceItem = null));
     }
