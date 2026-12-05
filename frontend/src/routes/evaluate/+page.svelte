@@ -8,6 +8,7 @@
   import * as Alert from "$lib/components/ui/alert/index.js";
   import * as Select from "$lib/components/ui/select/index.js";
   import ConfigPanel from "$lib/components/config/ConfigPanel.svelte";
+  import { deepEqual } from "$lib/utils";
   import EvaluationConfigForm, {
     defaultEvaluationConfig,
     type EvaluationConfig,
@@ -26,6 +27,7 @@
     ItemDetail,
   } from "$lib/api/schema";
   import SlidersIcon from "@lucide/svelte/icons/sliders-horizontal";
+  import RotateCcwIcon from "@lucide/svelte/icons/rotate-ccw";
   import PlayIcon from "@lucide/svelte/icons/play";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import XIcon from "@lucide/svelte/icons/x";
@@ -52,6 +54,13 @@
 
   let config = $state<EvaluationConfig>(defaultEvaluationConfig());
   let panelOpen = $state(false);
+  const isDefaultConfig = $derived(
+    deepEqual(config, defaultEvaluationConfig()),
+  );
+
+  function restoreDefaults() {
+    config = defaultEvaluationConfig();
+  }
   let report = $state<EvaluationReport | null>(null);
   let evaluatedKey = $state("");
   let running = $state(false);
@@ -418,5 +427,15 @@
       {hasReference}
       hasSpecification={specification.trim().length > 0}
     />
+    {#snippet actions()}
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={isDefaultConfig}
+        onclick={restoreDefaults}
+      >
+        <RotateCcwIcon /> Reset all
+      </Button>
+    {/snippet}
   </ConfigPanel>
 </div>

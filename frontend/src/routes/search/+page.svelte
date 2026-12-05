@@ -29,6 +29,7 @@
   } from "$lib/api/schema";
   import SearchIcon from "@lucide/svelte/icons/search";
   import SlidersIcon from "@lucide/svelte/icons/sliders-horizontal";
+  import RotateCcwIcon from "@lucide/svelte/icons/rotate-ccw";
   import ChevronLeftIcon from "@lucide/svelte/icons/chevron-left";
   import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
   import ScaleIcon from "@lucide/svelte/icons/scale";
@@ -99,6 +100,12 @@
   const noDatasetsSelected = $derived(
     datasets !== null && datasets.length === 0,
   );
+  /** `null` = all datasets is the default (C3). */
+  const isDefaultDatasets = $derived(datasets === null);
+
+  function restoreDefaults() {
+    datasets = null;
+  }
   const effectiveMode = $derived(
     mode && modes.includes(mode) ? mode : (rule?.default ?? null),
   );
@@ -481,6 +488,16 @@
 
   <ConfigPanel bind:open={panelOpen} title="Search settings">
     <SearchConfigForm datasets={data.datasets} bind:selection={datasets} />
+    {#snippet actions()}
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={isDefaultDatasets}
+        onclick={restoreDefaults}
+      >
+        <RotateCcwIcon /> Reset all
+      </Button>
+    {/snippet}
   </ConfigPanel>
 </div>
 

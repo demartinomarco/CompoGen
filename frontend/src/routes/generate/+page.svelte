@@ -30,9 +30,11 @@
     type GenerationState,
   } from "$lib/generation/stream";
   import { setEvaluateHandoff } from "$lib/stores/handoff";
+  import { deepEqual } from "$lib/utils";
   import { authDialog } from "$lib/stores/auth-dialog.svelte";
   import type { ItemDetail } from "$lib/api/schema";
   import SlidersIcon from "@lucide/svelte/icons/sliders-horizontal";
+  import RotateCcwIcon from "@lucide/svelte/icons/rotate-ccw";
   import SparklesIcon from "@lucide/svelte/icons/sparkles";
   import SquareIcon from "@lucide/svelte/icons/square";
   import SaveIcon from "@lucide/svelte/icons/save";
@@ -79,6 +81,17 @@
     excludedItemIds: gen.excludedItemIds,
     examples: gen.examples,
   });
+  /** Canonical defaults, coerced like a saved config — reset target and comparison baseline (C3). */
+  const defaultConfig = $derived(
+    coerceConfig(defaultGenerationConfig(data.capabilities), data.capabilities)
+      .config,
+  );
+  const isDefaultConfig = $derived(deepEqual(config, defaultConfig));
+
+  function restoreDefaults() {
+    // Fresh copy: the config form may mutate the bound config in place.
+    config = structuredClone(defaultConfig);
+  }
 
   onMount(() => {
     try {
@@ -441,6 +454,16 @@
       metrics={data.metrics}
       {runInfo}
     />
+    {#snippet actions()}
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={isDefaultConfig}
+        onclick={restoreDefaults}
+      >
+        <RotateCcwIcon /> Reset all
+      </Button>
+    {/snippet}
   </ConfigPanel>
 </div>
 
