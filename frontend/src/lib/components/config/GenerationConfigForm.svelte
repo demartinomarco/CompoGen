@@ -85,6 +85,16 @@
     const [host, name] = value.split("::");
     const m = findModel(caps, host, name);
     update((d) => {
+      // G7: the max_tokens prefill is the selected model's context size. On a model
+      // switch, re-derive it while it still holds the previous default (or is unset) —
+      // models without a reported context get the empty (server-default) field. Values
+      // the user set themselves are kept; coerceConfig still clamps them to the new
+      // context when one is reported.
+      const oldCtx =
+        findModel(caps, d.model.host, d.model.model)?.context_size ?? null;
+      if (d.decoding.max_tokens == null || d.decoding.max_tokens === oldCtx) {
+        d.decoding.max_tokens = m?.context_size ?? null;
+      }
       d.model = {
         host: (m?.model_host ?? host) as typeof d.model.host,
         model: name,
@@ -517,7 +527,7 @@
           step="0.1"
           min="0"
           max="2"
-          placeholder="default"
+          placeholder="0"
           class="h-8"
           value={config.decoding.temperature ?? ""}
           onchange={(e) =>
@@ -533,7 +543,9 @@
           type="number"
           min="1"
           max={model?.context_size ?? undefined}
-          placeholder="default"
+          placeholder={model?.context_size
+            ? `${Math.round(model.context_size / 1024)}k`
+            : "e.g. 2048"}
           class="h-8"
           value={config.decoding.max_tokens ?? ""}
           onchange={(e) =>

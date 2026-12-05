@@ -5,6 +5,7 @@ import {
   coerceConfig,
   controlStates,
   defaultGenerationConfig,
+  normalizeConfig,
   validateConfig,
   type GenerationConfig,
 } from "./constraints";
@@ -75,6 +76,13 @@ describe("defaults", () => {
     expect(c.prompting.gcd).toBe(true); // qwen3.5-9b: llama.cpp with GCD
     expect(coerceConfig(c, caps).adjustments).toEqual([]);
     expect(validateConfig(c, caps)).toEqual([]);
+  });
+
+  it("prefills decoding with the effective defaults (G7)", () => {
+    const c = defaultGenerationConfig(caps);
+    expect(c.decoding.temperature).toBe(0); // the client's greedy baseline
+    const m = caps.models.find((x) => x.model === "qwen3.5-9b")!;
+    expect(c.decoding.max_tokens).toBe(m.context_size); // server default is unlimited
   });
 });
 
@@ -233,6 +241,18 @@ describe("coerceConfig", () => {
     );
   });
 
+  it("clamps max_tokens to the model's context size, with an adjustment (G7)", () => {
+    const { config: out, adjustments } = coerceConfig(
+      config((c) => (c.decoding.max_tokens = 999_999_999)),
+      caps,
+    );
+    const m = caps.models.find((x) => x.model === "qwen3.5-9b")!;
+    expect(out.decoding.max_tokens).toBe(m.context_size);
+    expect(adjustments.map((a) => a.rule)).toContain(
+      "max_tokens_within_context",
+    );
+  });
+
   it("clamps k values to the limits", () => {
     const { config: out } = coerceConfig(
       config((c) => {
@@ -246,12 +266,30 @@ describe("coerceConfig", () => {
   });
 });
 
+describe("normalizeConfig", () => {
+  it("treats null temperature/max_tokens as unset and fills the defaults (G7)", () => {
+    const n = normalizeConfig(
+      {
+        model: { host: "llamacpp", model: "qwen3.5-9b", location: null },
+        decoding: { temperature: null, max_tokens: null, seed: 0 },
+      },
+      caps,
+    );
+    expect(n.decoding.temperature).toBe(0);
+    const m = caps.models.find((x) => x.model === "qwen3.5-9b")!;
+    expect(n.decoding.max_tokens).toBe(m.context_size);
+  });
+});
+
 describe("validateConfig", () => {
   it("reports what the backend would reject", () => {
     const violations = validateConfig(
       config((c) => {
         c.prompting.gcd = false;
         c.prompting.cot.enabled = true;
+        // The G7 prefill (the default model's context) is out of range for this model; in the
+        // real flow coerceConfig clamps it when the model is switched.
+        c.decoding.max_tokens = null;
       }, "qwen2.5-7b-instruct"),
       caps,
     );

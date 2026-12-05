@@ -55,7 +55,14 @@ export function normalizeConfig(
       cot: { ...d.prompting.cot, ...p.cot },
     },
     agentic: { ...d.agentic, ...request.agentic },
-    decoding: { ...d.decoding, ...request.decoding },
+    decoding: {
+      ...d.decoding,
+      ...request.decoding,
+      // G7: null means "not set" for the two fields with a concrete UI default — fill the
+      // default instead of the stored null, so saved configs show the effective values too.
+      temperature: request.decoding?.temperature ?? d.decoding.temperature,
+      max_tokens: request.decoding?.max_tokens ?? d.decoding.max_tokens,
+    },
   };
 }
 
@@ -157,7 +164,16 @@ export function defaultGenerationConfig(
       system_prompt: null,
     },
     agentic: { enabled: false, max_iterations: 4, tools: null, metrics: null },
-    decoding: { temperature: null, top_k: null, max_tokens: null, seed: 0 },
+    // G7: the Decoding inputs are prefilled with the effective defaults so they are visible and
+    // editable. temperature 0 is the client baseline (the llama.cpp client always sends 0.0 when
+    // the request carries none); the server default for max tokens is unlimited (n_predict -1),
+    // so the effective cap is the model's context size (null when the model reports none).
+    decoding: {
+      temperature: 0,
+      top_k: null,
+      max_tokens: model?.context_size ?? null,
+      seed: 0,
+    },
   };
   return config;
 }
@@ -266,6 +282,24 @@ export function coerceConfig(
   const model = findModel(caps, config.model.host, config.model.model);
   if (model) {
     config.model.location = model.location;
+    // G7: an explicit max_tokens beyond the model's context would be rejected by the backend
+    // (max_tokens_within_context); clamp it instead and surface the adjustment. Needed because
+    // the prefilled default (the old model's context) can exceed a newly selected model's.
+    const maxTokens = config.decoding.max_tokens;
+    if (
+      maxTokens != null &&
+      model.context_size != null &&
+      maxTokens > model.context_size
+    ) {
+      adjust(
+        "max_tokens_within_context",
+        "decoding.max_tokens",
+        maxTokens,
+        model.context_size,
+        `Max tokens clamped to the model's context size (${model.context_size}).`,
+      );
+      config.decoding.max_tokens = model.context_size;
+    }
     const formats = model.prompt_formats ?? [];
     if (p.format && formats.length && !formats.includes(p.format)) {
       adjust("prompt_format_supported", "prompting.format", p.format, null);
