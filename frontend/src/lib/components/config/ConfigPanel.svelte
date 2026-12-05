@@ -33,7 +33,8 @@
       class="flex w-80 shrink-0 flex-col border-l bg-sidebar xl:w-96"
       aria-label={title}
     >
-      <div class="flex h-11 items-center justify-between gap-2 border-b px-4">
+      <!-- C7: h-12 like the page toolbars, so the two border lines align. -->
+      <div class="flex h-12 items-center justify-between gap-2 border-b px-4">
         <h2 class="text-sm font-semibold">{title}</h2>
         <div class="flex items-center gap-1">
           {#if actions}

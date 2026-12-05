@@ -65,7 +65,9 @@
 
 <div class="flex min-h-0 flex-1">
   <div class="flex min-w-0 flex-1 flex-col">
-    <div class="flex flex-wrap items-center gap-2 border-b px-3 py-2 md:px-5">
+    <div
+      class="flex flex-wrap items-center gap-2 border-b px-3 py-2 md:px-5 lg:h-12 lg:py-0"
+    >
       <h1 class="mr-2 text-base font-semibold">Evaluate</h1>
       <DemoPicker
         datasets={data.datasets}
