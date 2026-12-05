@@ -141,7 +141,7 @@
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={link.label}
-                    class="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                    class="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                   >
                     {@render externalIcon(link.icon)}
                   </a>
@@ -152,7 +152,7 @@
                     aria-disabled="true"
                     aria-label="{link.label} (not available yet)"
                     tabindex="0"
-                    class="inline-flex size-9 cursor-not-allowed items-center justify-center rounded-md text-muted-foreground/40"
+                    class="inline-flex size-8 cursor-not-allowed items-center justify-center rounded-md text-muted-foreground/40"
                   >
                     {@render externalIcon(link.icon)}
                   </span>
@@ -198,9 +198,9 @@
           </DropdownMenu.Content>
         </DropdownMenu.Root>
       {:else}
+        <!-- C8: default size (h-8) like the other header controls. -->
         <Button
           variant="outline"
-          size="sm"
           class="gap-2"
           onclick={() => authDialog.show("login")}
         >
@@ -242,7 +242,7 @@
             target="_blank"
             rel="noopener noreferrer"
             aria-label={link.label}
-            class="inline-flex size-9 items-center justify-center rounded-md hover:bg-muted"
+            class="inline-flex size-8 items-center justify-center rounded-md hover:bg-muted"
           >
             {@render externalIcon(link.icon)}
           </a>
@@ -250,7 +250,7 @@
           <span
             aria-disabled="true"
             aria-label="{link.label} (not available yet)"
-            class="inline-flex size-9 items-center justify-center text-muted-foreground/40"
+            class="inline-flex size-8 items-center justify-center text-muted-foreground/40"
           >
             {@render externalIcon(link.icon)}
           </span>
