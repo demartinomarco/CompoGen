@@ -38,7 +38,6 @@
 <div class="flex items-center gap-1">
   <Select.Root type="single" bind:value={dataset}>
     <Select.Trigger
-      size="sm"
       class="h-8 w-36"
       aria-label="Dataset for the random example"
     >
@@ -55,13 +54,7 @@
       {/each}
     </Select.Content>
   </Select.Root>
-  <Button
-    size="sm"
-    variant="outline"
-    class="h-8 gap-1.5"
-    disabled={busy}
-    onclick={pick}
-  >
+  <Button variant="outline" disabled={busy} onclick={pick}>
     <ShuffleIcon class="size-4" />
     <span class="hidden sm:inline">{label}</span>
   </Button>

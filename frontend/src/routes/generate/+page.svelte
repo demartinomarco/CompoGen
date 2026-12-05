@@ -14,8 +14,12 @@
   import SaveDialog from "$lib/components/generation/SaveDialog.svelte";
   import FeedbackButton from "$lib/components/feedback/FeedbackButton.svelte";
   import DemoPicker from "$lib/components/items/DemoPicker.svelte";
+  import ItemCombobox from "$lib/components/items/ItemCombobox.svelte";
   import SourceItemBadge from "$lib/components/items/SourceItemBadge.svelte";
+  import { Separator } from "$lib/components/ui/separator/index.js";
   import { generateState } from "$lib/stores/generate.svelte";
+  import { getItem } from "$lib/api/client";
+  import { toast } from "svelte-sonner";
   import SlidersIcon from "@lucide/svelte/icons/sliders-horizontal";
   import RotateCcwIcon from "@lucide/svelte/icons/rotate-ccw";
   import SparklesIcon from "@lucide/svelte/icons/sparkles";
@@ -43,6 +47,24 @@
   });
   const isDefaultConfig = $derived(generateState.isDefaultConfig());
 
+  /**
+   * The item combobox shows "Custom" when the spec has text but diverges
+   * from the selected item: edited by hand, or the item was cleared (G1).
+   */
+  const comboboxCustom = $derived(
+    generateState.specification.trim().length > 0 &&
+      (generateState.specCustom || !generateState.sourceItem),
+  );
+
+  /** Manual combobox selection: the same flow as a random DemoPicker pick. */
+  async function selectItem(itemId: string) {
+    try {
+      generateState.pickDemo(await getItem(itemId));
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
   // Persist the config (localStorage) and the non-streaming state (sessionStorage).
   $effect(() => {
     if (generateState.config) generateState.saveConfig();
@@ -62,6 +84,15 @@
       <DemoPicker
         datasets={data.datasets}
         onpick={(item) => generateState.pickDemo(item)}
+      />
+      <div class="mx-1 flex h-6 items-center">
+        <Separator orientation="vertical" />
+      </div>
+      <ItemCombobox
+        datasets={data.datasets}
+        selectedId={generateState.sourceItem?.id ?? null}
+        custom={comboboxCustom}
+        onselect={selectItem}
       />
       <div class="ml-auto flex items-center gap-2">
         <div class="flex items-center gap-1.5">
@@ -84,18 +115,11 @@
           </Tooltip.Root>
         </div>
         {#if generateState.running}
-          <Button
-            size="sm"
-            variant="secondary"
-            class="gap-1.5"
-            onclick={() => generateState.stop()}
-          >
+          <Button variant="secondary" onclick={() => generateState.stop()}>
             <SquareIcon class="size-4" /> Stop
           </Button>
         {:else}
           <Button
-            size="sm"
-            class="gap-1.5"
             disabled={!canGenerate}
             onclick={() => generateState.generate()}
           >
@@ -145,7 +169,10 @@
           <Textarea
             id="spec"
             bind:value={generateState.specification}
-            oninput={() => generateState.scheduleAuto()}
+            oninput={() => {
+              generateState.specCustom = true;
+              generateState.scheduleAuto();
+            }}
             placeholder="Describe the software system to design (free text), or load a random example from a dataset."
             class="min-h-64 flex-1 resize-none text-sm leading-relaxed"
           />

@@ -52,6 +52,12 @@ class GenerateState {
 
   specification = $state("");
   sourceItem = $state<SourceItem>(null);
+  /**
+   * The spec was edited by hand (G1): the item combobox shows "Custom"
+   * instead of the item, but `sourceItem` stays — it is the leak-prevention
+   * source (the item is excluded from few-shot/RAG/agent search).
+   */
+  specCustom = $state(false);
   /** Seeded once by `init`; the page asserts non-null after the sync init. */
   config = $state<GenerationConfig | null>(null);
   panelOpen = $state(false);
@@ -80,6 +86,7 @@ class GenerateState {
         this.specification = s.specification;
       if (s.sourceItem === null || typeof s.sourceItem === "object")
         this.sourceItem = (s.sourceItem as SourceItem) ?? null;
+      if (typeof s.specCustom === "boolean") this.specCustom = s.specCustom;
       if (typeof s.savedId === "string") this.savedId = s.savedId;
       if (
         s.diagramView === "code" ||
@@ -182,6 +189,7 @@ class GenerateState {
         JSON.stringify({
           specification: this.specification,
           sourceItem: this.sourceItem,
+          specCustom: this.specCustom,
           savedId: this.savedId,
           diagramView: this.diagramView,
           panelOpen: this.panelOpen,
@@ -263,6 +271,7 @@ class GenerateState {
   pickDemo(item: ItemDetail) {
     this.specification = item.specification;
     this.sourceItem = { id: item.item_id, title: item.title };
+    this.specCustom = false;
     toast.info(`Loaded ${item.title}`);
     if (this.autoGenerate) void this.generate();
   }
