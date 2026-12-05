@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { Button } from "$lib/components/ui/button/index.js";
   import { Textarea } from "$lib/components/ui/textarea/index.js";
   import { Label } from "$lib/components/ui/label/index.js";
@@ -16,6 +16,7 @@
   import SourceItemBadge from "$lib/components/items/SourceItemBadge.svelte";
   import { evaluateState } from "$lib/stores/evaluate.svelte";
   import { takeEvaluateHandoff } from "$lib/stores/handoff";
+  import { toast } from "svelte-sonner";
   import SlidersIcon from "@lucide/svelte/icons/sliders-horizontal";
   import RotateCcwIcon from "@lucide/svelte/icons/rotate-ccw";
   import PlayIcon from "@lucide/svelte/icons/play";
@@ -28,7 +29,23 @@
 
   onMount(() => {
     const handoff = takeEvaluateHandoff();
-    if (handoff) evaluateState.applyHandoff(handoff);
+    if (!handoff) return;
+    // Auto-run once the handoff — and its reference diagram — is settled (E1);
+    // a direct visit to /evaluate stays manual. The flag guards against
+    // running after the view unmounted mid-fetch.
+    let cancelled = false;
+    void (async () => {
+      await evaluateState.applyHandoff(handoff);
+      if (cancelled) return;
+      await tick();
+      if (cancelled || !evaluateState.candidate.trim()) {
+        toast.info("Loaded the generated diagram");
+        return;
+      }
+      toast.info("Evaluating…");
+      evaluateState.runEvaluation();
+    })();
+    return () => (cancelled = true);
   });
 
   const request = $derived(evaluateState.request());

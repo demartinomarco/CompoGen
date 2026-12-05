@@ -173,8 +173,12 @@ class EvaluateState {
     }
   }
 
-  /** Applies a Generate/Search handoff; a new diagram invalidates old results. */
-  applyHandoff(handoff: EvaluateHandoff) {
+  /**
+   * Applies a Generate/Search handoff; a new diagram invalidates old results.
+   * Resolves once the source item — and therefore the reference diagram — is
+   * settled, so callers can evaluate exactly once with everything in place.
+   */
+  async applyHandoff(handoff: EvaluateHandoff) {
     this.specification = handoff.specification;
     this.candidate = handoff.candidate;
     this.generationId = handoff.generationId;
@@ -184,20 +188,20 @@ class EvaluateState {
     this.error = "";
     this.savedEvaluationId = null;
     if (handoff.sourceItemId) {
-      getItem(handoff.sourceItemId)
-        .then((item) => {
-          this.sourceItem = item;
-          // The reference diagram is chosen at generation time (G8); fall
-          // back to the first diagram for handoffs without one.
-          const diagram =
-            item.diagrams.find(
-              (d) => d.diagram_id === handoff.referenceDiagramId,
-            ) ?? item.diagrams[0];
-          if (diagram) this.setReferenceFromItem(item, diagram.diagram_id);
-        })
-        .catch(() => (this.sourceItem = null));
+      try {
+        const item = await getItem(handoff.sourceItemId);
+        this.sourceItem = item;
+        // The reference diagram is chosen at generation time (G8); fall
+        // back to the first diagram for handoffs without one.
+        const diagram =
+          item.diagrams.find(
+            (d) => d.diagram_id === handoff.referenceDiagramId,
+          ) ?? item.diagrams[0];
+        if (diagram) this.setReferenceFromItem(item, diagram.diagram_id);
+      } catch {
+        this.sourceItem = null;
+      }
     }
-    toast.info("Loaded the generated diagram");
   }
 
   setReferenceFromItem(item: ItemDetail, diagramId: string) {
@@ -241,7 +245,7 @@ class EvaluateState {
   }
 
   async runEvaluation() {
-    if (!this.candidate.trim()) return;
+    if (this.running || !this.candidate.trim()) return;
     this.running = true;
     this.error = "";
     this.savedEvaluationId = null;
