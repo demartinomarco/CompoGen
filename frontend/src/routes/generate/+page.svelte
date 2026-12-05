@@ -16,8 +16,10 @@
   import DemoPicker from "$lib/components/items/DemoPicker.svelte";
   import ItemCombobox from "$lib/components/items/ItemCombobox.svelte";
   import SourceItemBadge from "$lib/components/items/SourceItemBadge.svelte";
+  import ItemViewerDialog from "$lib/components/items/ItemViewerDialog.svelte";
   import { Separator } from "$lib/components/ui/separator/index.js";
   import { generateState } from "$lib/stores/generate.svelte";
+  import { itemViewer } from "$lib/stores/item-viewer.svelte";
   import { getItem } from "$lib/api/client";
   import { toast } from "svelte-sonner";
   import SlidersIcon from "@lucide/svelte/icons/sliders-horizontal";
@@ -354,4 +356,20 @@
   bind:open={generateState.saveOpen}
   record={generateState.gen.record}
   onsaved={(s) => (generateState.savedId = s.id)}
+/>
+
+<!-- G11: one viewer instance for every dataset reference on this page. -->
+<ItemViewerDialog
+  bind:open={itemViewer.open}
+  bind:selected={itemViewer.selected}
+  title={itemViewer.item?.title ?? "Loading…"}
+  subtitle={itemViewer.item?.item_id}
+  specification={itemViewer.item?.specification ?? ""}
+  diagrams={(itemViewer.item?.diagrams ?? []).map((d) => ({
+    id: d.diagram_id,
+    label: d.diagram_id,
+    content: d.content,
+  }))}
+  loading={itemViewer.loading}
+  error={itemViewer.error}
 />

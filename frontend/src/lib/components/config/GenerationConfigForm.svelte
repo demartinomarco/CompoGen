@@ -10,6 +10,7 @@
   import * as Alert from "$lib/components/ui/alert/index.js";
   import ToggleRow from "./ToggleRow.svelte";
   import DatasetChecklist from "./DatasetChecklist.svelte";
+  import DatasetItemButton from "$lib/components/items/DatasetItemButton.svelte";
   import {
     coerceConfig,
     controlStates,
@@ -258,17 +259,25 @@
       <div class="grid gap-1 rounded-md border bg-muted/40 px-2.5 py-2 text-xs">
         <span class="font-medium">From the last generation</span>
         {#if runInfo.examples.length}
-          <span class="text-muted-foreground">
-            Examples used: {runInfo.examples
-              .map(
-                (e) => `${e.item_id}${e.score != null ? ` (${e.score})` : ""}`,
-              )
-              .join(", ")}
+          <span class="flex flex-wrap items-baseline gap-x-1.5">
+            <span class="text-muted-foreground">Examples used:</span>
+            {#each runInfo.examples as e (e.item_id)}
+              <DatasetItemButton
+                itemId={e.item_id}
+                diagramId={e.diagram_id}
+                label={e.score != null
+                  ? `${e.item_id} (${e.score})`
+                  : e.item_id}
+              />
+            {/each}
           </span>
         {/if}
         {#if runInfo.excludedItemIds.length}
-          <span class="text-muted-foreground">
-            Excluded from examples: {runInfo.excludedItemIds.join(", ")}
+          <span class="flex flex-wrap items-baseline gap-x-1.5">
+            <span class="text-muted-foreground">Excluded from examples:</span>
+            {#each runInfo.excludedItemIds as id (id)}
+              <DatasetItemButton itemId={id} />
+            {/each}
           </span>
         {/if}
       </div>

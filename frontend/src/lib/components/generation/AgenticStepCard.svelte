@@ -5,7 +5,7 @@
     ToolResultStep,
   } from "$lib/api/schema";
   import MetricReport from "$lib/components/evaluation/MetricReport.svelte";
-  import DiagramViewer from "$lib/components/diagram/DiagramViewer.svelte";
+  import DatasetItemButton from "$lib/components/items/DatasetItemButton.svelte";
   import { safeSnippet } from "$lib/snippet";
   import { toolView } from "$lib/generation/toolResults";
 
@@ -18,13 +18,6 @@
   const view = $derived(
     step.type === "tool_result" ? toolView(step.result, metrics) : null,
   );
-  let expanded = $state<number[]>([]);
-  function toggle(i: number) {
-    expanded = expanded.includes(i)
-      ? expanded.filter((x) => x !== i)
-      : [...expanded, i];
-  }
-
   function formatValue(value: unknown): string {
     if (typeof value === "string") return value.replace(/\\n/g, "\n");
     return JSON.stringify(value, null, 2);
@@ -107,39 +100,25 @@
                 <span class="truncate font-medium"
                   >{hit.title ?? hit.item_id}</span
                 >
-                <span class="shrink-0 font-mono text-xs text-muted-foreground"
-                  >{hit.dataset ?? ""}{#if hit.score != null}
-                    · {hit.score}{/if}</span
-                >
+                <span class="flex shrink-0 items-center gap-2">
+                  <span class="font-mono text-xs text-muted-foreground"
+                    >{hit.dataset ?? ""}{#if hit.score != null}
+                      · {hit.score}{/if}</span
+                  >
+                  {#if hit.item_id}
+                    <DatasetItemButton
+                      itemId={hit.item_id}
+                      diagramId={hit.diagram_id}
+                      label="Open item"
+                    />
+                  {/if}
+                </span>
               </div>
               {#if hit.snippet}
                 <p class="text-xs text-muted-foreground">
                   <!-- eslint-disable-next-line svelte/no-at-html-tags -->
                   {@html safeSnippet(hit.snippet)}
                 </p>
-              {/if}
-              {#if hit.specification || hit.diagram}
-                <button
-                  type="button"
-                  class="justify-self-start text-xs text-primary underline-offset-2 hover:underline"
-                  onclick={() => toggle(i)}
-                  >{expanded.includes(i) ? "Hide" : "Show"}
-                  {hit.specification
-                    ? "specification and diagram"
-                    : "diagram"}</button
-                >
-                {#if expanded.includes(i)}
-                  {#if hit.specification}
-                    <p
-                      class="text-xs whitespace-pre-wrap text-muted-foreground"
-                    >
-                      {hit.specification}
-                    </p>
-                  {/if}
-                  {#if hit.diagram}
-                    <DiagramViewer source={hit.diagram} />
-                  {/if}
-                {/if}
               {/if}
             </li>
           {:else}
