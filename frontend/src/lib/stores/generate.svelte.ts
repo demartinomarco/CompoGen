@@ -24,6 +24,7 @@ import {
 } from "$lib/config/constraints";
 import {
   createGenerationState,
+  failureState,
   streamGeneration,
   type GenerationState,
 } from "$lib/generation/stream";
@@ -74,6 +75,8 @@ class GenerateState {
   diagramView = $state<"code" | "image" | "graph">("image");
 
   gen = $state<GenerationState>(createGenerationState());
+  /** Incremented on every generate() call; components key per-run state on it (G10). */
+  runId = $state(0);
   running = $state(false);
 
   // Non-reactive machinery, never read by the template.
@@ -238,6 +241,10 @@ class GenerateState {
     this.lastRequestKey = JSON.stringify(body);
     this.running = true;
     this.savedId = null;
+    // A new run starts from a blank slate: the catch path can then never
+    // merge a previous run's steps or diagram into the error state (G9).
+    this.gen = createGenerationState();
+    this.runId++;
     try {
       await streamGeneration(
         body,
@@ -248,12 +255,7 @@ class GenerateState {
       );
     } catch (e) {
       if ((e as Error).name !== "AbortError" && this.controller === current) {
-        this.gen = {
-          ...this.gen,
-          error: (e as Error).message,
-          status: "Generation failed",
-          done: true,
-        };
+        this.gen = failureState(this.gen, (e as Error).message);
       }
     } finally {
       if (this.controller === current) {

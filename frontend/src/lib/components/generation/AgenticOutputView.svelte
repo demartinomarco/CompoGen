@@ -10,6 +10,7 @@
     isGenerating = false,
     outputRule = null,
     metrics = null,
+    runId = 0,
   }: {
     steps: TraceStep[];
     isGenerating?: boolean;
@@ -17,11 +18,19 @@
     outputRule?: string | null;
     /** Metric catalog (labels / groups of evaluate_diagram results). */
     metrics?: MetricsCatalog | null;
+    /** Incremented per generation; resets the accordion state between runs (G10). */
+    runId?: number;
   } = $props();
 
   /** The step being streamed stays open so thinking text is visible as it arrives. */
   let open = $state<string[]>([]);
   let lastAutoOpened = -1;
+  /** A new run starts with closed cards and fresh auto-open bookkeeping (G10). */
+  $effect(() => {
+    void runId;
+    open = [];
+    lastAutoOpened = -1;
+  });
   $effect(() => {
     const last = steps.length - 1;
     if (

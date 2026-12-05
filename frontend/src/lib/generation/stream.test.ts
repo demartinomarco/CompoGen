@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   applyEvent,
   createGenerationState,
+  failureState,
   outputRuleLabel,
   SseParser,
+  streamGeneration,
 } from "./stream";
 import { safeSnippet } from "$lib/snippet";
 
@@ -128,5 +130,93 @@ describe("output selection rule (M4)", () => {
       "last diagram candidate",
     );
     expect(outputRuleLabel("custom")).toBe("custom");
+  });
+});
+
+describe("run isolation (G9/G10)", () => {
+  const encoder = new TextEncoder();
+  const request = { specification: "x" } as never;
+  const signal = new AbortController().signal;
+  const recordFrame = frame("record", {
+    record: {
+      id: "g1",
+      config: {},
+      diagram: "@startuml\n[A] -- I\n@enduml",
+      trace: [],
+    },
+  });
+
+  const sseResponse = (chunks: string[]) =>
+    new Response(
+      new ReadableStream({
+        start(c) {
+          for (const chunk of chunks) c.enqueue(encoder.encode(chunk));
+          c.close();
+        },
+      }),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+
+  it("a fetch-level failure after a successful run carries no trace from it", async () => {
+    // Run 1 completes with steps and a diagram.
+    const box = { state: createGenerationState() };
+    await streamGeneration(
+      request,
+      (s) => (box.state = s),
+      signal,
+      async () =>
+        sseResponse([frame("thinking", { content: "plan" }), recordFrame]),
+    );
+    expect(box.state.steps.length).toBeGreaterThan(0);
+    expect(box.state.diagram).not.toBe("");
+
+    // Run 2: the store resets to a fresh state, then the fetch itself rejects.
+    box.state = createGenerationState();
+    const error = await streamGeneration(
+      request,
+      (s) => (box.state = s),
+      signal,
+      async () => {
+        throw new TypeError("Failed to fetch");
+      },
+    ).catch((e: Error) => e);
+    expect(error).toBeInstanceOf(Error);
+
+    // The catch merges onto the fresh state, never onto run 1's.
+    const failed = failureState(box.state, (error as Error).message);
+    expect(failed.steps).toEqual([]);
+    expect(failed.diagram).toBe("");
+    expect(failed.record).toBeNull();
+    expect(failed.status).toBe("Generation failed");
+    expect(failed.done).toBe(true);
+  });
+
+  it("a mid-stream failure keeps the partial trace of the current run only", async () => {
+    const box = { state: createGenerationState() };
+    let reads = 0;
+    // Delivers one chunk, then drops the connection on the next read.
+    const broken = new ReadableStream({
+      pull(c) {
+        reads++;
+        if (reads === 1)
+          c.enqueue(encoder.encode(frame("thinking", { content: "plan" })));
+        else c.error(new TypeError("connection reset"));
+      },
+    });
+    const error = await streamGeneration(
+      request,
+      (s) => (box.state = s),
+      signal,
+      async () =>
+        new Response(broken, {
+          headers: { "content-type": "text/event-stream" },
+        }),
+    ).catch((e: Error) => e);
+    expect(error).toBeInstanceOf(Error);
+
+    const failed = failureState(box.state, (error as Error).message);
+    expect(failed.steps).toHaveLength(1);
+    expect(failed.error).toBe("connection reset");
+    expect(failed.diagram).toBe("");
   });
 });

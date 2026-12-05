@@ -65,6 +65,18 @@ export function createGenerationState(): GenerationState {
   };
 }
 
+/**
+ * Error state for a run that threw before or during streaming. Merges onto
+ * the state the current run has reached so far — with the store's per-run
+ * reset that can never be another run's trace (G9).
+ */
+export function failureState(
+  state: GenerationState,
+  error: string,
+): GenerationState {
+  return { ...state, error, status: "Generation failed", done: true };
+}
+
 /** Incremental SSE parser (WHATWG event-stream format). Feed text chunks, get complete events. */
 export class SseParser {
   private buffer = "";

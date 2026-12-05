@@ -299,6 +299,7 @@
                     isGenerating={generateState.running}
                     outputRule={generateState.gen.outputRule}
                     metrics={data.metrics}
+                    runId={generateState.runId}
                   />
                 </div>
               {/if}
