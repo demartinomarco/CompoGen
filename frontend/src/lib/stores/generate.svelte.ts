@@ -1,0 +1,287 @@
+/**
+ * Page state of the Generate workbench, at module scope so it survives
+ * client-side navigation: switching tabs — even mid-generation — and back
+ * keeps everything intact, and an in-flight stream keeps running in the
+ * background (Stop or a new generation still abort it).
+ *
+ * The non-streaming parts are snapshotted to sessionStorage so a reload of the
+ * tab restores them; a reload never resurrects an interrupted stream (`gen`
+ * and `running` start fresh). The config is persisted separately to
+ * localStorage (`saveConfig`, called by the page's effect).
+ *
+ * Browser-only: the /generate route sets `ssr = false`, because module-scope
+ * state would otherwise be shared across server requests.
+ */
+import { browser } from "$app/environment";
+import { goto } from "$app/navigation";
+import {
+  coerceConfig,
+  defaultGenerationConfig,
+  findModel,
+  normalizeConfig,
+  validateConfig,
+  type GenerationConfig,
+} from "$lib/config/constraints";
+import {
+  createGenerationState,
+  streamGeneration,
+  type GenerationState,
+} from "$lib/generation/stream";
+import { setEvaluateHandoff } from "$lib/stores/handoff";
+import { authDialog } from "$lib/stores/auth-dialog.svelte";
+import { deepEqual } from "$lib/utils";
+import type {
+  CapabilitiesResponse,
+  GenerationRequest,
+  ItemDetail,
+  SessionInfo,
+} from "$lib/api/schema";
+import { toast } from "svelte-sonner";
+
+/** Bumped when the defaults change, so browsers pick up the new defaults once. */
+const CONFIG_KEY = "compogen.generate.config.v2";
+const SNAPSHOT_KEY = "compogen.generate.session.v1";
+const AUTO_DELAY_MS = 2500;
+const AUTO_MIN_LENGTH = 40;
+
+type SourceItem = { id: string; title: string } | null;
+
+class GenerateState {
+  /** From GET /v1/capabilities (null while the backend is unavailable). */
+  caps: CapabilitiesResponse | null = $state(null);
+
+  specification = $state("");
+  sourceItem = $state<SourceItem>(null);
+  /** Seeded once by `init`; the page asserts non-null after the sync init. */
+  config = $state<GenerationConfig | null>(null);
+  panelOpen = $state(false);
+  autoGenerate = $state(true);
+  showSteps = $state(true);
+  saveOpen = $state(false);
+  savedId = $state<string | null>(null);
+  diagramView = $state<"code" | "image" | "graph">("image");
+
+  gen = $state<GenerationState>(createGenerationState());
+  running = $state(false);
+
+  // Non-reactive machinery, never read by the template.
+  private controller: AbortController | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private lastRequestKey = "";
+  private initialized = false;
+
+  constructor() {
+    if (!browser) return;
+    try {
+      const raw = sessionStorage.getItem(SNAPSHOT_KEY);
+      if (!raw) return;
+      const s = JSON.parse(raw) as Record<string, unknown>;
+      if (typeof s.specification === "string")
+        this.specification = s.specification;
+      if (s.sourceItem === null || typeof s.sourceItem === "object")
+        this.sourceItem = (s.sourceItem as SourceItem) ?? null;
+      if (typeof s.savedId === "string") this.savedId = s.savedId;
+      if (
+        s.diagramView === "code" ||
+        s.diagramView === "image" ||
+        s.diagramView === "graph"
+      )
+        this.diagramView = s.diagramView;
+      if (typeof s.panelOpen === "boolean") this.panelOpen = s.panelOpen;
+    } catch {
+      /* corrupt snapshot */
+    }
+  }
+
+  /**
+   * One-shot seeding on the page's first mount: caps plus the config (from
+   * localStorage, falling back to the canonical defaults). Later mounts keep
+   * the live state.
+   */
+  init(caps: CapabilitiesResponse | null) {
+    if (this.initialized) return;
+    this.initialized = true;
+    this.caps = caps;
+    this.config = defaultGenerationConfig(caps);
+    try {
+      const saved = localStorage.getItem(CONFIG_KEY);
+      if (saved) {
+        const config = coerceConfig(
+          normalizeConfig(JSON.parse(saved), caps),
+          caps,
+        ).config;
+        if (findModel(caps, config.model.host, config.model.model)) {
+          this.config = config;
+        }
+      }
+    } catch {
+      /* ignore a corrupt saved config */
+    }
+  }
+
+  // -- Derived reads (called from the page's $derived) --
+
+  violations() {
+    return this.config ? validateConfig(this.config, this.caps) : [];
+  }
+
+  model() {
+    return this.config
+      ? findModel(this.caps, this.config.model.host, this.config.model.model)
+      : null;
+  }
+
+  canGenerate() {
+    return (
+      this.config !== null &&
+      this.specification.trim().length > 0 &&
+      this.violations().length === 0
+    );
+  }
+
+  hasResult() {
+    return Boolean(this.gen.diagram);
+  }
+
+  /** Canonical defaults, coerced like a saved config (reset target, C3). */
+  defaultConfig() {
+    return coerceConfig(defaultGenerationConfig(this.caps), this.caps).config;
+  }
+
+  isDefaultConfig() {
+    return this.config !== null && deepEqual(this.config, this.defaultConfig());
+  }
+
+  // -- Actions --
+
+  restoreDefaults() {
+    // Fresh copy: the config form may mutate the bound config in place.
+    this.config = structuredClone(this.defaultConfig());
+  }
+
+  /** Persists the config to localStorage; called by the page's effect. */
+  saveConfig() {
+    if (!this.config) return;
+    try {
+      localStorage.setItem(CONFIG_KEY, JSON.stringify(this.config));
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  /** Snapshots the non-streaming state to sessionStorage; page effect. */
+  snapshot() {
+    try {
+      sessionStorage.setItem(
+        SNAPSHOT_KEY,
+        JSON.stringify({
+          specification: this.specification,
+          sourceItem: this.sourceItem,
+          savedId: this.savedId,
+          diagramView: this.diagramView,
+          panelOpen: this.panelOpen,
+        }),
+      );
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  private requestBody(): GenerationRequest | null {
+    const config = this.config;
+    if (!config) return null;
+    return {
+      specification: this.specification.trim(),
+      source_item_id: this.sourceItem?.id ?? null,
+      exclude_item_ids: [],
+      ...$state.snapshot(config),
+    };
+  }
+
+  async generate() {
+    if (this.timer) clearTimeout(this.timer);
+    if (!this.canGenerate()) return;
+    const body = this.requestBody();
+    if (!body) return;
+    this.controller?.abort();
+    const current = new AbortController();
+    this.controller = current;
+    this.lastRequestKey = JSON.stringify(body);
+    this.running = true;
+    this.savedId = null;
+    try {
+      await streamGeneration(
+        body,
+        (state) => {
+          if (this.controller === current) this.gen = state;
+        },
+        current.signal,
+      );
+    } catch (e) {
+      if ((e as Error).name !== "AbortError" && this.controller === current) {
+        this.gen = {
+          ...this.gen,
+          error: (e as Error).message,
+          status: "Generation failed",
+          done: true,
+        };
+      }
+    } finally {
+      if (this.controller === current) {
+        this.running = false;
+        this.controller = null;
+      }
+    }
+  }
+
+  stop() {
+    this.controller?.abort();
+    this.controller = null;
+    this.running = false;
+    this.gen = { ...this.gen, status: "Stopped", done: true };
+  }
+
+  /** Debounced auto-generation: fires once the user stops typing. */
+  scheduleAuto() {
+    if (this.timer) clearTimeout(this.timer);
+    if (!this.autoGenerate) return;
+    this.timer = setTimeout(() => {
+      if (this.specification.trim().length < AUTO_MIN_LENGTH) return;
+      if (JSON.stringify(this.requestBody()) === this.lastRequestKey) return;
+      void this.generate();
+    }, AUTO_DELAY_MS);
+  }
+
+  pickDemo(item: ItemDetail) {
+    this.specification = item.specification;
+    this.sourceItem = { id: item.item_id, title: item.title };
+    toast.info(`Loaded ${item.title}`);
+    if (this.autoGenerate) void this.generate();
+  }
+
+  openInEvaluate() {
+    setEvaluateHandoff({
+      specification: this.specification.trim(),
+      candidate: this.gen.diagram,
+      sourceItemId: this.sourceItem?.id ?? null,
+      generationId: this.savedId,
+    });
+    void goto("/evaluate?from=generate");
+  }
+
+  requestSave(session: SessionInfo) {
+    if (!session.user) {
+      authDialog.show("login", "Log in to save generations.");
+      return;
+    }
+    if (!session.can_save) {
+      toast.info(
+        "Your account is waiting for authorization by an administrator.",
+      );
+      return;
+    }
+    this.saveOpen = true;
+  }
+}
+
+export const generateState = new GenerateState();

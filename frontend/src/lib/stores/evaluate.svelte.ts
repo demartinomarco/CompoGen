@@ -1,0 +1,274 @@
+/**
+ * Page state of the Evaluate workbench, at module scope so it survives
+ * client-side navigation (see `generate.svelte.ts` for the pattern). A running
+ * evaluation keeps going when you switch tabs; the report is there when you
+ * come back.
+ *
+ * Non-streaming state is snapshotted to sessionStorage (cleared when the tab
+ * closes); `running`/`saving` start fresh on a reload.
+ *
+ * Browser-only: the /evaluate route sets `ssr = false`.
+ */
+import { browser } from "$app/environment";
+import { api, unwrap, getItem } from "$lib/api/client";
+import {
+  defaultEvaluationConfig,
+  type EvaluationConfig,
+} from "$lib/components/config/EvaluationConfigForm.svelte";
+import type { EvaluateHandoff } from "$lib/stores/handoff";
+import { authDialog } from "$lib/stores/auth-dialog.svelte";
+import { deepEqual } from "$lib/utils";
+import type {
+  EvaluationReport,
+  EvaluationRequest,
+  ItemDetail,
+  SessionInfo,
+} from "$lib/api/schema";
+import { toast } from "svelte-sonner";
+
+const SNAPSHOT_KEY = "compogen.evaluate.session.v1";
+
+/** Which expert diagram the reference text came from (null once edited). */
+type ReferenceOrigin = { itemId: string; diagramId: string; content: string };
+
+class EvaluateState {
+  specification = $state("");
+  candidate = $state("");
+  sourceItem = $state<ItemDetail | null>(null);
+  /** Saved generation the evaluation is linked to (Generate → Evaluate handoff). */
+  generationId = $state<string | null>(null);
+  generationName = $state<string | null>(null);
+
+  /** Reference: a dataset diagram (sent by id while unchanged) or pasted text. */
+  showReference = $state(false);
+  reference = $state("");
+  referenceOrigin = $state<ReferenceOrigin | null>(null);
+
+  config = $state<EvaluationConfig>(defaultEvaluationConfig());
+  panelOpen = $state(false);
+
+  report = $state<EvaluationReport | null>(null);
+  /** JSON of the request the current report was produced from (staleness check). */
+  evaluatedKey = $state("");
+  running = $state(false);
+  error = $state("");
+  savedEvaluationId = $state<string | null>(null);
+  saving = $state(false);
+
+  constructor() {
+    if (!browser) return;
+    try {
+      const raw = sessionStorage.getItem(SNAPSHOT_KEY);
+      if (!raw) return;
+      const s = JSON.parse(raw) as Record<string, unknown>;
+      if (typeof s.specification === "string")
+        this.specification = s.specification;
+      if (typeof s.candidate === "string") this.candidate = s.candidate;
+      if (s.sourceItem === null || typeof s.sourceItem === "object")
+        this.sourceItem = (s.sourceItem as ItemDetail) ?? null;
+      if (typeof s.generationId === "string")
+        this.generationId = s.generationId;
+      if (typeof s.generationName === "string")
+        this.generationName = s.generationName;
+      if (typeof s.reference === "string") this.reference = s.reference;
+      if (s.referenceOrigin === null || typeof s.referenceOrigin === "object")
+        this.referenceOrigin = (s.referenceOrigin as ReferenceOrigin) ?? null;
+      if (typeof s.showReference === "boolean")
+        this.showReference = s.showReference;
+      if (s.config && typeof s.config === "object")
+        this.config = {
+          ...defaultEvaluationConfig(),
+          ...s.config,
+        } as EvaluationConfig;
+      if (typeof s.panelOpen === "boolean") this.panelOpen = s.panelOpen;
+      if (s.report && typeof s.report === "object")
+        this.report = s.report as EvaluationReport;
+      if (typeof s.evaluatedKey === "string")
+        this.evaluatedKey = s.evaluatedKey;
+      if (typeof s.savedEvaluationId === "string")
+        this.savedEvaluationId = s.savedEvaluationId;
+    } catch {
+      /* corrupt snapshot */
+    }
+  }
+
+  // -- Derived reads (called from the page's $derived) --
+
+  hasReference() {
+    return this.showReference && this.reference.trim().length > 0;
+  }
+
+  /** The request the Evaluate button sends; also the staleness baseline. */
+  request(): EvaluationRequest {
+    return {
+      candidate: this.candidate.trim(),
+      specification: this.specification.trim() || null,
+      source_item_id: this.sourceItem?.item_id ?? null,
+      reference: this.hasReference()
+        ? this.referenceOrigin &&
+          this.referenceOrigin.content.trim() === this.reference.trim()
+          ? {
+              item_id: this.referenceOrigin.itemId,
+              diagram_id: this.referenceOrigin.diagramId,
+            }
+          : { text: this.reference }
+        : null,
+      metrics: this.config.metrics,
+      judge_model: this.config.judge_model,
+      embedding_model: this.config.embedding_model,
+      heuristics: this.config.heuristics,
+    };
+  }
+
+  isDefaultConfig() {
+    return deepEqual(this.config, defaultEvaluationConfig());
+  }
+
+  // -- Actions --
+
+  restoreDefaults() {
+    this.config = defaultEvaluationConfig();
+  }
+
+  /** Snapshots to sessionStorage; called by the page's effect. */
+  snapshot() {
+    try {
+      sessionStorage.setItem(
+        SNAPSHOT_KEY,
+        JSON.stringify({
+          specification: this.specification,
+          candidate: this.candidate,
+          sourceItem: this.sourceItem,
+          generationId: this.generationId,
+          generationName: this.generationName,
+          showReference: this.showReference,
+          reference: this.reference,
+          referenceOrigin: this.referenceOrigin,
+          config: this.config,
+          panelOpen: this.panelOpen,
+          report: this.report,
+          evaluatedKey: this.evaluatedKey,
+          savedEvaluationId: this.savedEvaluationId,
+        }),
+      );
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  /** Applies a Generate/Search handoff; a new diagram invalidates old results. */
+  applyHandoff(handoff: EvaluateHandoff) {
+    this.specification = handoff.specification;
+    this.candidate = handoff.candidate;
+    this.generationId = handoff.generationId;
+    this.generationName = handoff.generationName ?? null;
+    this.report = null;
+    this.evaluatedKey = "";
+    this.error = "";
+    this.savedEvaluationId = null;
+    if (handoff.sourceItemId) {
+      getItem(handoff.sourceItemId)
+        .then((item) => {
+          this.sourceItem = item;
+          // Offer the expert diagram(s) of the source item as reference.
+          if (item.diagrams.length)
+            this.setReferenceFromItem(item, item.diagrams[0].diagram_id);
+        })
+        .catch(() => (this.sourceItem = null));
+    }
+    toast.info("Loaded the generated diagram");
+  }
+
+  setReferenceFromItem(item: ItemDetail, diagramId: string) {
+    const diagram = item.diagrams.find((d) => d.diagram_id === diagramId);
+    if (!diagram) return;
+    this.reference = diagram.content;
+    this.referenceOrigin = {
+      itemId: item.item_id,
+      diagramId,
+      content: diagram.content,
+    };
+    this.showReference = true;
+  }
+
+  /** Demo: SE II items have two expert architectures → v0 as "generated", v1 as reference. */
+  pickDemo(item: ItemDetail) {
+    this.sourceItem = item;
+    this.specification = item.specification;
+    this.generationId = null;
+    this.generationName = null;
+    this.candidate = item.diagrams[0]?.content ?? "";
+    if (item.diagrams.length > 1) {
+      this.setReferenceFromItem(item, item.diagrams[1].diagram_id);
+    } else {
+      this.showReference = false;
+      this.reference = "";
+      this.referenceOrigin = null;
+    }
+    this.report = null;
+    toast.info(
+      item.diagrams.length > 1
+        ? `${item.title}: architecture v0 vs v1 (reference)`
+        : `${item.title}: one architecture (no reference)`,
+    );
+  }
+
+  removeReference() {
+    this.showReference = false;
+    this.reference = "";
+    this.referenceOrigin = null;
+  }
+
+  async runEvaluation() {
+    if (!this.candidate.trim()) return;
+    this.running = true;
+    this.error = "";
+    this.savedEvaluationId = null;
+    const body = $state.snapshot(this.request()) as EvaluationRequest;
+    try {
+      this.report = unwrap(await api.POST("/v1/evaluate", { body }));
+      this.evaluatedKey = JSON.stringify(body);
+    } catch (e) {
+      this.error = (e as Error).message;
+    } finally {
+      this.running = false;
+    }
+  }
+
+  async saveEvaluation(session: SessionInfo) {
+    if (!this.report) return;
+    if (!session.user) {
+      authDialog.show("login", "Log in to save evaluations.");
+      return;
+    }
+    if (!session.can_save) {
+      toast.info(
+        "Your account is waiting for authorization by an administrator.",
+      );
+      return;
+    }
+    this.saving = true;
+    try {
+      const saved = unwrap(
+        await api.POST("/v1/evaluations", {
+          body: {
+            report: $state.snapshot(this.report) as EvaluationReport,
+            generation_id: this.generationId,
+          },
+        }),
+      );
+      this.savedEvaluationId = saved.id;
+      toast.success(
+        this.generationName
+          ? `Evaluation saved with “${this.generationName}”`
+          : "Evaluation saved",
+      );
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      this.saving = false;
+    }
+  }
+}
+
+export const evaluateState = new EvaluateState();

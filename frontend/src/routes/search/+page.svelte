@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { untrack } from "svelte";
   import { Button } from "$lib/components/ui/button/index.js";
@@ -14,19 +13,10 @@
   import SearchConfigForm from "$lib/components/config/SearchConfigForm.svelte";
   import FeedbackButton from "$lib/components/feedback/FeedbackButton.svelte";
   import ItemViewerDialog from "$lib/components/items/ItemViewerDialog.svelte";
-  import { api, unwrap, getItem } from "$lib/api/client";
-  import { setEvaluateHandoff } from "$lib/stores/handoff";
+  import { searchState } from "$lib/stores/search.svelte";
   import { safeSnippet } from "$lib/snippet";
   import { datasetTitle } from "$lib/datasets";
-  import { uniqueId } from "$lib/id";
-  import type {
-    ItemDetail,
-    QueryType,
-    SearchHit,
-    SearchMode,
-    SearchPage,
-    SearchTarget,
-  } from "$lib/api/schema";
+  import type { QueryType, SearchMode, SearchTarget } from "$lib/api/schema";
   import SearchIcon from "@lucide/svelte/icons/search";
   import SlidersIcon from "@lucide/svelte/icons/sliders-horizontal";
   import RotateCcwIcon from "@lucide/svelte/icons/rotate-ccw";
@@ -36,210 +26,55 @@
 
   let { data } = $props();
 
-  const PAGE_SIZE = 10;
   const params = untrack(() => page.url.searchParams);
-  // Bumped when the defaults change, so browsers pick up the new defaults once.
-  const CONFIG_KEY = "compogen.search.config.v1";
 
-  /**
-   * Saved dataset filter (S1). Unknown dataset names invalidate the whole
-   * selection (falls back to "all") — mirrors how a missing model resets the
-   * generate config. The mode is deliberately not saved: it follows Find/By
-   * through the URL like the other per-search inputs.
-   */
-  function loadSavedDatasets(): string[] | null {
-    try {
-      const raw = localStorage.getItem(CONFIG_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw) as { datasets?: unknown };
-      if (!Array.isArray(parsed.datasets)) return null;
-      const names = new Set(data.datasets.map((d) => d.name));
-      return parsed.datasets.every((n) => typeof n === "string" && names.has(n))
-        ? (parsed.datasets as string[])
-        : null;
-    } catch {
-      return null;
-    }
-  }
-
-  const savedDatasets = loadSavedDatasets();
-
-  let target = $state<SearchTarget>(
-    params.get("target") === "diagrams" ? "diagrams" : "specifications",
-  );
-  let queryType = $state<QueryType>(
-    params.get("by") === "diagram" ? "diagram" : "text",
-  );
-  let mode = $state<SearchMode | null>(
-    (params.get("mode") as SearchMode) || null,
-  );
-  let query = $state(params.get("q") ?? "");
-  let datasets = $state<string[] | null>(
-    // URL wins: an absent param falls back to the saved filter;
-    // `datasets=` (empty) is an explicit "none".
-    params.get("datasets") === null
-      ? savedDatasets
-      : params.get("datasets") === ""
-        ? []
-        : (params.get("datasets") as string).split(","),
-  );
-  let result = $state<SearchPage | null>(null);
-  let loading = $state(false);
-  let panelOpen = $state(false);
-  /** Context of the executed search; per-hit feedback snapshots are built from it. */
-  let searchContext = $state<Record<string, unknown> | null>(null);
-  let error = $state("");
-
-  const rule = $derived(
-    data.capabilities?.search_modes.find(
-      (r) => r.target === target && r.query_type === queryType,
+  // One-shot: seeds the inputs from the URL and the saved dataset filter (S1);
+  // later mounts (tab switches) keep the live state from the store.
+  untrack(() =>
+    searchState.init(
+      page.url,
+      data.capabilities,
+      data.datasets.map((d) => d.name),
     ),
   );
-  const modes = $derived(rule?.modes ?? []);
-  /** Search is meaningless (and disabled) with an explicit empty selection. */
-  const noDatasetsSelected = $derived(
-    datasets !== null && datasets.length === 0,
-  );
-  /** `null` = all datasets is the default (C3). */
-  const isDefaultDatasets = $derived(datasets === null);
 
-  function restoreDefaults() {
-    datasets = null;
-  }
-  const effectiveMode = $derived(
-    mode && modes.includes(mode) ? mode : (rule?.default ?? null),
-  );
+  const result = $derived(searchState.result);
+  const modes = $derived(searchState.modes());
+  const effectiveMode = $derived(searchState.effectiveMode());
+  const noDatasetsSelected = $derived(searchState.noDatasetsSelected());
+  const isDefaultDatasets = $derived(searchState.isDefaultDatasets());
   const totalPages = $derived(
     result ? Math.max(1, Math.ceil(result.total / result.page_size)) : 1,
   );
 
-  // Viewer
-  let viewerOpen = $state(false);
-  let viewerItem = $state<ItemDetail | null>(null);
-  let viewerLoading = $state(false);
-  let viewerError = $state("");
-  let viewerSelected = $state<string | undefined>(undefined);
-
-  async function search(pageNumber = 1) {
-    if (!query.trim() || noDatasetsSelected) return;
-    loading = true;
-    error = "";
-    try {
-      result = unwrap(
-        await api.POST("/v1/search", {
-          body: {
-            query,
-            target,
-            query_type: queryType,
-            mode: effectiveMode,
-            datasets,
-            exclude_item_ids: [],
-            page: pageNumber,
-            page_size: PAGE_SIZE,
-            with_snippets: true,
-          },
-        }),
-      );
-      searchContext = {
-        // uniqueId, not crypto.randomUUID: the latter is unavailable on
-        // plain-HTTP origins that are not localhost.
-        id: uniqueId(),
-        query: query.slice(0, 2000),
-        query_truncated: query.length > 2000,
-        target,
-        query_type: queryType,
-        mode: result.mode,
-        datasets,
-        page: result.page,
-      };
-      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, not reactive state
-      const url = new URL(page.url);
-      url.search = new URLSearchParams({
-        q: query.length < 1500 ? query : "",
-        target,
-        by: queryType,
-        ...(effectiveMode ? { mode: effectiveMode } : {}),
-        ...(datasets ? { datasets: datasets.join(",") } : {}),
-      }).toString();
-      void goto(url, { replaceState: true, keepFocus: true, noScroll: true });
-    } catch (e) {
-      error = (e as Error).message;
-      result = null;
-    } finally {
-      loading = false;
-    }
-  }
-
-  // Run the search from a shared URL once.
-  let initialSearch = false;
+  // Run the search from a shared URL once — not again when returning to the
+  // tab (the store keeps results, pagination and the `hasSearched` flag).
   $effect(() => {
-    if (!initialSearch && query.trim() && untrack(() => params.get("q"))) {
-      initialSearch = true;
-      void search(1);
+    if (
+      !searchState.hasSearched &&
+      searchState.query.trim() &&
+      untrack(() => params.get("q"))
+    ) {
+      void searchState.search(1);
     }
   });
 
-  // Persist the dataset filter like the generate config.
+  // Persist the dataset filter (localStorage, S1) and the inputs (sessionStorage).
   $effect(() => {
-    try {
-      localStorage.setItem(CONFIG_KEY, JSON.stringify({ datasets }));
-    } catch {
-      /* storage unavailable */
-    }
+    searchState.persistDatasets();
   });
-
-  async function openHit(hit: SearchHit) {
-    viewerOpen = true;
-    viewerLoading = true;
-    viewerError = "";
-    viewerItem = null;
-    viewerSelected =
-      hit.kind === "diagram"
-        ? (hit.diagram_id ?? hit.id.split("/")[1])
-        : undefined;
-    try {
-      viewerItem = await getItem(hit.item_id);
-    } catch (e) {
-      viewerError = (e as Error).message;
-    } finally {
-      viewerLoading = false;
-    }
-  }
-
-  function hitSnapshot(hit: SearchHit, index: number) {
-    return {
-      ...searchContext,
-      hit_id: hit.id,
-      rank:
-        ((result?.page ?? 1) - 1) * (result?.page_size ?? PAGE_SIZE) +
-        index +
-        1,
-      score: hit.score,
-    };
-  }
-
-  function evaluateItem() {
-    if (!viewerItem) return;
-    const diagram =
-      viewerItem.diagrams.find((d) => d.diagram_id === viewerSelected) ??
-      viewerItem.diagrams[0];
-    setEvaluateHandoff({
-      specification: viewerItem.specification,
-      candidate: diagram?.content ?? "",
-      sourceItemId: viewerItem.item_id,
-      generationId: null,
-    });
-    void goto("/evaluate?from=search");
-  }
+  $effect(() => {
+    searchState.snapshot();
+  });
 
   function onKeydown(event: KeyboardEvent) {
     if (
       event.key === "Enter" &&
-      (event.ctrlKey || event.metaKey || queryType === "text") &&
+      (event.ctrlKey || event.metaKey || searchState.queryType === "text") &&
       !event.shiftKey
     ) {
       event.preventDefault();
-      void search(1);
+      void searchState.search(1);
     }
   }
 </script>
@@ -254,11 +89,11 @@
       <div class="ml-auto flex items-center gap-2">
         <Button
           size="icon"
-          variant={panelOpen ? "secondary" : "ghost"}
+          variant={searchState.panelOpen ? "secondary" : "ghost"}
           class="size-8"
           aria-label="Toggle configuration panel"
-          aria-pressed={panelOpen}
-          onclick={() => (panelOpen = !panelOpen)}
+          aria-pressed={searchState.panelOpen}
+          onclick={() => (searchState.panelOpen = !searchState.panelOpen)}
         >
           <SlidersIcon class="size-4" />
         </Button>
@@ -279,7 +114,7 @@
         class="grid gap-3 rounded-lg border p-3 md:p-4"
         onsubmit={(e) => {
           e.preventDefault();
-          void search(1);
+          void searchState.search(1);
         }}
       >
         <div class="flex flex-wrap items-end gap-x-6 gap-y-3">
@@ -289,8 +124,9 @@
               type="single"
               variant="outline"
               size="sm"
-              value={target}
-              onValueChange={(v) => v && (target = v as SearchTarget)}
+              value={searchState.target}
+              onValueChange={(v) =>
+                v && (searchState.target = v as SearchTarget)}
               aria-label="Search target"
             >
               <ToggleGroup.Item value="specifications"
@@ -305,8 +141,9 @@
               type="single"
               variant="outline"
               size="sm"
-              value={queryType}
-              onValueChange={(v) => v && (queryType = v as QueryType)}
+              value={searchState.queryType}
+              onValueChange={(v) =>
+                v && (searchState.queryType = v as QueryType)}
               aria-label="Query type"
             >
               <ToggleGroup.Item value="text">Text</ToggleGroup.Item>
@@ -320,7 +157,7 @@
             <Select.Root
               type="single"
               value={effectiveMode ?? ""}
-              onValueChange={(v) => (mode = v as SearchMode)}
+              onValueChange={(v) => (searchState.mode = v as SearchMode)}
               disabled={modes.length <= 1}
             >
               <Select.Trigger id="search-mode" size="sm" class="w-32"
@@ -336,37 +173,39 @@
         </div>
         <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
           <Textarea
-            bind:value={query}
+            bind:value={searchState.query}
             onkeydown={onKeydown}
-            rows={queryType === "diagram" ? 6 : 2}
+            rows={searchState.queryType === "diagram" ? 6 : 2}
             aria-label="Query"
-            placeholder={queryType === "text"
-              ? target === "specifications"
+            placeholder={searchState.queryType === "text"
+              ? searchState.target === "specifications"
                 ? "e.g. online shop with recommendations and payment"
                 : "Describe the architecture you are looking for"
               : "@startuml\n[Web Client] --( Order_I\n[Order Manager] -- Order_I\n@enduml"}
-            class="min-h-10 flex-1 resize-y {queryType === 'diagram'
+            class="min-h-10 flex-1 resize-y {searchState.queryType === 'diagram'
               ? 'font-mono text-xs'
               : 'text-sm'}"
           />
           <Button
             type="submit"
             class="gap-1.5"
-            disabled={!query.trim() || loading || noDatasetsSelected}
+            disabled={!searchState.query.trim() ||
+              searchState.loading ||
+              noDatasetsSelected}
           >
             <SearchIcon class="size-4" /> Search
           </Button>
         </div>
       </form>
 
-      {#if error}
+      {#if searchState.error}
         <Alert.Root variant="destructive">
           <Alert.Title>Search failed</Alert.Title>
-          <Alert.Description>{error}</Alert.Description>
+          <Alert.Description>{searchState.error}</Alert.Description>
         </Alert.Root>
       {/if}
 
-      {#if loading}
+      {#if searchState.loading}
         <div class="grid gap-2">
           {#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-16" />{/each}
         </div>
@@ -396,7 +235,7 @@
                 <button
                   type="button"
                   class="grid w-full gap-1 rounded-lg border p-3 pr-28 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                  onclick={() => openHit(hit)}
+                  onclick={() => searchState.openHit(hit)}
                 >
                   <span class="flex items-start justify-between gap-3">
                     <span class="min-w-0">
@@ -437,13 +276,13 @@
                   class="absolute top-2 right-2"
                   onclick={(e) => e.stopPropagation()}
                 >
-                  {#key searchContext?.id}
+                  {#key searchState.searchContext?.id}
                     <FeedbackButton
                       compact
                       session={data.session}
                       targetType="search"
                       targetId={hit.id}
-                      snapshot={hitSnapshot(hit, i)}
+                      snapshot={searchState.hitSnapshot(hit, i)}
                     />
                   {/key}
                 </div>
@@ -459,7 +298,7 @@
                 variant="outline"
                 size="sm"
                 disabled={result.page <= 1}
-                onclick={() => search(result!.page - 1)}
+                onclick={() => searchState.search(result!.page - 1)}
               >
                 <ChevronLeftIcon class="size-4" /> Previous
               </Button>
@@ -470,7 +309,7 @@
                 variant="outline"
                 size="sm"
                 disabled={result.page >= totalPages}
-                onclick={() => search(result!.page + 1)}
+                onclick={() => searchState.search(result!.page + 1)}
               >
                 Next <ChevronRightIcon class="size-4" />
               </Button>
@@ -486,14 +325,17 @@
     </div>
   </div>
 
-  <ConfigPanel bind:open={panelOpen} title="Search settings">
-    <SearchConfigForm datasets={data.datasets} bind:selection={datasets} />
+  <ConfigPanel bind:open={searchState.panelOpen} title="Search settings">
+    <SearchConfigForm
+      datasets={data.datasets}
+      bind:selection={searchState.datasets}
+    />
     {#snippet actions()}
       <Button
         variant="ghost"
         size="sm"
         disabled={isDefaultDatasets}
-        onclick={restoreDefaults}
+        onclick={() => searchState.restoreDefaults()}
       >
         <RotateCcwIcon /> Reset all
       </Button>
@@ -502,23 +344,28 @@
 </div>
 
 <ItemViewerDialog
-  bind:open={viewerOpen}
-  bind:selected={viewerSelected}
-  title={viewerItem?.title ?? "Loading…"}
-  subtitle={viewerItem
-    ? `${viewerItem.item_id} · ${datasetTitle(viewerItem.dataset)}`
+  bind:open={searchState.viewerOpen}
+  bind:selected={searchState.viewerSelected}
+  title={searchState.viewerItem?.title ?? "Loading…"}
+  subtitle={searchState.viewerItem
+    ? `${searchState.viewerItem.item_id} · ${datasetTitle(searchState.viewerItem.dataset)}`
     : undefined}
-  specification={viewerItem?.specification ?? ""}
-  diagrams={(viewerItem?.diagrams ?? []).map((d) => ({
+  specification={searchState.viewerItem?.specification ?? ""}
+  diagrams={(searchState.viewerItem?.diagrams ?? []).map((d) => ({
     id: d.diagram_id,
     label: d.diagram_id,
     content: d.content,
   }))}
-  loading={viewerLoading}
-  error={viewerError}
+  loading={searchState.viewerLoading}
+  error={searchState.viewerError}
 >
   {#snippet actions()}
-    <Button size="sm" variant="outline" class="gap-1.5" onclick={evaluateItem}>
+    <Button
+      size="sm"
+      variant="outline"
+      class="gap-1.5"
+      onclick={() => searchState.evaluateItem()}
+    >
       <ScaleIcon class="size-4" /> Open in Evaluate
     </Button>
   {/snippet}
