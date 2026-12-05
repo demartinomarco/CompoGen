@@ -4,13 +4,14 @@
   import { Input } from "$lib/components/ui/input/index.js";
   import { Textarea } from "$lib/components/ui/textarea/index.js";
   import { Label } from "$lib/components/ui/label/index.js";
-  import { Badge } from "$lib/components/ui/badge/index.js";
   import { Checkbox } from "$lib/components/ui/checkbox/index.js";
   import { Separator } from "$lib/components/ui/separator/index.js";
   import * as Alert from "$lib/components/ui/alert/index.js";
   import ToggleRow from "./ToggleRow.svelte";
   import DatasetChecklist from "./DatasetChecklist.svelte";
   import DatasetItemButton from "$lib/components/items/DatasetItemButton.svelte";
+  import BrainIcon from "@lucide/svelte/icons/brain";
+  import WrenchIcon from "@lucide/svelte/icons/wrench";
   import {
     coerceConfig,
     controlStates,
@@ -124,6 +125,19 @@
         >
       </Select.Trigger>
       <Select.Content>
+        <!-- C10: glyph legend inside the list, sticky at its top: on touch
+             devices there is no hover (a tap selects the row), and outside the
+             list it would read as the selected model's capabilities. -->
+        <div
+          class="bg-popover sticky top-0 z-10 flex items-center gap-3 border-b px-2 py-1 text-xs text-muted-foreground"
+        >
+          <span class="flex items-center gap-1">
+            <BrainIcon class="size-3.5" /> thinking
+          </span>
+          <span class="flex items-center gap-1">
+            <WrenchIcon class="size-3.5" /> tools
+          </span>
+        </div>
         {#each groups as group (group)}
           <Select.Group>
             <Select.GroupHeading class="capitalize">{group}</Select.GroupHeading
@@ -134,26 +148,35 @@
                 label={m.name}
                 disabled={!m.available}
               >
+                <!-- C10: compact row — full name on hover (title), compact
+                     capability icons (brain = thinking, wrench = tools).
+                     Offline rows are dimmed by the item wrapper (disabled)
+                     and get a dot; "capabilities not verified" is catalog
+                     metadata for most entries, so it lives on the detail
+                     line under the trigger, not on every row. -->
                 <span class="flex w-full items-center justify-between gap-2">
-                  <span class="truncate">{m.name}</span>
-                  <span class="flex gap-1">
-                    {#if m.supports_thinking}<Badge
-                        variant="secondary"
-                        class="text-[10px]">thinking</Badge
-                      >{/if}
-                    {#if m.supports_tools}<Badge
-                        variant="secondary"
-                        class="text-[10px]">tools</Badge
-                      >{/if}
-                    {#if m.unverified}<Badge
-                        variant="outline"
-                        class="text-[10px]">unverified</Badge
-                      >{/if}
-                    {#if !m.available}<Badge
-                        variant="outline"
-                        class="text-[10px]">offline</Badge
-                      >{/if}
-                  </span>
+                  <span class="min-w-0 truncate" title={m.name}>{m.name}</span>
+                  {#if !m.available}
+                    <span
+                      class="size-1.5 shrink-0 rounded-full bg-muted-foreground/60"
+                      aria-hidden="true"
+                    ></span>
+                  {:else}
+                    <span
+                      class="flex shrink-0 items-center gap-1 text-muted-foreground"
+                    >
+                      {#if m.supports_thinking}
+                        <span title="Supports thinking">
+                          <BrainIcon class="size-3.5" />
+                        </span>
+                      {/if}
+                      {#if m.supports_tools}
+                        <span title="Supports tools">
+                          <WrenchIcon class="size-3.5" />
+                        </span>
+                      {/if}
+                    </span>
+                  {/if}
                 </span>
               </Select.Item>
             {/each}
