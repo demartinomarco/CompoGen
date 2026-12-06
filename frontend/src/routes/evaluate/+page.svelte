@@ -54,17 +54,6 @@
   );
   const isDefaultConfig = $derived(evaluateState.isDefaultConfig());
 
-  /** The reference card element, for the minimal reveal scroll on add. */
-  let refCardEl = $state<HTMLDivElement | undefined>();
-
-  function addReference() {
-    evaluateState.showReference = true;
-    // Reveal the new card with the smallest possible scroll: "nearest" moves
-    // the pane (or the window, where the panes stack) only as far as needed,
-    // instead of jumping the view to the bottom of the grown page.
-    void tick().then(() => refCardEl?.scrollIntoView({ block: "nearest" }));
-  }
-
   // Persist the non-streaming state to sessionStorage (tab-close clears it).
   $effect(() => {
     evaluateState.snapshot();
@@ -166,15 +155,10 @@
         <div
           class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 md:px-4 xl:pt-0"
         >
-          <!-- The label is always rendered (also while the reference is
-               hidden) so adding/removing the reference never shifts it. -->
-          <!-- shrink-0 on every stacked piece: when the two cards do not fit
-               the pane, the pane scrolls instead of squeezing them. -->
-          <div class="flex h-6 shrink-0 items-center">
-            <span class="text-xs text-muted-foreground">Generated</span>
-          </div>
           <!-- No flex-1: the card hugs its content instead of stretching to
-               the pane; a small diagram no longer floats in a huge empty box. -->
+               the pane; a small diagram no longer floats in a huge empty box.
+               The card name lives in its header (next to the view tabs), so
+               the card top edge lines up with the spec textarea. -->
           <div
             class="flex min-h-72 shrink-0 flex-col overflow-hidden rounded-lg border"
           >
@@ -182,15 +166,14 @@
               bind:source={evaluateState.candidate}
               editable
               bind:view={evaluateState.candidateView}
+              title="Generated"
             />
           </div>
           <!-- C12: the reference row sits right below the generated card in
-               both states: "+ Reference" while hidden; the Reference label
-               with the expert select + remove once it is shown. -->
+               both states: "+ Reference" while hidden; the expert select +
+               remove (X) once it is shown. The card name lives in the
+               reference card's header, not on this row. -->
           <div class="flex min-h-6 shrink-0 items-center justify-between gap-2">
-            {#if evaluateState.showReference}
-              <span class="text-xs text-muted-foreground">Reference</span>
-            {/if}
             <div class="ml-auto flex items-center gap-1">
               {#if evaluateState.showReference}
                 {#if evaluateState.sourceItem && evaluateState.sourceItem.diagrams.length}
@@ -204,9 +187,13 @@
                         v,
                       )}
                   >
+                    <!-- No fixed width: with w-28 the base's justify-between
+                         pinned the caret to the right edge and left a dead
+                         gap after the short diagram id; w-fit hugs the
+                         content instead. -->
                     <Select.Trigger
                       size="sm"
-                      class="h-8 w-28"
+                      class="h-8"
                       aria-label="Expert diagram of the source item"
                     >
                       {evaluateState.referenceOrigin &&
@@ -215,7 +202,10 @@
                         ? evaluateState.referenceOrigin.diagramId
                         : "custom"}
                     </Select.Trigger>
-                    <Select.Content>
+                    <!-- min-w-0: the base's min-w-36 (144px) outgrows the
+                         content-width trigger and leaves a dead column right
+                         of the (anchor-pinned) option rows; hug the trigger. -->
+                    <Select.Content class="min-w-0">
                       {#each evaluateState.sourceItem.diagrams as d (d.diagram_id)}
                         <Select.Item value={d.diagram_id} label={d.diagram_id}
                           >{d.diagram_id}</Select.Item
@@ -238,7 +228,7 @@
                   size="sm"
                   variant="outline"
                   class="h-8 gap-1"
-                  onclick={addReference}
+                  onclick={() => (evaluateState.showReference = true)}
                 >
                   <PlusIcon class="size-4" /> Reference
                 </Button>
@@ -247,13 +237,13 @@
           </div>
           {#if evaluateState.showReference}
             <div
-              bind:this={refCardEl}
               class="flex min-h-72 shrink-0 flex-col overflow-hidden rounded-lg border"
             >
               <DiagramViewer
                 bind:source={evaluateState.reference}
                 editable
                 bind:view={evaluateState.referenceView}
+                title="Reference"
                 placeholder="Paste a reference diagram (PlantUML), or pick an expert diagram of the source item."
               />
             </div>
