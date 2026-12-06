@@ -13,7 +13,10 @@
   import MetricReport from "$lib/components/evaluation/MetricReport.svelte";
   import FeedbackButton from "$lib/components/feedback/FeedbackButton.svelte";
   import DemoPicker from "$lib/components/items/DemoPicker.svelte";
+  import ItemCombobox from "$lib/components/items/ItemCombobox.svelte";
+  import { Separator } from "$lib/components/ui/separator/index.js";
   import { evaluateState } from "$lib/stores/evaluate.svelte";
+  import { getItem } from "$lib/api/client";
   import { takeEvaluateHandoff } from "$lib/stores/handoff";
   import { toast } from "svelte-sonner";
   import SlidersIcon from "@lucide/svelte/icons/sliders-horizontal";
@@ -54,6 +57,24 @@
   );
   const isDefaultConfig = $derived(evaluateState.isDefaultConfig());
 
+  // C16: the combobox shows "Custom" while the candidate diverges from the
+  // loaded item's diagram (or no item backs it), like generate's spec flag.
+  const comboboxCustom = $derived(
+    evaluateState.candidate.trim().length > 0 &&
+      (!evaluateState.sourceItem ||
+        evaluateState.candidate !==
+          (evaluateState.sourceItem.diagrams[0]?.content ?? "")),
+  );
+
+  /** Manual combobox selection: the same flow as a random DemoPicker pick. */
+  async function selectItem(itemId: string) {
+    try {
+      evaluateState.pickDemo(await getItem(itemId));
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
   // Persist the non-streaming state to sessionStorage (tab-close clears it).
   $effect(() => {
     evaluateState.snapshot();
@@ -68,17 +89,12 @@
       class="flex flex-wrap items-center gap-2 border-b px-3 py-2 md:px-5 lg:h-12 lg:py-0"
     >
       <h1 class="mr-2 text-base font-semibold">Evaluate</h1>
-      <DemoPicker
-        datasets={data.datasets}
-        onpick={(item) => evaluateState.pickDemo(item)}
-        label="Random item"
-      />
-      {#if evaluateState.generationId}
-        <Badge variant="secondary" class="max-w-48 truncate">
-          linked to {evaluateState.generationName ?? "saved generation"}
-        </Badge>
-      {/if}
-      <div class="ml-auto flex items-center gap-2">
+      <div class="order-2 ml-auto flex items-center gap-2 lg:order-3">
+        {#if evaluateState.generationId}
+          <Badge variant="secondary" class="max-w-48 truncate">
+            linked to {evaluateState.generationName ?? "saved generation"}
+          </Badge>
+        {/if}
         <Button
           size="sm"
           class="gap-1.5"
@@ -100,6 +116,25 @@
         >
           <SlidersIcon class="size-4" />
         </Button>
+      </div>
+      <!-- C16: same toolbar layout as generate — the item-selection controls
+           (DemoPicker + manual ItemCombobox) sit between title and actions at
+           lg+, and drop to their own full-width row on narrow screens. -->
+      <div class="order-3 basis-full lg:hidden" aria-hidden="true"></div>
+      <div class="order-4 flex min-w-0 flex-1 items-center gap-2 lg:order-2">
+        <DemoPicker
+          datasets={data.datasets}
+          onpick={(item) => evaluateState.pickDemo(item)}
+        />
+        <div class="mx-1 flex h-6 items-center">
+          <Separator orientation="vertical" />
+        </div>
+        <ItemCombobox
+          datasets={data.datasets}
+          selectedId={evaluateState.sourceItem?.item_id ?? null}
+          custom={comboboxCustom}
+          onselect={selectItem}
+        />
       </div>
     </div>
 
