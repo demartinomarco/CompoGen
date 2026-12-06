@@ -72,7 +72,7 @@
           {placeholder}
           spellcheck={false}
           aria-label="PlantUML code"
-          class="h-full min-h-64 resize-none rounded-none border-0 font-mono text-xs leading-relaxed shadow-none focus-visible:ring-0"
+          class="h-full min-h-64 field-sizing-fixed resize-none rounded-none border-0 font-mono text-xs leading-relaxed shadow-none focus-visible:ring-0"
         />
       {:else}
         <pre

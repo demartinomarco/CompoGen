@@ -122,7 +122,7 @@
     {/if}
 
     <div
-      class="grid min-h-0 flex-1 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)]"
+      class="grid min-h-0 flex-1 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)]"
     >
       <!-- 1. Specification -->
       <section
@@ -144,7 +144,7 @@
             id="eval-spec"
             bind:value={evaluateState.specification}
             placeholder="Specification (needed by the intrinsic semantic metrics)."
-            class="min-h-48 flex-1 resize-none text-sm leading-relaxed"
+            class="min-h-48 field-sizing-fixed flex-1 resize-none text-sm leading-relaxed"
           />
         </div>
       </section>
@@ -163,15 +163,21 @@
         >
           <span class="text-sm font-medium">Diagrams</span>
         </div>
-        <div class="flex min-h-0 flex-1 flex-col gap-3 p-3 md:px-4 xl:pt-0">
+        <div
+          class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 md:px-4 xl:pt-0"
+        >
           <!-- The label is always rendered (also while the reference is
                hidden) so adding/removing the reference never shifts it. -->
-          <div class="flex h-6 items-center">
+          <!-- shrink-0 on every stacked piece: when the two cards do not fit
+               the pane, the pane scrolls instead of squeezing them. -->
+          <div class="flex h-6 shrink-0 items-center">
             <span class="text-xs text-muted-foreground">Generated</span>
           </div>
           <!-- No flex-1: the card hugs its content instead of stretching to
                the pane; a small diagram no longer floats in a huge empty box. -->
-          <div class="flex min-h-72 flex-col overflow-hidden rounded-lg border">
+          <div
+            class="flex min-h-72 shrink-0 flex-col overflow-hidden rounded-lg border"
+          >
             <DiagramViewer
               bind:source={evaluateState.candidate}
               editable
@@ -181,7 +187,7 @@
           <!-- C12: the reference row sits right below the generated card in
                both states: "+ Reference" while hidden; the Reference label
                with the expert select + remove once it is shown. -->
-          <div class="flex min-h-6 items-center justify-between gap-2">
+          <div class="flex min-h-6 shrink-0 items-center justify-between gap-2">
             {#if evaluateState.showReference}
               <span class="text-xs text-muted-foreground">Reference</span>
             {/if}
@@ -242,7 +248,7 @@
           {#if evaluateState.showReference}
             <div
               bind:this={refCardEl}
-              class="flex min-h-72 flex-col overflow-hidden rounded-lg border"
+              class="flex min-h-72 shrink-0 flex-col overflow-hidden rounded-lg border"
             >
               <DiagramViewer
                 bind:source={evaluateState.reference}
