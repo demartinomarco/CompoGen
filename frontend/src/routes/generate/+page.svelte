@@ -182,7 +182,7 @@
               generateState.scheduleAuto();
             }}
             placeholder="Describe the software system to design (free text), or load a random example from a dataset."
-            class="min-h-64 flex-1 resize-none text-sm leading-relaxed"
+            class="min-h-64 flex-1 resize-none text-sm leading-relaxed field-sizing-fixed"
           />
           {#if violations.length}
             <ul class="mt-2 grid gap-1 text-xs text-destructive" role="alert">
