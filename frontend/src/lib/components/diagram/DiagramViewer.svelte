@@ -39,8 +39,12 @@
   onValueChange={(v) => (view = v as View)}
   class="flex h-full min-h-0 flex-col gap-0 {className}"
 >
-  <div class="flex flex-wrap items-center gap-2 border-b px-2 py-1.5">
-    {#if title}<span class="mr-1 text-sm font-medium">{title}</span>{/if}
+  <!-- C12: single-row header — the workbench pages moved their titles outside
+       the card; nowrap keeps the toolbar on one line inside the card. -->
+  <div class="flex flex-nowrap items-center gap-2 border-b px-2 py-1.5">
+    {#if title}<span class="mr-1 min-w-0 truncate text-sm font-medium"
+        >{title}</span
+      >{/if}
     <Tabs.List class="h-8">
       <Tabs.Trigger value="code" class="px-3 text-xs">Code</Tabs.Trigger>
       <Tabs.Trigger value="image" class="px-3 text-xs">Image</Tabs.Trigger>

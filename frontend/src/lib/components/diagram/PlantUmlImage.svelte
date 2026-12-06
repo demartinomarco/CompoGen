@@ -233,7 +233,10 @@
   });
 </script>
 
-<div class="relative h-full min-h-64 w-full overflow-hidden">
+<!-- flex-col + the flex-1 wrapper below keep the image centered even when
+     the card is content-sized (percentage heights do not resolve against a
+     min-height-only parent, so h-full alone would pin the image to the top). -->
+<div class="relative flex min-h-64 w-full flex-col overflow-hidden">
   {#if !source.trim()}
     <p class="p-4 text-sm text-muted-foreground">No diagram yet.</p>
   {:else if error && !url}
@@ -248,7 +251,7 @@
   {:else if loading && !url}
     <Skeleton class="m-4 h-48 w-[calc(100%-2rem)]" />
   {:else if url}
-    <div class="h-full w-full cursor-grab active:cursor-grabbing">
+    <div class="min-h-0 flex-1 cursor-grab active:cursor-grabbing">
       <div
         bind:this={host}
         class="flex h-full w-full items-center justify-center p-4"

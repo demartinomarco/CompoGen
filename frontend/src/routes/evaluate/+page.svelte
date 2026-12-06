@@ -54,6 +54,17 @@
   );
   const isDefaultConfig = $derived(evaluateState.isDefaultConfig());
 
+  /** The reference card element, for the minimal reveal scroll on add. */
+  let refCardEl = $state<HTMLDivElement | undefined>();
+
+  function addReference() {
+    evaluateState.showReference = true;
+    // Reveal the new card with the smallest possible scroll: "nearest" moves
+    // the pane (or the window, where the panes stack) only as far as needed,
+    // instead of jumping the view to the bottom of the grown page.
+    void tick().then(() => refCardEl?.scrollIntoView({ block: "nearest" }));
+  }
+
   // Persist the non-streaming state to sessionStorage (tab-close clears it).
   $effect(() => {
     evaluateState.snapshot();
@@ -138,89 +149,107 @@
         </div>
       </section>
 
-      <!-- 2. Diagram(s): splits horizontally into generated / reference -->
+      <!-- 2. Diagram(s): splits horizontally into generated / reference.
+           C12 (generate pattern): labels and controls live outside the cards. -->
       <section
         class="flex min-h-[70dvh] min-w-0 flex-col border-b xl:min-h-0 xl:border-r xl:border-b-0"
         aria-label="Diagrams"
       >
-        <div class="flex min-h-0 flex-1 flex-col gap-3 p-3 md:px-4">
-          <div
-            class="flex min-h-72 flex-1 flex-col overflow-hidden rounded-lg border"
-          >
+        <!-- C12: same fixed band as the other panes — title only. The
+             reference controls live on the row below the generated card, in
+             both states, so the add button never jumps position. -->
+        <div
+          class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-4 xl:h-12 xl:flex-nowrap xl:pt-0"
+        >
+          <span class="text-sm font-medium">Diagrams</span>
+        </div>
+        <div class="flex min-h-0 flex-1 flex-col gap-3 p-3 md:px-4 xl:pt-0">
+          <!-- The label is always rendered (also while the reference is
+               hidden) so adding/removing the reference never shifts it. -->
+          <div class="flex h-6 items-center">
+            <span class="text-xs text-muted-foreground">Generated</span>
+          </div>
+          <!-- No flex-1: the card hugs its content instead of stretching to
+               the pane; a small diagram no longer floats in a huge empty box. -->
+          <div class="flex min-h-72 flex-col overflow-hidden rounded-lg border">
             <DiagramViewer
               bind:source={evaluateState.candidate}
               editable
               bind:view={evaluateState.candidateView}
-              title={evaluateState.showReference ? "Generated" : "Diagram"}
-            >
-              {#snippet actions()}
-                {#if !evaluateState.showReference}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    class="h-8 gap-1"
-                    onclick={() => (evaluateState.showReference = true)}
+            />
+          </div>
+          <!-- C12: the reference row sits right below the generated card in
+               both states: "+ Reference" while hidden; the Reference label
+               with the expert select + remove once it is shown. -->
+          <div class="flex min-h-6 items-center justify-between gap-2">
+            {#if evaluateState.showReference}
+              <span class="text-xs text-muted-foreground">Reference</span>
+            {/if}
+            <div class="ml-auto flex items-center gap-1">
+              {#if evaluateState.showReference}
+                {#if evaluateState.sourceItem && evaluateState.sourceItem.diagrams.length}
+                  <Select.Root
+                    type="single"
+                    value={evaluateState.referenceOrigin?.diagramId ?? ""}
+                    onValueChange={(v) =>
+                      evaluateState.sourceItem &&
+                      evaluateState.setReferenceFromItem(
+                        evaluateState.sourceItem,
+                        v,
+                      )}
                   >
-                    <PlusIcon class="size-4" /> Reference
-                  </Button>
+                    <Select.Trigger
+                      size="sm"
+                      class="h-8 w-28"
+                      aria-label="Expert diagram of the source item"
+                    >
+                      {evaluateState.referenceOrigin &&
+                      evaluateState.referenceOrigin.content.trim() ===
+                        evaluateState.reference.trim()
+                        ? evaluateState.referenceOrigin.diagramId
+                        : "custom"}
+                    </Select.Trigger>
+                    <Select.Content>
+                      {#each evaluateState.sourceItem.diagrams as d (d.diagram_id)}
+                        <Select.Item value={d.diagram_id} label={d.diagram_id}
+                          >{d.diagram_id}</Select.Item
+                        >
+                      {/each}
+                    </Select.Content>
+                  </Select.Root>
                 {/if}
-              {/snippet}
-            </DiagramViewer>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  class="size-8"
+                  aria-label="Remove the reference"
+                  onclick={() => evaluateState.removeReference()}
+                >
+                  <XIcon class="size-4" />
+                </Button>
+              {:else}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  class="h-8 gap-1"
+                  onclick={addReference}
+                >
+                  <PlusIcon class="size-4" /> Reference
+                </Button>
+              {/if}
+            </div>
           </div>
           {#if evaluateState.showReference}
             <div
-              class="flex min-h-72 flex-1 flex-col overflow-hidden rounded-lg border"
+              bind:this={refCardEl}
+              class="flex min-h-72 flex-col overflow-hidden rounded-lg border"
             >
               <DiagramViewer
                 bind:source={evaluateState.reference}
                 editable
                 bind:view={evaluateState.referenceView}
-                title="Reference"
                 placeholder="Paste a reference diagram (PlantUML), or pick an expert diagram of the source item."
-              >
-                {#snippet actions()}
-                  {#if evaluateState.sourceItem && evaluateState.sourceItem.diagrams.length}
-                    <Select.Root
-                      type="single"
-                      value={evaluateState.referenceOrigin?.diagramId ?? ""}
-                      onValueChange={(v) =>
-                        evaluateState.sourceItem &&
-                        evaluateState.setReferenceFromItem(
-                          evaluateState.sourceItem,
-                          v,
-                        )}
-                    >
-                      <Select.Trigger
-                        size="sm"
-                        class="h-8 w-28"
-                        aria-label="Expert diagram of the source item"
-                      >
-                        {evaluateState.referenceOrigin &&
-                        evaluateState.referenceOrigin.content.trim() ===
-                          evaluateState.reference.trim()
-                          ? evaluateState.referenceOrigin.diagramId
-                          : "custom"}
-                      </Select.Trigger>
-                      <Select.Content>
-                        {#each evaluateState.sourceItem.diagrams as d (d.diagram_id)}
-                          <Select.Item value={d.diagram_id} label={d.diagram_id}
-                            >{d.diagram_id}</Select.Item
-                          >
-                        {/each}
-                      </Select.Content>
-                    </Select.Root>
-                  {/if}
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    class="size-8"
-                    aria-label="Remove the reference"
-                    onclick={() => evaluateState.removeReference()}
-                  >
-                    <XIcon class="size-4" />
-                  </Button>
-                {/snippet}
-              </DiagramViewer>
+              />
             </div>
           {/if}
         </div>
