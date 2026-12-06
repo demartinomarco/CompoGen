@@ -118,12 +118,17 @@
         class="flex min-h-[35dvh] flex-col border-b xl:border-r xl:border-b-0"
         aria-label="Specification"
       >
-        <div class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-4">
+        <!-- C11: fixed header band where the panes sit side by side (xl+), so
+             the specification and report content share their top edge. The
+             Diagrams pane header arrives with C12. -->
+        <div
+          class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-4 xl:h-12 xl:flex-nowrap xl:pt-0"
+        >
           <Label for="eval-spec" class="text-sm font-medium"
             >Specification</Label
           >
         </div>
-        <div class="flex min-h-0 flex-1 flex-col p-3 md:px-4">
+        <div class="flex min-h-0 flex-1 flex-col p-3 md:px-4 xl:pt-0">
           <Textarea
             id="eval-spec"
             bind:value={evaluateState.specification}
@@ -223,7 +228,9 @@
 
       <!-- 3. Report -->
       <section class="flex min-h-[40dvh] min-w-0 flex-col" aria-label="Report">
-        <div class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-4">
+        <div
+          class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-4 xl:h-12 xl:flex-nowrap xl:pt-0"
+        >
           <span class="text-sm font-medium">Report</span>
           {#if stale}<Badge variant="outline">inputs changed</Badge>{/if}
           <div class="ml-auto flex gap-2">
@@ -249,7 +256,7 @@
             </Button>
           </div>
         </div>
-        <div class="min-h-0 flex-1 overflow-y-auto p-3 md:px-4">
+        <div class="min-h-0 flex-1 overflow-y-auto p-3 md:px-4 xl:pt-0">
           {#if evaluateState.error}
             <Alert.Root variant="destructive" class="mb-3">
               <Alert.Title>Evaluation failed</Alert.Title>

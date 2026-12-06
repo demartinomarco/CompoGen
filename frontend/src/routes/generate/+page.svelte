@@ -160,13 +160,20 @@
         class="flex min-h-[40dvh] flex-col border-b lg:border-r lg:border-b-0"
         aria-label="Specification"
       >
-        <div class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-5">
+        <!-- C11: fixed header band where the panes sit side by side (lg+), so
+             the spec textarea and the output card share their top edge. The
+             variable parts shrink instead of wrapping into the fixed height. -->
+        <div
+          class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-5 lg:h-12 lg:flex-nowrap lg:pt-0"
+        >
           <Label for="spec" class="text-sm font-medium">Specification</Label>
-          <span class="ml-auto text-xs text-muted-foreground"
+          <span class="ml-auto min-w-0 truncate text-xs text-muted-foreground"
             >{generateState.specification.length} chars</span
           >
         </div>
-        <div class="flex min-h-0 flex-1 flex-col p-3 md:px-5">
+        <!-- lg:pt-0: the fixed band centers the title with 14px of air below
+             it; extra content padding would double the gap under the title. -->
+        <div class="flex min-h-0 flex-1 flex-col p-3 md:px-5 lg:pt-0">
           <Textarea
             id="spec"
             bind:value={generateState.specification}
@@ -197,8 +204,15 @@
         </div>
       </section>
 
-      <section class="flex min-h-[60dvh] min-w-0 flex-col" aria-label="Output">
-        <div class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-5">
+      <!-- @container: the run actions collapse to icons when the pane (not the
+           viewport) is too narrow for the fixed 48px header band. -->
+      <section
+        class="@container flex min-h-[60dvh] min-w-0 flex-col"
+        aria-label="Output"
+      >
+        <div
+          class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-5 lg:h-12 lg:flex-nowrap lg:pt-0"
+        >
           <span class="text-sm font-medium">Output</span>
           <Badge
             variant={generateState.gen.error ? "destructive" : "outline"}
@@ -209,7 +223,7 @@
             {generateState.gen.status}
           </Badge>
           {#if generateState.gen.tokenUsage?.total_tokens}
-            <span class="text-xs text-muted-foreground">
+            <span class="min-w-0 truncate text-xs text-muted-foreground">
               {generateState.gen.tokenUsage.total_tokens} tokens
               {#if generateState.gen.record?.timings?.total_ms}· {(
                   generateState.gen.record.timings.total_ms / 1000
@@ -226,9 +240,10 @@
               onclick={() => generateState.openInEvaluate()}
               title={generateState.sourceItem
                 ? `Uses the expert diagram of ${generateState.sourceItem.title} as reference when available`
-                : undefined}
+                : "Open in Evaluate"}
             >
-              <ScaleIcon class="size-4" /> Open in Evaluate
+              <ScaleIcon class="size-4" />
+              <span class="sr-only @lg:not-sr-only">Open in Evaluate</span>
             </Button>
             <FeedbackButton
               session={data.session}
@@ -248,14 +263,17 @@
                 generateState.running ||
                 Boolean(generateState.savedId)}
               onclick={() => generateState.requestSave(data.session)}
+              title={generateState.savedId ? "Saved" : "Save"}
             >
               <SaveIcon class="size-4" />
-              {generateState.savedId ? "Saved" : "Save"}
+              <span class="sr-only @lg:not-sr-only">
+                {generateState.savedId ? "Saved" : "Save"}
+              </span>
             </Button>
           </div>
         </div>
 
-        <div class="flex min-h-0 flex-1 flex-col gap-3 p-3 md:px-5">
+        <div class="flex min-h-0 flex-1 flex-col gap-3 p-3 md:px-5 lg:pt-0">
           {#if generateState.gen.error}
             <Alert.Root variant="destructive">
               <Alert.Title>Generation failed</Alert.Title>
