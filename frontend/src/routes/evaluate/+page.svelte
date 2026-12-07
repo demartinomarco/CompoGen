@@ -190,12 +190,14 @@
         <div
           class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 md:px-4 xl:pt-0"
         >
-          <!-- No flex-1: the card hugs its content instead of stretching to
-               the pane; a small diagram no longer floats in a huge empty box.
-               The card name lives in its header (next to the view tabs), so
-               the card top edge lines up with the spec textarea. -->
+          <!-- R2-c: the cards share the pane height (flex-1 basis-0: the whole
+               pane for one card, half each with a reference) and the image
+               view scales the diagram to fit, as on Generate. Hugging the
+               content left empty space below and the diagrams tiny. The card
+               name lives in its header (next to the view tabs), so the card
+               top edge lines up with the spec textarea. -->
           <div
-            class="flex min-h-72 shrink-0 flex-col overflow-hidden rounded-lg border"
+            class="flex min-h-72 flex-1 basis-0 flex-col overflow-hidden rounded-lg border"
           >
             <DiagramViewer
               bind:source={evaluateState.candidate}
@@ -272,7 +274,7 @@
           </div>
           {#if evaluateState.showReference}
             <div
-              class="flex min-h-72 shrink-0 flex-col overflow-hidden rounded-lg border"
+              class="flex min-h-72 flex-1 basis-0 flex-col overflow-hidden rounded-lg border"
             >
               <DiagramViewer
                 bind:source={evaluateState.reference}

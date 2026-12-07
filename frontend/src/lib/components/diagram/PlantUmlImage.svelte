@@ -233,10 +233,10 @@
   });
 </script>
 
-<!-- flex-col + the flex-1 wrapper below keep the image centered even when
-     the card is content-sized (percentage heights do not resolve against a
-     min-height-only parent, so h-full alone would pin the image to the top). -->
-<div class="relative flex min-h-64 w-full flex-col overflow-hidden">
+<!-- h-full fills the card; flex-col + the flex-1 wrapper below keep the image
+     centered even when the card is content-sized (percentage heights do not
+     resolve against a min-height-only parent). -->
+<div class="relative flex h-full min-h-64 w-full flex-col overflow-hidden">
   {#if !source.trim()}
     <p class="p-4 text-sm text-muted-foreground">No diagram yet.</p>
   {:else if error && !url}
@@ -256,10 +256,12 @@
         bind:this={host}
         class="flex h-full w-full items-center justify-center p-4"
       >
+        <!-- R2-c: scaled to fit the card (up or down), not shown at its
+             natural size, which left small diagrams tiny in a large card. -->
         <img
           src={url}
           alt="Rendered component diagram"
-          class="max-h-full max-w-full dark:invert"
+          class="h-full w-full object-contain dark:invert"
         />
       </div>
     </div>
