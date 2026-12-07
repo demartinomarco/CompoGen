@@ -74,6 +74,8 @@ export type ControlId =
   | "format.text"
   | "system_prompt"
   | "cot"
+  | "few_shot"
+  | "rag"
   | "agentic"
   | "gcd";
 
@@ -93,6 +95,8 @@ const FALLBACK_REASONS: Record<string, string> = {
     "Grammar-constrained decoding only for llama.cpp models with GCD support. API models use grammar prompting instead.",
   gcd_not_with_cot: "GCD cannot be combined with CoT.",
   gcd_not_with_agentic: "GCD cannot be combined with agentic mode.",
+  agentic_excludes_prompting:
+    "Agentic mode turns few-shot, RAG and CoT off: the agent searches the dataset for examples with its tools, and reasons with native thinking between tool calls.",
   prompt_format_supported: "The model does not support this prompt format.",
 };
 
@@ -163,7 +167,13 @@ export function defaultGenerationConfig(
       format: model && !isTextOnly(model) ? "chat" : null,
       system_prompt: null,
     },
-    agentic: { enabled: false, max_iterations: 4, tools: null, metrics: null },
+    agentic: {
+      enabled: false,
+      max_iterations: 4,
+      tools: null,
+      thinking: null,
+      metrics: null,
+    },
     // G7: the Decoding inputs are prefilled with the effective defaults so they are visible and
     // editable. temperature 0 is the client baseline (the llama.cpp client always sends 0.0 when
     // the request carries none); the server default for max tokens is unlimited (n_predict -1),
@@ -196,6 +206,8 @@ export function controlStates(
     "format.text": enabled,
     system_prompt: enabled,
     cot: enabled,
+    few_shot: enabled,
+    rag: enabled,
     agentic: enabled,
     gcd: enabled,
   };
@@ -221,6 +233,14 @@ export function controlStates(
   else if (!model.supports_tools)
     states.agentic = off("agentic_requires_tools");
   else if (format !== "chat") states.agentic = off("agentic_requires_chat");
+
+  // G4: a (valid) agentic mode replaces the prompting techniques.
+  if (config.agentic.enabled && !states.agentic.disabled) {
+    const agentic = off("agentic_excludes_prompting");
+    if (!states.cot.disabled) states.cot = agentic;
+    states.few_shot = agentic;
+    states.rag = agentic;
+  }
 
   if (model.model_host !== "llamacpp" || !model.supports_gcd)
     states.gcd = off("gcd_requires_llamacpp");
@@ -305,6 +325,11 @@ export function coerceConfig(
       adjust("prompt_format_supported", "prompting.format", p.format, null);
       p.format = null;
     }
+    // G4: agentic mode turns few-shot, RAG and CoT off (agentic_excludes_prompting), before the
+    // CoT checks — exactly as resolve_and_validate. An agentic mode the model cannot run is
+    // switched off below instead, and then the prompting techniques are kept.
+    if (config.agentic.enabled && !controlStates(config, caps).agentic.disabled)
+      excludePromptingForAgentic(config, adjust);
     const states = controlStates(config, caps);
     if (p.system_prompt && states.system_prompt.disabled) {
       adjust(
@@ -337,6 +362,9 @@ export function coerceConfig(
       p.gcd = false;
     }
   }
+
+  if (!model && config.agentic.enabled)
+    excludePromptingForAgentic(config, adjust);
 
   // §3.5 coercions, identical to resolve_and_validate.
   const fs = p.few_shot;
@@ -432,6 +460,44 @@ export function validateConfig(
   )
     v("max_tokens_within_context", "decoding.max_tokens");
   return violations;
+}
+
+function excludePromptingForAgentic(
+  config: GenerationConfig,
+  adjust: (
+    rule: string,
+    field: string,
+    old: unknown,
+    next: unknown,
+    message?: string,
+  ) => void,
+) {
+  const p = config.prompting;
+  const settings = [
+    ["prompting.few_shot.enabled", p.few_shot, "Few-shot"],
+    ["prompting.rag.enabled", p.rag, "RAG"],
+    ["prompting.cot.enabled", p.cot, "CoT"],
+  ] as const;
+  for (const [field, setting, label] of settings) {
+    if (!setting.enabled) continue;
+    adjust(
+      "agentic_excludes_prompting",
+      field,
+      true,
+      false,
+      `${label} is off in agentic mode.`,
+    );
+    setting.enabled = false;
+  }
+}
+
+/** Whether the agent thinks between tool calls: `agentic.thinking`, or the model's support. */
+export function agenticThinking(
+  config: GenerationConfig,
+  model: ModelCapabilities | undefined,
+): boolean {
+  if (!config.agentic.enabled) return false;
+  return config.agentic.thinking ?? Boolean(model?.supports_thinking);
 }
 
 function clamp(value: number, min: number, max: number): number {

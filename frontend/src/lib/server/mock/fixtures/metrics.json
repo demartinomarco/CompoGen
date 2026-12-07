@@ -13,7 +13,9 @@
    "in_default_suite": true,
    "description": "Parse rate / syntax check of the restricted PlantUML subset (binary).",
    "calibration_status": "not_applicable",
-   "provisional": false
+   "provisional": false,
+   "calibration_reason": null,
+   "calibrated_models": []
   },
   {
    "id": "codebleu",
@@ -28,7 +30,9 @@
    "in_default_suite": false,
    "description": "CodeBLEU against the reference diagram (threshold 0.517, not selected in the paper).",
    "calibration_status": "calibrated",
-   "provisional": false
+   "provisional": false,
+   "calibration_reason": null,
+   "calibrated_models": []
   },
   {
    "id": "embedding_spec",
@@ -42,8 +46,12 @@
    "calibrated": true,
    "in_default_suite": true,
    "description": "Cosine similarity between specification and diagram embeddings.",
-   "calibration_status": "provisional",
-   "provisional": true
+   "calibration_status": "calibrated",
+   "provisional": false,
+   "calibration_reason": null,
+   "calibrated_models": [
+    "embeddinggemma-2"
+   ]
   },
   {
    "id": "llm_judge_spec",
@@ -57,8 +65,25 @@
    "calibrated": true,
    "in_default_suite": true,
    "description": "LLM judge given the specification only.",
-   "calibration_status": "provisional",
-   "provisional": true
+   "calibration_status": "calibrated",
+   "provisional": false,
+   "calibration_reason": null,
+   "calibrated_models": [
+    "gemini-3.1-flash-lite",
+    "Qwen3-14B-Q4_K_M",
+    "Qwen3-32B-Q4_K_M",
+    "Qwen3-4B-Q4_K_M",
+    "Qwen3-8B-Q4_K_M",
+    "gemma-3-12b-it-q4_0",
+    "gemma-3-12b-pt-q4_0",
+    "gemma-3-27b-it-q4_0",
+    "gemma-3-27b-pt-q4_0",
+    "gemma-3-4b-it-q4_0",
+    "gemma-3-4b-pt-q4_0",
+    "mistral-large-2512",
+    "gpt-5.2-2025-12-11",
+    "qwen3.5-9b"
+   ]
   },
   {
    "id": "embedding_reference",
@@ -72,8 +97,12 @@
    "calibrated": true,
    "in_default_suite": true,
    "description": "Cosine similarity between reference and candidate diagram embeddings.",
-   "calibration_status": "provisional",
-   "provisional": true
+   "calibration_status": "calibrated",
+   "provisional": false,
+   "calibration_reason": null,
+   "calibrated_models": [
+    "embeddinggemma-2"
+   ]
   },
   {
    "id": "llm_judge_reference",
@@ -87,8 +116,25 @@
    "calibrated": true,
    "in_default_suite": true,
    "description": "LLM judge given the specification and the reference diagram.",
-   "calibration_status": "provisional",
-   "provisional": true
+   "calibration_status": "calibrated",
+   "provisional": false,
+   "calibration_reason": null,
+   "calibrated_models": [
+    "gemini-3.1-flash-lite",
+    "Qwen3-14B-Q4_K_M",
+    "Qwen3-32B-Q4_K_M",
+    "Qwen3-4B-Q4_K_M",
+    "Qwen3-8B-Q4_K_M",
+    "gemma-3-12b-it-q4_0",
+    "gemma-3-12b-pt-q4_0",
+    "gemma-3-27b-it-q4_0",
+    "gemma-3-27b-pt-q4_0",
+    "gemma-3-4b-it-q4_0",
+    "gemma-3-4b-pt-q4_0",
+    "mistral-large-2512",
+    "gpt-5.2-2025-12-11",
+    "qwen3.5-9b"
+   ]
   },
   {
    "id": "graph_similarity",
@@ -102,8 +148,12 @@
    "calibrated": true,
    "in_default_suite": true,
    "description": "Graph similarity with embedding-based node matching (threshold 0.483). Listed as semantic in the paper table; grouped as structural here.",
-   "calibration_status": "provisional",
-   "provisional": true
+   "calibration_status": "calibrated",
+   "provisional": false,
+   "calibration_reason": null,
+   "calibrated_models": [
+    "embeddinggemma-2"
+   ]
   },
   {
    "id": "heuristics",
@@ -118,7 +168,9 @@
    "in_default_suite": true,
    "description": "Structural heuristics (default: the 11 reported in the paper).",
    "calibration_status": "not_applicable",
-   "provisional": false
+   "provisional": false,
+   "calibration_reason": null,
+   "calibrated_models": []
   }
  ],
  "default_heuristics": [
@@ -136,50 +188,91 @@
  ],
  "calibrations": [
   {
+   "id": "icsa2027-codebleu",
+   "description": "ICSA 2027 CodeBLEU threshold (model-independent; not selected in the paper, F1 < 0.7).",
+   "metrics": [
+    "codebleu"
+   ],
+   "models": [],
+   "backend": null,
+   "version": "2026-10-06",
+   "method": "5-fold CV (seed 42) x 500 bootstrap PR-optimal thresholds, median; out-of-fold TPR/FPR",
+   "provenance_note": "Dataset version unknown: resources/data changed after the ICSA calibration run (2026-10-06): specifications edited and added on 2026-11-05 (commits 6095356, 5e3486c), so the inputs of this run cannot be hashed. Model identity unknown (in-process st-hf / llama-cpp-python and provider APIs). Code version unknown (ICSA results archive)."
+  },
+  {
    "id": "icsa2027-embedding",
-   "description": "ICSA 2027 thresholds of the embedding metrics and of the structural graph similarity (embedding-based node matching), computed with in-process sentence-transformers.",
+   "description": "ICSA 2027 thresholds of the embedding metrics and of the structural graph similarity (node-name mask from Qwen3-Embedding-4B), computed with in-process sentence-transformers.",
    "metrics": [
     "embedding_spec",
     "embedding_reference",
     "graph_similarity"
    ],
    "models": [
-    "Qwen/Qwen3-Embedding-4B"
+    "Qwen/Qwen3-Embedding-4B",
+    "Qwen/Qwen3-Embedding-8B"
    ],
-   "backend": "st-hf"
+   "backend": "st-hf",
+   "version": "2026-10-06",
+   "method": "5-fold CV (seed 42) x 500 bootstrap PR-optimal thresholds, median; out-of-fold TPR/FPR",
+   "provenance_note": "Dataset version unknown: resources/data changed after the ICSA calibration run (2026-10-06): specifications edited and added on 2026-11-05 (commits 6095356, 5e3486c), so the inputs of this run cannot be hashed. Model identity unknown (in-process st-hf / llama-cpp-python and provider APIs). Code version unknown (ICSA results archive)."
   },
   {
    "id": "icsa2027-llm-judge",
-   "description": "ICSA 2027 LLM-judge calibration (in-process llama.cpp and provider APIs).",
+   "description": "ICSA 2027 LLM-judge calibration (in-process llama.cpp and provider APIs; binary output, no threshold).",
    "metrics": [
     "llm_judge_spec",
     "llm_judge_reference"
    ],
    "models": [
-    "Qwen3-4B-Q4_K_M",
-    "Qwen3-8B-Q4_K_M",
     "Qwen3-14B-Q4_K_M",
     "Qwen3-32B-Q4_K_M",
-    "gemma-3-4b-it-q4_0",
-    "gemma-3-4b-pt-q4_0",
+    "Qwen3-4B-Q4_K_M",
+    "Qwen3-8B-Q4_K_M",
+    "gemini-3.1-flash-lite",
     "gemma-3-12b-it-q4_0",
     "gemma-3-12b-pt-q4_0",
     "gemma-3-27b-it-q4_0",
     "gemma-3-27b-pt-q4_0",
-    "gemini-3.1-flash-lite",
-    "mistral-large-2512",
-    "gpt-5.2-2025-12-11"
+    "gemma-3-4b-it-q4_0",
+    "gemma-3-4b-pt-q4_0",
+    "gpt-5.2-2025-12-11",
+    "mistral-large-2512"
    ],
-   "backend": null
+   "backend": null,
+   "version": "2026-10-06",
+   "method": "judge decisions on the calibration pairs (presets/evaluation/llm_calibration.py)",
+   "provenance_note": "Dataset version unknown: resources/data changed after the ICSA calibration run (2026-10-06): specifications edited and added on 2026-11-05 (commits 6095356, 5e3486c), so the inputs of this run cannot be hashed. Model identity unknown (in-process st-hf / llama-cpp-python and provider APIs). Code version unknown (ICSA results archive)."
   },
   {
-   "id": "icsa2027-codebleu",
-   "description": "ICSA 2027 CodeBLEU threshold (model-independent).",
+   "id": "llamacpp-gguf-embedding-embeddinggemma-2",
+   "description": "Embedding metrics and structural graph similarity with embeddinggemma-2 served by the llama.cpp endpoint (/v1/embeddings, GGUF), recalibrated in M3.",
    "metrics": [
-    "codebleu"
+    "embedding_spec",
+    "embedding_reference",
+    "graph_similarity"
    ],
-   "models": [],
-   "backend": null
+   "models": [
+    "embeddinggemma-2"
+   ],
+   "backend": "llamacpp-gguf",
+   "version": "2026-11-27",
+   "method": "presets/evaluation/embedding_calibration.py matrices with the remote embedder; 5-fold CV (seed 42) x 500 bootstrap PR-optimal thresholds, median; out-of-fold TPR/FPR | structural: presets/evaluation/graph_similarity_calibration.py role pairs (cross-role, non-shuffle cells used by the fit), masks from the remote embedder, 5000 matching steps; same fit as the embedding metrics",
+   "provenance_note": "Backfilled: dataset version computed for the data the run used (resources/data is unchanged since 2026-11-05); code version = parent of the commit that added the entries; model identity not recorded (the run predates provenance tracking; the endpoint is not reachable to backfill it)."
+  },
+  {
+   "id": "llamacpp-gguf-judge-qwen3.5-9b",
+   "description": "LLM judge qwen3.5-9b served by the llama.cpp endpoint (text prompt, GBNF True/False, greedy), recalibrated in M3 on the ICSA calibration cases.",
+   "metrics": [
+    "llm_judge_spec",
+    "llm_judge_reference"
+   ],
+   "models": [
+    "qwen3.5-9b"
+   ],
+   "backend": "llamacpp-gguf",
+   "version": "2026-11-27",
+   "method": "presets/evaluation/llm_calibration.py cases judged through the remote endpoint (ICSA prompt/grammar)",
+   "provenance_note": "Backfilled: dataset version computed for the data the run used (resources/data is unchanged since 2026-11-05); code version = parent of the commit that added the entries; model identity not recorded (the run predates provenance tracking; the endpoint is not reachable to backfill it)."
   }
  ],
  "judge_model": "qwen3.5-9b",

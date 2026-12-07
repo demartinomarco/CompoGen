@@ -13,6 +13,7 @@
   import BrainIcon from "@lucide/svelte/icons/brain";
   import WrenchIcon from "@lucide/svelte/icons/wrench";
   import {
+    agenticThinking,
     coerceConfig,
     controlStates,
     findModel,
@@ -70,6 +71,34 @@
       : [],
   );
   const hasAgentReference = $derived(!!config.agentic.reference_diagram);
+  const thinking = $derived(agenticThinking(config, model));
+
+  /** G4: switching agentic mode on turns few-shot, RAG and CoT off (agentic_excludes_prompting);
+   * switching it off again restores what the user had on before. */
+  let stashedPrompting: {
+    fewShot: boolean;
+    rag: boolean;
+    cot: boolean;
+  } | null = null;
+
+  function setAgentic(enabled: boolean) {
+    if (enabled)
+      stashedPrompting = {
+        fewShot: p.few_shot.enabled,
+        rag: p.rag.enabled,
+        cot: p.cot.enabled,
+      };
+    const restore = enabled ? null : stashedPrompting;
+    update((d) => {
+      d.agentic.enabled = enabled;
+      if (restore) {
+        d.prompting.few_shot.enabled = restore.fewShot;
+        d.prompting.rag.enabled = restore.rag;
+        d.prompting.cot.enabled = restore.cot;
+      }
+    });
+    if (!enabled) stashedPrompting = null;
+  }
 
   /** Applies a change, then the constraint coercions; reports what was adjusted. */
   function update(mutate: (draft: GenerationConfig) => void) {
@@ -325,6 +354,7 @@
       id="cfg-fewshot"
       label="Few-shot"
       checked={p.few_shot.enabled}
+      state={states.few_shot}
       onchange={(v) =>
         update((d) => {
           d.prompting.few_shot.enabled = v;
@@ -369,6 +399,7 @@
       label="RAG"
       hint="Searches the dataset for systems with a similar specification text and uses them as reference material."
       checked={p.rag.enabled}
+      state={states.rag}
       onchange={(v) => update((d) => (d.prompting.rag.enabled = v))}
     />
     {#if p.rag.enabled}
@@ -434,13 +465,31 @@
     <ToggleRow
       id="cfg-agentic"
       label="Agentic mode"
-      hint="The model can search and evaluate through tools before answering."
+      hint="The model can search and evaluate through tools before answering. Replaces few-shot, RAG and chain of thought."
       checked={config.agentic.enabled}
       state={states.agentic}
-      onchange={(v) => update((d) => (d.agentic.enabled = v))}
+      onchange={setAgentic}
     />
     {#if config.agentic.enabled}
       <div class="grid gap-2 pb-2 pl-1">
+        <!-- G5: thinking is implicit in the agent loop (it alternates reasoning and tool
+             calls); it is not the CoT switch, so it is shown here, not toggled. -->
+        <div
+          class="flex items-start gap-1.5 text-xs text-muted-foreground"
+          data-testid="agent-thinking"
+        >
+          <BrainIcon class="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            {#if thinking}
+              The agent thinks between tool calls (native thinking).
+            {:else}
+              No thinking: this model has no native thinking, the agent only
+              calls tools.
+            {/if}
+            Few-shot, RAG and chain of thought are off: the agent looks up examples
+            itself with its search tools.
+          </span>
+        </div>
         <div class="flex items-center justify-between text-xs">
           <span>Max iterations</span><span class="font-mono"
             >{config.agentic.max_iterations}</span

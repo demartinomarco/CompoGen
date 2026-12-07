@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import capabilitiesFixture from "$lib/server/mock/fixtures/capabilities.json";
 import type { CapabilitiesResponse } from "$lib/api/schema";
 import {
+  agenticThinking,
   coerceConfig,
   controlStates,
   defaultGenerationConfig,
@@ -309,5 +310,112 @@ describe("validateConfig", () => {
         caps,
       )[0].rule,
     ).toBe("model_known");
+  });
+});
+
+describe("agentic mode (G4+G5)", () => {
+  const prompting = (c: GenerationConfig) => {
+    c.prompting.few_shot.enabled = true;
+    c.prompting.rag.enabled = true;
+    c.prompting.gcd = false;
+    c.prompting.cot.enabled = true;
+  };
+
+  it("turns few-shot, RAG and CoT off, with one adjustment each", () => {
+    const { config: c, adjustments } = coerceConfig(
+      config((c) => {
+        prompting(c);
+        c.agentic.enabled = true;
+      }),
+      caps,
+    );
+    expect(c.prompting.few_shot.enabled).toBe(false);
+    expect(c.prompting.rag.enabled).toBe(false);
+    expect(c.prompting.cot.enabled).toBe(false);
+    expect(
+      adjustments
+        .filter((a) => a.rule === "agentic_excludes_prompting")
+        .map((a) => a.field)
+        .sort(),
+    ).toEqual([
+      "prompting.cot.enabled",
+      "prompting.few_shot.enabled",
+      "prompting.rag.enabled",
+    ]);
+    // RAG + CoT must not force few-shot back on.
+    expect(adjustments.map((a) => a.rule)).not.toContain(
+      "rag_cot_forces_few_shot",
+    );
+    expect(validateConfig(c, caps)).toEqual([]);
+  });
+
+  it("disables the few-shot, RAG and CoT controls with the rule as reason", () => {
+    const states = controlStates(
+      config((c) => (c.agentic.enabled = true)),
+      caps,
+    );
+    for (const id of ["few_shot", "rag", "cot"] as const) {
+      expect(states[id]).toMatchObject({
+        disabled: true,
+        rule: "agentic_excludes_prompting",
+      });
+    }
+  });
+
+  it("keeps the prompting techniques when the model cannot run agentic mode", () => {
+    const { config: c, adjustments } = coerceConfig(
+      config((c) => {
+        c.prompting.few_shot.enabled = true;
+        c.agentic.enabled = true;
+      }, "pt-model"),
+      caps,
+    );
+    expect(c.agentic.enabled).toBe(false);
+    expect(c.prompting.few_shot.enabled).toBe(true);
+    expect(adjustments.map((a) => a.rule)).not.toContain(
+      "agentic_excludes_prompting",
+    );
+  });
+
+  it("leaves the controls enabled without agentic mode", () => {
+    const states = controlStates(
+      config(() => {}),
+      caps,
+    );
+    expect(states.few_shot.disabled).toBe(false);
+    expect(states.rag.disabled).toBe(false);
+  });
+
+  it("thinking follows the model unless set explicitly", () => {
+    const gemini = caps.models.find((m) => m.model === "gemini-x");
+    const on = config((c) => (c.agentic.enabled = true), "gemini-x");
+    expect(agenticThinking(on, gemini)).toBe(true);
+    expect(
+      agenticThinking(
+        { ...on, agentic: { ...on.agentic, thinking: false } },
+        gemini,
+      ),
+    ).toBe(false);
+    expect(
+      agenticThinking(
+        config(() => {}, "gemini-x"),
+        gemini,
+      ),
+    ).toBe(false);
+    // Tools without thinking: agentic mode runs, but the agent does not think.
+    const noThink = caps.models.find((m) => m.model === "qwen2.5-7b-instruct");
+    expect(
+      agenticThinking(
+        config((c) => (c.agentic.enabled = true), "qwen2.5-7b-instruct"),
+        noThink,
+      ),
+    ).toBe(false);
+    const pt = caps.models.find((m) => m.model === "pt-model");
+    expect(
+      agenticThinking(
+        config((c) => (c.agentic.enabled = true), "pt-model"),
+        pt,
+      ),
+    ).toBe(false);
   });
 });

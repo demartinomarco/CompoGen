@@ -94,6 +94,12 @@ RULES: tuple[ConstraintRule, ...] = (
         description="Agentic mode needs the chat prompt format.",
     ),
     ConstraintRule(
+        id="agentic_thinking_requires_thinking", kind=_V, fields=["agentic.thinking"],
+        requires=["supports_thinking"],
+        description="Thinking between the agent's tool calls needs a model with native thinking "
+        "(supports_thinking). Leave it unset to follow the model.",
+    ),
+    ConstraintRule(
         id="agentic_tools_known", kind=_V, fields=["agentic.tools"],
         description="agentic.tools must be agent tools listed in `agent_tools` (MCP tools).",
     ),
@@ -124,6 +130,12 @@ RULES: tuple[ConstraintRule, ...] = (
         id="source_item_known", kind=_V, fields=["source_item_id"],
         description="source_item_id must be a dataset item id (<dataset>_<item>). Checked by the generation "
         "service, which has the dataset store.",
+    ),
+    ConstraintRule(
+        id="agentic_excludes_prompting", kind=_C,
+        fields=["prompting.few_shot.enabled", "prompting.rag.enabled", "prompting.cot.enabled"],
+        description="Agentic mode turns few-shot, RAG and CoT off: the agent searches the dataset for examples "
+        "with its tools, and reasons with native thinking between tool calls (agentic.thinking).",
     ),
     ConstraintRule(
         id="rag_cot_forces_few_shot", kind=_C,
@@ -263,6 +275,20 @@ def resolve_and_validate(
                 "A system prompt needs chat format and a model that supports system prompts.",
             ))
 
+    # --- agentic excludes few-shot / RAG / CoT (coercion, before the CoT checks) -------------------
+    if resolved.agentic.enabled:
+        for field, setting, label in (
+            ("prompting.few_shot.enabled", p.few_shot, "Few-shot"),
+            ("prompting.rag.enabled", p.rag, "RAG"),
+            ("prompting.cot.enabled", p.cot, "CoT"),
+        ):
+            if setting.enabled:
+                issues.append(Adjustment(
+                    rule="agentic_excludes_prompting", field=field, old=True, new=False,
+                    message=f"{label} is off in agentic mode.",
+                ))
+                setting.enabled = False
+
     # --- CoT -------------------------------------------------------------------------------------
     if p.cot.enabled:
         if text_only:
@@ -288,6 +314,12 @@ def resolve_and_validate(
             if p.format != PromptFormat.CHAT:
                 issues.append(_violation("agentic_requires_chat", "agentic.enabled",
                                          "Agentic mode needs the chat prompt format."))
+        thinking = resolved.agentic.thinking
+        if thinking is None:
+            resolved.agentic.thinking = bool(caps.supports_thinking) and not text_only
+        elif thinking and (text_only or not caps.supports_thinking):
+            issues.append(_violation("agentic_thinking_requires_thinking", "agentic.thinking",
+                                     f"{model.model!r} has no native thinking."))
         unknown_tools = sorted(set(resolved.agentic.tools or ()) - set(AGENT_TOOL_IDS))
         if unknown_tools:
             issues.append(_violation("agentic_tools_known", "agentic.tools",

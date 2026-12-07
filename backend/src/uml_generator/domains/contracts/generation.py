@@ -107,6 +107,12 @@ class AgenticSettings(ContractModel):
     enabled: bool = False
     max_iterations: int = Field(default=4, ge=1, le=AGENTIC_MAX_ITERATIONS_MAX)
     tools: list[str] | None = Field(default=None, description="Tool names; None = all available tools.")
+    thinking: bool | None = Field(
+        default=None,
+        description="Native thinking between the agent's tool calls (the loop alternates reasoning and tool "
+        "use). Not the CoT prompting technique: CoT, few-shot and RAG are turned off in agentic mode. "
+        "None = automatic, resolved to the model's supports_thinking.",
+    )
     metrics: list[MetricId] | None = Field(
         default=None, description="Metrics the evaluation tool may use; None = default suite."
     )

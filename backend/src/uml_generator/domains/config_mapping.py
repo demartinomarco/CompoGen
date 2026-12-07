@@ -155,7 +155,9 @@ def to_model_config(
 
     llamacpp = gemini = openai = mistral = None
     if host == ModelHost.LLAMACPP:
-        cot = p.cot.enabled
+        # Native thinking: CoT, or the agent's reasoning between tool calls (agentic.thinking; CoT is
+        # always off in agentic mode, see constraints.agentic_excludes_prompting).
+        cot = p.cot.enabled or (request.agentic.enabled and bool(request.agentic.thinking))
         llamacpp = LlamaCPPParams(
             n_ctx=context_size,
             temperature=d.temperature,

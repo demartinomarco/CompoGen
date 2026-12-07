@@ -247,11 +247,8 @@
    "source": "models.json",
    "fallback": false,
    "available": true,
-   "calibration_status": "provisional",
-   "provisional_metrics": [
-    "llm_judge_spec",
-    "llm_judge_reference"
-   ],
+   "calibration_status": "calibrated",
+   "provisional_metrics": [],
    "message": null
   },
   "embedding": {
@@ -262,12 +259,8 @@
    "source": "models.json",
    "fallback": false,
    "available": true,
-   "calibration_status": "provisional",
-   "provisional_metrics": [
-    "embedding_spec",
-    "embedding_reference",
-    "graph_similarity"
-   ],
+   "calibration_status": "calibrated",
+   "provisional_metrics": [],
    "message": null
   }
  },
@@ -275,7 +268,7 @@
   "source": "overlay",
   "endpoint_configured": false,
   "endpoint_reachable": null,
-  "fetched_at": "2026-11-26T16:18:13.797145Z",
+  "fetched_at": "2026-12-07T13:51:44.430863Z",
   "ttl_seconds": 300.0,
   "excluded_models": [],
   "message": "Mock catalog (static overlay)."
@@ -350,6 +343,16 @@
    "description": "CoT is native thinking and needs supports_thinking. There is no prompt-level fallback."
   },
   {
+   "id": "cot_requires_chat",
+   "kind": "violation",
+   "fields": [
+    "prompting.cot.enabled",
+    "prompting.format"
+   ],
+   "requires": [],
+   "description": "CoT (native thinking) needs the chat prompt format: thinking is switched on through the chat template, which text completion does not use."
+  },
+  {
    "id": "agentic_requires_tools",
    "kind": "violation",
    "fields": [
@@ -369,6 +372,35 @@
    ],
    "requires": [],
    "description": "Agentic mode needs the chat prompt format."
+  },
+  {
+   "id": "agentic_thinking_requires_thinking",
+   "kind": "violation",
+   "fields": [
+    "agentic.thinking"
+   ],
+   "requires": [
+    "supports_thinking"
+   ],
+   "description": "Thinking between the agent's tool calls needs a model with native thinking (supports_thinking). Leave it unset to follow the model."
+  },
+  {
+   "id": "agentic_tools_known",
+   "kind": "violation",
+   "fields": [
+    "agentic.tools"
+   ],
+   "requires": [],
+   "description": "agentic.tools must be agent tools listed in `agent_tools` (MCP tools)."
+  },
+  {
+   "id": "reference_matches_excluded_item",
+   "kind": "violation",
+   "fields": [
+    "agentic.reference_diagram"
+   ],
+   "requires": [],
+   "description": "The agent's reference diagram must not be (a near-copy of) a diagram of an item excluded for this generation (source item, near-duplicates); checked server-side (domains/reference_guard.py)."
   },
   {
    "id": "gcd_requires_llamacpp",
@@ -412,6 +444,26 @@
     "context_size"
    ],
    "description": "decoding.max_tokens must not exceed the model's context_size (when known)."
+  },
+  {
+   "id": "source_item_known",
+   "kind": "violation",
+   "fields": [
+    "source_item_id"
+   ],
+   "requires": [],
+   "description": "source_item_id must be a dataset item id (<dataset>_<item>). Checked by the generation service, which has the dataset store."
+  },
+  {
+   "id": "agentic_excludes_prompting",
+   "kind": "coercion",
+   "fields": [
+    "prompting.few_shot.enabled",
+    "prompting.rag.enabled",
+    "prompting.cot.enabled"
+   ],
+   "requires": [],
+   "description": "Agentic mode turns few-shot, RAG and CoT off: the agent searches the dataset for examples with its tools, and reasons with native thinking between tool calls (agentic.thinking)."
   },
   {
    "id": "rag_cot_forces_few_shot",
@@ -526,7 +578,7 @@
   {
    "id": "evaluate_diagram",
    "label": "Evaluate diagram",
-   "description": "Check a candidate PlantUML diagram: syntax, semantic fit to the target specification, structural heuristics (default suite or selected metrics)."
+   "description": "Check a candidate PlantUML diagram: syntax, semantic fit to the target specification, structural heuristics (default suite or selected metrics); reference-based metrics only when the user provided a reference diagram."
   },
   {
    "id": "list_metrics",

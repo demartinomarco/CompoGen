@@ -197,6 +197,7 @@ def test_exclude_ids_keep_client_values_and_dedupe(catalog: ModelCatalog) -> Non
         (QWEN, {"agentic": {"enabled": True, "tools": ["all_checks"]}}, {"agentic_tools_known"}),
         (GPT, {"prompting": {"gcd": True, "cot": {"enabled": True}}}, {"gcd_requires_llamacpp", "gcd_not_with_cot"}),
         (QWEN, {"decoding": {"max_tokens": 40000}}, {"max_tokens_within_context"}),
+        (GEMMA_PT, {"agentic": {"enabled": True, "thinking": True}}, {"text_only_model", "agentic_thinking_requires_thinking"}),
     ],
 )
 def test_violations(catalog: ModelCatalog, model, overrides, rules) -> None:
@@ -340,6 +341,7 @@ def test_rules_are_unique_and_cover_every_emitted_rule(catalog: ModelCatalog) ->
     emitted = {
         "model_known", "model_can_generate", "prompt_format_supported", "text_only_model",
         "system_prompt_supported", "cot_requires_thinking", "cot_requires_chat", "agentic_requires_tools", "agentic_requires_chat", "agentic_tools_known",
+        "agentic_thinking_requires_thinking", "agentic_excludes_prompting",
         "gcd_requires_llamacpp", "gcd_not_with_cot", "gcd_not_with_agentic", "max_tokens_within_context",
         "rag_cot_forces_few_shot", "few_shot_k_zero", "few_shot_selection_follows_rag",
         "source_item_known",  # emitted by the generation service (needs the dataset store)
@@ -353,3 +355,59 @@ def test_capabilities_response_is_serializable(catalog: ModelCatalog) -> None:
     assert {r["kind"] for r in body["rules"]} == {"violation", "coercion", "schema"}
     assert body["limits"]["few_shot_k_max"] == 3
     assert len(body["search_modes"]) == 4
+
+
+# --- agentic mode (G4+G5) -----------------------------------------------------------------------
+
+
+def test_agentic_turns_few_shot_rag_and_cot_off(catalog: ModelCatalog) -> None:
+    request = make_request(
+        prompting={"few_shot": {"enabled": True, "k": 2}, "rag": {"enabled": True, "k": 3},
+                   "cot": {"enabled": True}},
+        agentic={"enabled": True},
+    )
+    resolved, adjustments = validate_or_raise(request, catalog)
+    p = resolved.prompting
+    assert (p.few_shot.enabled, p.rag.enabled, p.cot.enabled) == (False, False, False)
+    # RAG + CoT must not force few-shot back on once agentic mode has turned them off.
+    assert {(a.rule, a.field) for a in adjustments} == {
+        ("agentic_excludes_prompting", "prompting.few_shot.enabled"),
+        ("agentic_excludes_prompting", "prompting.rag.enabled"),
+        ("agentic_excludes_prompting", "prompting.cot.enabled"),
+    }
+
+
+def test_agentic_without_prompting_reports_nothing(catalog: ModelCatalog) -> None:
+    request = make_request(prompting={"few_shot": {"enabled": False}}, agentic={"enabled": True})
+    _, adjustments = validate_or_raise(request, catalog)
+    assert [a for a in adjustments if a.rule == "agentic_excludes_prompting"] == []
+
+
+def test_agentic_cot_on_model_without_thinking_is_coerced_not_rejected(catalog: ModelCatalog) -> None:
+    # CoT is turned off by the agentic coercion before the CoT checks run, so the only
+    # violation left is the model's lack of tools.
+    request = make_request(GEMMA, prompting={"cot": {"enabled": True}}, agentic={"enabled": True})
+    assert violations_of(request, catalog) == {"agentic_requires_tools"}
+
+
+@pytest.mark.parametrize(("model", "expected"), [(QWEN, True), (GPT, True)])
+def test_agentic_thinking_follows_the_model(catalog: ModelCatalog, model, expected) -> None:
+    resolved, _ = validate_or_raise(make_request(model, agentic={"enabled": True}), catalog)
+    assert resolved.agentic.thinking is expected
+
+
+def test_agentic_thinking_can_be_switched_off(catalog: ModelCatalog) -> None:
+    resolved, _ = validate_or_raise(make_request(agentic={"enabled": True, "thinking": False}), catalog)
+    assert resolved.agentic.thinking is False
+
+
+def test_agentic_thinking_is_not_resolved_without_agentic(catalog: ModelCatalog) -> None:
+    resolved, _ = validate_or_raise(make_request(), catalog)
+    assert resolved.agentic.thinking is None
+
+
+def test_capabilities_rules_include_agentic_rules(catalog: ModelCatalog) -> None:
+    body = json.loads(capabilities_response(catalog).model_dump_json())
+    kinds = {r["id"]: r["kind"] for r in body["rules"]}
+    assert kinds["agentic_excludes_prompting"] == "coercion"
+    assert kinds["agentic_thinking_requires_thinking"] == "violation"

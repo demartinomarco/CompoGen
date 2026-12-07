@@ -320,3 +320,23 @@ def test_feedback_create() -> None:
         FeedbackCreate.model_validate({"target_type": "nonsense", "target_id": "g1", "rating": "up"})
     with pytest.raises(ValidationError):
         FeedbackCreate.model_validate({"target_type": "generation", "target_id": "g1", "rating": 5})
+
+
+@pytest.mark.parametrize(("thinking", "expected"), [(True, True), (False, False), (None, False)])
+def test_to_model_config_agentic_thinking(thinking, expected) -> None:
+    """Agentic mode (CoT always off) switches native thinking on through ``agentic.thinking``."""
+    request = GenerationRequest.model_validate({
+        "specification": "x", "model": {"host": "llamacpp", "model": "Qwen3-8B-Q4_K_M"},
+        "agentic": {"enabled": True, "thinking": thinking},
+    })
+    ll = to_model_config(request).llamacpp
+    assert ll.enable_thinking is expected and ll.preserve_thinking is expected
+    assert ll.parse_tool_calls is True
+
+
+def test_to_model_config_agentic_thinking_ignored_without_agentic() -> None:
+    request = GenerationRequest.model_validate({
+        "specification": "x", "model": {"host": "llamacpp", "model": "Qwen3-8B-Q4_K_M"},
+        "agentic": {"enabled": False, "thinking": True},
+    })
+    assert to_model_config(request).llamacpp.enable_thinking is False
