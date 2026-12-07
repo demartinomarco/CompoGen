@@ -26,7 +26,12 @@ torch is used only for the graph-matching math). Core code: `src/uml_generator/e
 - `POST /v1/evaluate` — body `EvaluationRequest` (`candidate`, `specification` or `source_item_id`,
   `reference` = `{item_id[, diagram_id]}` or `{text}`, `metrics` (default suite), `judge_model`,
   `embedding_model`, `heuristics` = `default` | `all` | list, `options.graph_similarity_steps`,
-  `options.metric_timeout_seconds`). Returns `EvaluationReport`.
+  `options.metric_timeout_seconds`). Returns `EvaluationReport`. With `Accept: text/event-stream` it
+  streams `EvaluationEvent`s instead (same frames as generation): `started` (`metrics`), one `metric`
+  (`MetricResult`) per metric as soon as it finishes, in completion order (a timed-out metric is reported
+  as an error result), then one `report` with the full report in request order, or `error`. Input errors
+  are still a 422 before the stream starts. The gateway relays the stream unchanged; the Evaluate page
+  uses it to show metrics as they are computed.
 - `POST /v1/evaluate/{metric}` — one metric (`MetricResult`).
 - `POST /v1/evaluate/jobs` (202) + `GET /v1/evaluate/jobs/{id}` — asynchronous run without timeouts
   (in-memory, finished jobs expire after 1 h).

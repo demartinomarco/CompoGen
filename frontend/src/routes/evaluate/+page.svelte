@@ -323,17 +323,19 @@
               <Alert.Description>{evaluateState.error}</Alert.Description>
             </Alert.Root>
           {/if}
-          {#if evaluateState.running}
+          {#if evaluateState.report}
+            <!-- E2: the report fills in metric by metric while it streams. -->
+            <MetricReport
+              report={evaluateState.report}
+              metrics={data.metrics}
+              pending={evaluateState.pendingMetrics}
+            />
+          {:else if evaluateState.running}
             <div class="grid gap-3">
               <Skeleton class="h-24" /><Skeleton class="h-24" /><Skeleton
                 class="h-40"
               />
             </div>
-          {:else if evaluateState.report}
-            <MetricReport
-              report={evaluateState.report}
-              metrics={data.metrics}
-            />
           {:else}
             <p class="text-sm text-muted-foreground">
               Paste or open a diagram and press Evaluate. Add a reference

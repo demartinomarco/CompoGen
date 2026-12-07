@@ -270,3 +270,47 @@ export function evaluate(request: EvaluationRequest): EvaluationReport {
     code_version: "mock",
   };
 }
+
+/** E2: the report as an SSE stream — `started`, one `metric` per metric (staggered), `report`. */
+export function evaluationStream(
+  request: EvaluationRequest,
+  signal?: AbortSignal,
+  delayMs = 250,
+): Response {
+  const report = evaluate(request);
+  const encoder = new TextEncoder();
+  let id = 0;
+  const frame = (type: string, data: unknown) =>
+    encoder.encode(
+      `id: ${++id}\nevent: ${type}\ndata: ${JSON.stringify({ type, data })}\n\n`,
+    );
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const wait = () => new Promise((r) => setTimeout(r, delayMs));
+      try {
+        controller.enqueue(
+          frame("started", { metrics: report.results.map((r) => r.metric) }),
+        );
+        // Completion order differs from request order, as in the real service.
+        for (const result of [...report.results].reverse()) {
+          await wait();
+          if (signal?.aborted) return;
+          controller.enqueue(frame("metric", result));
+        }
+        controller.enqueue(frame("report", report));
+      } finally {
+        try {
+          controller.close();
+        } catch {
+          /* already closed */
+        }
+      }
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+    },
+  });
+}

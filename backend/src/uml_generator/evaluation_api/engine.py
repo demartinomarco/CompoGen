@@ -24,21 +24,27 @@ import threading
 import time
 import uuid
 from collections import OrderedDict
-from concurrent.futures import Future, ThreadPoolExecutor, wait
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed, wait
+from concurrent.futures import TimeoutError as FuturesTimeout
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from importlib import resources
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from uml_generator.domains.contracts.common import CalibrationBackend, CalibrationStatus
 from uml_generator.domains.contracts.evaluation import (
     DEFAULT_HEURISTICS,
     METRICS,
+    EvaluationEvent,
     EvaluationJob,
     EvaluationJobStatus,
     EvaluationReport,
+    EvaluationReportEvent,
     EvaluationRequest,
+    EvaluationStartedData,
+    EvaluationStartedEvent,
     HeuristicValue,
+    MetricEvent,
     MetricId,
     MetricResult,
     MetricStatus,
@@ -564,17 +570,45 @@ class EvaluationEngine:
         wait(list(futures.values()), timeout=timeout)
         results = []
         for metric, future in futures.items():
-            if future.done():
-                results.append(future.result())
-            else:
-                info = METRICS[metric]
-                results.append(MetricResult(
-                    metric=metric, family=info.family, mode=info.mode, status=MetricStatus.ERROR,
-                    error=f"Timed out after {timeout:.0f} s; the computation continues in the background and its "
-                    "result is cached (retry, or use POST /v1/evaluate/jobs).",
-                    details={"timeout": True},
-                ))
+            results.append(future.result() if future.done() else self._timeout_result(metric, timeout))
         return results
+
+    @staticmethod
+    def _timeout_result(metric: MetricId, timeout: float | None) -> MetricResult:
+        info = METRICS[metric]
+        return MetricResult(
+            metric=metric, family=info.family, mode=info.mode, status=MetricStatus.ERROR,
+            error=f"Timed out after {timeout or 0:.0f} s; the computation continues in the background and its "
+            "result is cached (retry, or use POST /v1/evaluate/jobs).",
+            details={"timeout": True},
+        )
+
+    def stream(
+        self, request: EvaluationRequest, resolved: ResolvedRequest | None = None, *, timeout: float | None | bool = True,
+    ) -> Iterator[EvaluationEvent]:
+        """``evaluate`` as events: ``started``, one ``metric`` per metric as it finishes, then the ``report``.
+
+        ``resolved`` lets the caller resolve first, so that input errors are raised before streaming
+        starts (422). If the consumer stops early, the running metrics finish in the background (cached).
+        """
+        resolved = resolved if resolved is not None else self.resolve(request)
+        limit = resolved.timeout if timeout is True else (timeout or None)
+        futures: dict[Future, MetricId] = {
+            self._executor.submit(self.run_metric, metric, resolved): metric for metric in resolved.metrics
+        }
+        yield EvaluationStartedEvent(data=EvaluationStartedData(metrics=list(resolved.metrics)))
+        results: dict[MetricId, MetricResult] = {}
+        try:
+            for future in as_completed(futures, timeout=limit):
+                metric = futures[future]
+                results[metric] = future.result()
+                yield MetricEvent(data=results[metric])
+        except FuturesTimeout:
+            for metric in resolved.metrics:
+                if metric not in results:
+                    results[metric] = self._timeout_result(metric, limit)
+                    yield MetricEvent(data=results[metric])
+        yield EvaluationReportEvent(data=self._report(request, [results[m] for m in resolved.metrics]))
 
     def _report(self, request: EvaluationRequest, results: list[MetricResult]) -> EvaluationReport:
         versions = sorted({

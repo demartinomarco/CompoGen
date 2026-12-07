@@ -214,7 +214,10 @@ async def list_metrics(gateway: GatewayDep) -> Any:
 
 @router.post("/v1/evaluate", response_model=EvaluationReport, responses=_PROXY, tags=["evaluation"],
              dependencies=[Depends(rate_limited("evaluate"))], summary="Run the evaluation suite")
-async def evaluate(body: EvaluationRequest, gateway: GatewayDep) -> Any:
+async def evaluate(body: EvaluationRequest, request: Request, gateway: GatewayDep) -> Any:
+    if _wants_sse(request):  # per-metric results as they finish (EvaluationEvent), relayed unchanged
+        return await gateway.clients.evaluation.stream(
+            "POST", "/v1/evaluate", json=_payload(body), headers={"accept": "text/event-stream"})
     return await gateway.clients.evaluation.forward("POST", "/v1/evaluate", json=_payload(body))
 
 

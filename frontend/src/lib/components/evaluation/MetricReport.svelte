@@ -10,12 +10,35 @@
   import CheckIcon from "@lucide/svelte/icons/check";
   import XIcon from "@lucide/svelte/icons/x";
   import MinusIcon from "@lucide/svelte/icons/minus";
+  import LoaderIcon from "@lucide/svelte/icons/loader-circle";
   import { staleNotice } from "$lib/evaluation/calibration";
+  import { booleanOutcome, isBooleanMetric } from "$lib/evaluation/display";
 
   let {
     report,
     metrics,
-  }: { report: EvaluationReport; metrics: MetricsCatalog | null } = $props();
+    pending = [],
+  }: {
+    report: EvaluationReport;
+    metrics: MetricsCatalog | null;
+    /** E2: metrics still being computed, shown as placeholders in their group. */
+    pending?: string[];
+  } = $props();
+
+  /** Placeholder results for the pending metrics (family/mode from the catalog). */
+  const placeholders = $derived(
+    pending
+      .filter((id) => id !== "heuristics")
+      .map((id) => {
+        const m = metrics?.metrics.find((x) => x.id === id);
+        return {
+          metric: id,
+          family: m?.family ?? "syntactic",
+          mode: m?.mode ?? "intrinsic",
+          status: "pending",
+        } as unknown as MetricResult;
+      }),
+  );
 
   const GROUPS = [
     { mode: "intrinsic", family: "syntactic", label: "Intrinsic · syntactic" },
@@ -29,9 +52,11 @@
     },
   ] as const;
 
-  const scalar = $derived(
-    report.results.filter((r) => r.metric !== "heuristics"),
-  );
+  const scalar = $derived([
+    ...report.results.filter((r) => r.metric !== "heuristics"),
+    ...placeholders,
+  ]);
+  const heuristicsPending = $derived(pending.includes("heuristics"));
   const heuristics = $derived(
     report.results.find((r) => r.metric === "heuristics"),
   );
@@ -80,7 +105,14 @@
 
 {#snippet decision(r: MetricResult)}
   {@const stale = staleNotice(r)}
-  {#if r.status !== "ok"}
+  {#if (r.status as string) === "pending"}
+    <span
+      class="inline-flex items-center gap-1 text-xs text-muted-foreground"
+      data-testid="metric-pending"
+    >
+      <LoaderIcon class="size-3.5 animate-spin" /> computing…
+    </span>
+  {:else if r.status !== "ok"}
     <Badge variant="outline" class="text-[10px]">{r.status}</Badge>
   {:else if stale}
     <span
@@ -166,7 +198,56 @@
               {staleNotice(r)?.note}
             </p>
           {/if}
-          {#if r.status === "ok"}
+          {#if r.status === "ok" && isBooleanMetric(r.metric)}
+            {@const outcome = booleanOutcome(r)}
+            <!-- E3: boolean metrics (syntax, LLM judge) read as a tick or a cross;
+                 no raw value or threshold to interpret. -->
+            <div
+              class="mt-2 flex items-center justify-between gap-2 text-xs"
+              data-testid="boolean-metric"
+            >
+              <span
+                class="inline-flex items-center gap-1.5 text-sm font-medium {outcome.value ===
+                true
+                  ? 'text-green-700 dark:text-green-400'
+                  : outcome.value === false
+                    ? 'text-red-700 dark:text-red-400'
+                    : 'text-muted-foreground'}"
+              >
+                {#if outcome.value === true}
+                  <CheckIcon class="size-5" aria-label="yes" />
+                {:else if outcome.value === false}
+                  <XIcon class="size-5" aria-label="no" />
+                {:else}
+                  <MinusIcon class="size-5" aria-label="unknown" />
+                {/if}
+                {outcome.label}
+              </span>
+              {#if r.pi != null}
+                <span class="text-muted-foreground"
+                  >π <span class="font-mono text-sm text-foreground"
+                    >{fmt(r.pi, 2)}</span
+                  ></span
+                >
+              {/if}
+            </div>
+            {#if typeof r.details?.rationale === "string"}
+              <p class="mt-2 text-xs text-muted-foreground">
+                {r.details.rationale}
+              </p>
+            {/if}
+            {#if Array.isArray(r.details?.unparsed_lines) && r.details.unparsed_lines.length}
+              <details class="mt-2 text-xs">
+                <summary class="cursor-pointer text-muted-foreground">
+                  {r.details.unparsed_lines.length} unrecognized line(s)
+                </summary>
+                <pre
+                  class="mt-1 overflow-auto font-mono">{r.details.unparsed_lines.join(
+                    "\n",
+                  )}</pre>
+              </details>
+            {/if}
+          {:else if r.status === "ok"}
             <dl class="mt-2 grid grid-cols-3 gap-2 text-xs">
               <div>
                 <dt class="text-muted-foreground">
@@ -236,6 +317,21 @@
     </section>
   {/each}
 
+  {#if heuristicsPending && !heuristics}
+    <section class="grid gap-2">
+      <h3
+        class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+      >
+        Heuristics (intrinsic · structural)
+      </h3>
+      <p
+        class="inline-flex items-center gap-1 text-xs text-muted-foreground"
+        data-testid="metric-pending"
+      >
+        <LoaderIcon class="size-3.5 animate-spin" /> computing…
+      </p>
+    </section>
+  {/if}
   {#if heuristics}
     <section class="grid gap-2">
       <h3

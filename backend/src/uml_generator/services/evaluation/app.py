@@ -20,15 +20,20 @@ Run: ``uvicorn uml_generator.services.evaluation.app:app``.
 """
 from __future__ import annotations
 
+import json
+import logging
 import threading
-from typing import Any
+from typing import Any, Iterator
 
-from fastapi import Depends, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi import Depends, HTTPException, Request
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from uml_generator.domains.capabilities import ModelCatalog, ModelRole
 from uml_generator.domains.contracts.common import CalibrationBackend
 from uml_generator.domains.contracts.evaluation import (
+    EvaluationErrorData,
+    EvaluationErrorEvent,
+    EvaluationEvent,
     EvaluationJob,
     EvaluationReport,
     EvaluationRequest,
@@ -157,12 +162,50 @@ def list_metrics(catalog: ModelCatalog = Depends(get_model_catalog)) -> MetricsC
 @app.post(
     "/v1/evaluate",
     response_model=EvaluationReport,
+    responses={200: {
+        "description": "An EvaluationReport (JSON), or with `Accept: text/event-stream` an SSE stream of "
+        "`started`, one `metric` per metric as it finishes, and a final `report` or `error` (schema: "
+        "`EvaluationEvent`).",
+        "content": {"text/event-stream": {"schema": {"type": "string"}}},
+    }},
     tags=["evaluation"],
     summary="Run the selected metrics (default suite when none are selected)",
 )
-def evaluate(body: EvaluationRequest, engine: Any = Depends(get_engine)) -> EvaluationReport:
-    """Runs the metrics concurrently; a metric over the per-metric timeout is reported as an error."""
+def evaluate(body: EvaluationRequest, request: Request, engine: Any = Depends(get_engine)) -> Any:
+    """Runs the metrics concurrently; a metric over the per-metric timeout is reported as an error.
+
+    With ``Accept: text/event-stream`` each metric is sent as soon as it finishes (``EvaluationEvent``)."""
+    if SSE_MEDIA_TYPE in request.headers.get("accept", ""):
+        resolved = engine.resolve(body)  # input errors -> 422 before the stream starts
+        return StreamingResponse(
+            encode_sse(_guard(engine.stream(body, resolved))),
+            media_type=SSE_MEDIA_TYPE,
+            headers={"cache-control": "no-cache, no-transform", "x-accel-buffering": "no"},
+        )
     return engine.evaluate(body)
+
+
+SSE_MEDIA_TYPE = "text/event-stream"
+logger = logging.getLogger(__name__)
+
+
+def encode_sse(events: Iterator[EvaluationEvent]) -> Iterator[str]:
+    """``id`` / ``event`` / ``data`` frames, as the generation service."""
+    for index, event in enumerate(events, start=1):
+        payload = json.dumps(event.model_dump(mode="json"), ensure_ascii=False)
+        yield f"id: {index}\nevent: {event.type}\ndata: {payload}\n\n"
+
+
+def _guard(events: Iterator[EvaluationEvent]) -> Iterator[EvaluationEvent]:
+    """Ends the stream with an ``error`` event instead of a broken connection."""
+    try:
+        yield from events
+    except Exception as exc:  # noqa: BLE001 - reported as an error event
+        logger.warning("Evaluation stream failed: %s", type(exc).__name__)
+        yield EvaluationErrorEvent(data=EvaluationErrorData(
+            message="The evaluation failed.", error_type=type(exc).__name__, status_code=500))
+    finally:
+        events.close()
 
 
 @app.post(

@@ -36,7 +36,7 @@ import {
   publicUser,
   type MockUser,
 } from "./data";
-import { evaluate, evaluateMetric } from "./evaluate";
+import { evaluate, evaluateMetric, evaluationStream } from "./evaluate";
 import { generationStream, prepareGeneration, suggestName } from "./generate";
 import { search } from "./search";
 
@@ -246,6 +246,8 @@ route("POST", "/v1/evaluate", async (ctx) => {
       },
       422,
     );
+  if ((ctx.request.headers.get("accept") ?? "").includes("text/event-stream"))
+    return evaluationStream(request, ctx.request.signal);
   await new Promise((r) => setTimeout(r, 600));
   return json(evaluate(request));
 });

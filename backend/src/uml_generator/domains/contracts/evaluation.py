@@ -574,6 +574,50 @@ class EvaluationReport(ContractModel):
     code_version: str | None = None
 
 
+# --- SSE stream of POST /v1/evaluate (Accept: text/event-stream) -----------------------------------
+# Wire format as in generation: `id: <n>` / `event: <type>` / `data: {"type": ..., "data": ...}`.
+# `started` lists the metrics that will run; one `metric` event per metric as soon as it finishes
+# (completion order); the stream ends with exactly one `report` (results in request order, the same
+# report the JSON response returns) or `error`.
+
+
+class EvaluationStartedData(ContractModel):
+    metrics: list[MetricId]
+
+
+class EvaluationStartedEvent(ContractModel):
+    type: Literal["started"] = "started"
+    data: EvaluationStartedData
+
+
+class MetricEvent(ContractModel):
+    type: Literal["metric"] = "metric"
+    data: MetricResult
+
+
+class EvaluationReportEvent(ContractModel):
+    type: Literal["report"] = "report"
+    data: EvaluationReport
+
+
+class EvaluationErrorData(ContractModel):
+    message: str
+    error_type: str | None = None
+    status_code: int | None = None
+
+
+class EvaluationErrorEvent(ContractModel):
+    type: Literal["error"] = "error"
+    data: EvaluationErrorData
+
+
+EvaluationEvent = Annotated[
+    EvaluationStartedEvent | MetricEvent | EvaluationReportEvent | EvaluationErrorEvent,
+    Field(discriminator="type"),
+]
+"""One SSE event of ``POST /v1/evaluate`` with ``Accept: text/event-stream``."""
+
+
 class MetricsCatalog(ContractModel):
     """Response of ``GET /v1/metrics``."""
 
@@ -625,3 +669,4 @@ def metrics_catalog(
 
 EvaluationRequest.model_rebuild()
 EvaluationJob.model_rebuild()
+EvaluationReportEvent.model_rebuild()

@@ -25,6 +25,7 @@ import type {
   SessionInfo,
 } from "$lib/api/schema";
 import { toast } from "svelte-sonner";
+import { streamEvaluation } from "$lib/evaluation/stream";
 
 const SNAPSHOT_KEY = "compogen.evaluate.session.v1";
 
@@ -54,6 +55,8 @@ class EvaluateState {
   /** JSON of the request the current report was produced from (staleness check). */
   evaluatedKey = $state("");
   running = $state(false);
+  /** E2: metrics of the running evaluation that have not reported yet. */
+  pendingMetrics = $state<string[]>([]);
   error = $state("");
   savedEvaluationId = $state<string | null>(null);
   saving = $state(false);
@@ -163,8 +166,9 @@ class EvaluateState {
           panelOpen: this.panelOpen,
           candidateView: this.candidateView,
           referenceView: this.referenceView,
-          report: this.report,
-          evaluatedKey: this.evaluatedKey,
+          // A partial report (still streaming) is not kept across reloads.
+          report: this.running ? null : this.report,
+          evaluatedKey: this.running ? "" : this.evaluatedKey,
           savedEvaluationId: this.savedEvaluationId,
         }),
       );
@@ -249,14 +253,25 @@ class EvaluateState {
     this.running = true;
     this.error = "";
     this.savedEvaluationId = null;
+    this.report = null;
+    this.pendingMetrics = [];
     const body = $state.snapshot(this.request()) as EvaluationRequest;
     try {
-      this.report = unwrap(await api.POST("/v1/evaluate", { body }));
-      this.evaluatedKey = JSON.stringify(body);
+      // E2: metrics appear as soon as each one is computed.
+      const final = await streamEvaluation(body, (progress) => {
+        this.report = progress.report;
+        this.pendingMetrics = progress.pending;
+      });
+      if (final.error) {
+        this.error = final.error;
+        if (!final.report?.id) this.report = null;
+      } else this.evaluatedKey = JSON.stringify(body);
     } catch (e) {
       this.error = (e as Error).message;
+      this.report = null;
     } finally {
       this.running = false;
+      this.pendingMetrics = [];
     }
   }
 
