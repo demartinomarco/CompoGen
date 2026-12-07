@@ -344,6 +344,26 @@
                 source={generateState.gen.diagram}
                 bind:view={generateState.diagramView}
               />
+            {:else if generateState.running && (generateState.gen.live.thinking || generateState.gen.live.output)}
+              <!-- G13: what the model is writing, as it writes it.
+                   flex-col-reverse keeps the view pinned to the newest text. -->
+              <div
+                class="flex h-full min-h-80 flex-col-reverse overflow-y-auto p-3 text-xs"
+                data-testid="live-output"
+                aria-live="polite"
+              >
+                <div class="grid gap-2">
+                  {#if generateState.gen.live.thinking}
+                    <p class="whitespace-pre-wrap text-muted-foreground italic">
+                      {generateState.gen.live.thinking}
+                    </p>
+                  {/if}
+                  {#if generateState.gen.live.output}
+                    <pre class="font-mono whitespace-pre-wrap">{generateState
+                        .gen.live.output}</pre>
+                  {/if}
+                </div>
+              </div>
             {:else}
               <div
                 class="flex h-full min-h-80 items-center justify-center p-6 text-center text-sm text-muted-foreground"

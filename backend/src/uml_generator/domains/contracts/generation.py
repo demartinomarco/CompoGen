@@ -23,6 +23,12 @@ FEW_SHOT_K_MAX = 3
 RAG_K_MIN = 1
 RAG_K_MAX = 5
 AGENTIC_MAX_ITERATIONS_MAX = 16
+# G12: default output cap of llama.cpp generations when the request leaves `decoding.max_tokens` unset
+# (llama-server's own default is unlimited, so a looping model runs until the context is full). A
+# diagram needs a few hundred tokens; thinking (CoT, or the agent's reasoning) needs room for the trace.
+# Both are capped by the model's context size.
+DEFAULT_MAX_TOKENS = 4096
+DEFAULT_MAX_TOKENS_THINKING = 16384
 
 
 class FewShotSelection(str, Enum):
@@ -127,7 +133,11 @@ class AgenticSettings(ContractModel):
 class DecodingConfig(ContractModel):
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)
     top_k: int | None = Field(default=None, ge=1)
-    max_tokens: int | None = Field(default=None, ge=1)
+    max_tokens: int | None = Field(
+        default=None, ge=1,
+        description="Output token cap. Unset: DEFAULT_MAX_TOKENS (DEFAULT_MAX_TOKENS_THINKING with CoT or "
+        "agent thinking) for llama.cpp models, within the context size.",
+    )
     seed: int = 0
 
 
@@ -292,10 +302,13 @@ class SuggestNameResponse(ContractModel):
 # - `metadata` and `done` are replaced by the terminal `record` event (full `GenerationRecord`, including
 #   token usage and stop reason). A stream always ends with exactly one `record` or `error` event.
 # - new `status` stages report the resolved config, the selected examples and the start of generation.
+# - `delta` (G13): text as the model generates it (`channel` = thinking | output), coalesced; only a
+#   live preview. The `thinking` / `output` events and the record that follow are authoritative.
 
 
 class StreamEventType(str, Enum):
     STATUS = "status"
+    DELTA = "delta"
     THINKING = "thinking"
     TOOL_CALL = "tool_call"
     TOOL_RESULT = "tool_result"
@@ -392,6 +405,16 @@ class ThinkingEvent(ContractModel):
     data: ThinkingData
 
 
+class DeltaData(ContractModel):
+    channel: Literal["thinking", "output"]
+    content: str
+
+
+class DeltaEvent(ContractModel):
+    type: Literal["delta"] = "delta"
+    data: DeltaData
+
+
 class ToolCallEvent(ContractModel):
     type: Literal["tool_call"] = "tool_call"
     data: ToolCallData
@@ -418,7 +441,7 @@ class ErrorEvent(ContractModel):
 
 
 GenerationEvent = Annotated[
-    Union[StatusEvent, ThinkingEvent, ToolCallEvent, ToolResultEvent, OutputEvent, RecordEvent, ErrorEvent],
+    Union[StatusEvent, DeltaEvent, ThinkingEvent, ToolCallEvent, ToolResultEvent, OutputEvent, RecordEvent, ErrorEvent],
     Field(discriminator="type"),
 ]
 """One SSE event of `POST /v1/generate` (see the comment block above for the wire format)."""

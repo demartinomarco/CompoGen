@@ -41,6 +41,9 @@ export type GenerationState = {
   stopReason: string | null;
   /** Agentic runs: the rule that chose the final output (`output_selected` status, record `output_rule`). */
   outputRule: string | null;
+  /** G13: text the model is generating right now (`delta` events); cleared by the authoritative
+   * `thinking` / `output` / `record` events that follow. A preview only. */
+  live: { thinking: string; output: string };
   error: string;
   status: string;
   done: boolean;
@@ -59,6 +62,7 @@ export function createGenerationState(): GenerationState {
     tokenUsage: null,
     stopReason: null,
     outputRule: null,
+    live: { thinking: "", output: "" },
     error: "",
     status: "Ready",
     done: false,
@@ -195,7 +199,20 @@ export function applyEvent(
             ? d.message
             : "Prompt sent",
       };
+    case "delta": {
+      const content = str(d.content);
+      if (!content) return state;
+      const thinking = d.channel === "thinking";
+      return {
+        ...state,
+        live: thinking
+          ? { ...state.live, thinking: state.live.thinking + content }
+          : { ...state.live, output: state.live.output + content },
+        status: thinking ? "Reasoning" : "Writing the diagram",
+      };
+    }
     case "thinking": {
+      state = { ...state, live: { ...state.live, thinking: "" } };
       const content = str(d.content);
       const last = state.steps.at(-1);
       if (d.delta && last?.type === "thinking") {
@@ -244,6 +261,7 @@ export function applyEvent(
         status: `${str(d.name)} finished`,
       };
     case "output": {
+      state = { ...state, live: { thinking: "", output: "" } };
       const content = str(d.content);
       if (d.final) {
         return {
@@ -300,6 +318,7 @@ export function applyEvent(
         stopReason: record.stop_reason ?? state.stopReason,
         outputRule: record.output_rule ?? state.outputRule,
         config: record.config ?? state.config,
+        live: { thinking: "", output: "" },
         status: record.best_effort ? "Done (best-effort diagram)" : "Done",
         done: true,
       };
@@ -307,6 +326,7 @@ export function applyEvent(
     case "error":
       return {
         ...state,
+        live: { thinking: "", output: "" },
         error: errorMessage(d),
         status: "Generation failed",
         done: true,

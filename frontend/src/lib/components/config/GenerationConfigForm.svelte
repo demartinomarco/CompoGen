@@ -16,6 +16,7 @@
     agenticThinking,
     coerceConfig,
     controlStates,
+    defaultMaxTokens,
     findModel,
     generationModels,
     type GenerationConfig,
@@ -103,8 +104,18 @@
   /** Applies a change, then the constraint coercions; reports what was adjusted. */
   function update(mutate: (draft: GenerationConfig) => void) {
     const draft = structuredClone($state.snapshot(config)) as GenerationConfig;
+    const previousDefault = defaultMaxTokens(draft, caps);
     mutate(draft);
+    // G12: the max-tokens prefill follows the default cap (model, CoT, agent thinking) while it
+    // still holds the previous default or is unset; values the user typed are kept (coerceConfig
+    // clamps them to the context).
+    const followsDefault =
+      draft.decoding.max_tokens == null ||
+      draft.decoding.max_tokens === previousDefault;
+    if (followsDefault) draft.decoding.max_tokens = null;
     const result = coerceConfig(draft, caps);
+    if (followsDefault)
+      result.config.decoding.max_tokens = defaultMaxTokens(result.config, caps);
     config = result.config;
     notes = result.adjustments.filter(
       (a) => a.rule !== "few_shot_selection_follows_rag",
@@ -115,16 +126,6 @@
     const [host, name] = value.split("::");
     const m = findModel(caps, host, name);
     update((d) => {
-      // G7: the max_tokens prefill is the selected model's context size. On a model
-      // switch, re-derive it while it still holds the previous default (or is unset) —
-      // models without a reported context get the empty (server-default) field. Values
-      // the user set themselves are kept; coerceConfig still clamps them to the new
-      // context when one is reported.
-      const oldCtx =
-        findModel(caps, d.model.host, d.model.model)?.context_size ?? null;
-      if (d.decoding.max_tokens == null || d.decoding.max_tokens === oldCtx) {
-        d.decoding.max_tokens = m?.context_size ?? null;
-      }
       d.model = {
         host: (m?.model_host ?? host) as typeof d.model.host,
         model: name,

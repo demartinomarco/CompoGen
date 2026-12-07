@@ -152,6 +152,7 @@ data: {"type": "<type>", "data": {...}}
 | type | data |
 |---|---|
 | `status` | `stage`: `resolved` (`config`, `adjustments`, `excluded_item_ids`), `examples` (`examples`, `excluded_item_ids`), `prompt` (`messages`, `prompt_text`) or `generating`; plus `message` |
+| `delta` | `channel` (`thinking` / `output`), `content`: text as the model generates it, coalesced (≤ 1 event per 0.1 s per channel). A live preview only: the `thinking` / `output` events and the `record` that follow are authoritative. Direct llama.cpp chat generations only (`LlamaServerClient(stream_tokens=True)`, on in the services); closing the stream closes the model request, so llama-server stops generating |
 | `thinking` | `content`, `kind?`, `timestamp?` |
 | `tool_call` | `content: {id, name, parameters}`, `kind?`, `timestamp?` |
 | `tool_result` | `content: {callId, name, success, response}`, `kind?`, `timestamp?`; with the MCP tools `response` is structured: `kind` = `search_results` (`hits`), `evaluation` (`results`) or `metrics` (see `m4_mcp.md`) |

@@ -51,6 +51,7 @@ function completedGen(diagram = "@startuml\n[A]\n@enduml"): GenerationState {
     tokenUsage: null,
     stopReason: null,
     outputRule: null,
+    live: { thinking: "", output: "" },
     error: "",
     status: "Done",
     done: true,

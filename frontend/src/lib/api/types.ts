@@ -875,7 +875,10 @@ export interface components {
             temperature?: number | null;
             /** Top K */
             top_k?: number | null;
-            /** Max Tokens */
+            /**
+             * Max Tokens
+             * @description Output token cap. Unset: DEFAULT_MAX_TOKENS (DEFAULT_MAX_TOKENS_THINKING with CoT or agent thinking) for llama.cpp models, within the context size.
+             */
             max_tokens?: number | null;
             /**
              * Seed
@@ -1372,6 +1375,16 @@ export interface components {
              * @default 16
              */
             agentic_max_iterations_max: number;
+            /**
+             * Default Max Tokens
+             * @default 4096
+             */
+            default_max_tokens: number;
+            /**
+             * Default Max Tokens Thinking
+             * @default 16384
+             */
+            default_max_tokens_thinking: number;
         };
         /**
          * LoginResponse

@@ -220,3 +220,43 @@ describe("run isolation (G9/G10)", () => {
     expect(failed.diagram).toBe("");
   });
 });
+
+describe("delta events (G13)", () => {
+  it("accumulate a live preview that the authoritative events clear", () => {
+    let s = createGenerationState();
+    s = applyEvent(s, {
+      type: "delta",
+      data: { channel: "thinking", content: "Two " },
+    });
+    s = applyEvent(s, {
+      type: "delta",
+      data: { channel: "thinking", content: "parts." },
+    });
+    s = applyEvent(s, {
+      type: "delta",
+      data: { channel: "output", content: "```plantuml" },
+    });
+    expect(s.live).toEqual({ thinking: "Two parts.", output: "```plantuml" });
+    expect(s.status).toBe("Writing the diagram");
+    expect(s.steps).toEqual([]); // a preview only, not part of the trace
+
+    s = applyEvent(s, { type: "thinking", data: { content: "Two parts." } });
+    expect(s.live).toEqual({ thinking: "", output: "```plantuml" });
+    expect(s.steps).toHaveLength(1);
+
+    s = applyEvent(s, {
+      type: "output",
+      data: { content: "```plantuml\n@startuml\n@enduml\n```", final: true },
+    });
+    expect(s.live).toEqual({ thinking: "", output: "" });
+  });
+
+  it("is cleared by an error", () => {
+    let s = applyEvent(createGenerationState(), {
+      type: "delta",
+      data: { channel: "output", content: "x" },
+    });
+    s = applyEvent(s, { type: "error", data: { message: "boom" } });
+    expect(s.live).toEqual({ thinking: "", output: "" });
+  });
+});

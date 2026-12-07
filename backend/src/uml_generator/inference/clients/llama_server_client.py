@@ -10,8 +10,10 @@ import json
 import os
 import re
 import threading
+import time
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 from openai import OpenAI
@@ -38,13 +40,16 @@ from uml_generator.inference.clients.agentic_tools import (
     token_usage_from_chat_completion,
 )
 from uml_generator.inference.clients.base import InferenceClient
-from uml_generator.inference.output_selection import SelectedOutput
+from uml_generator.inference.output_selection import SelectedOutput, select_generation_output
 from uml_generator.inference.streaming import (
     collect_generation_stream,
     metadata_event,
     output_event,
     step_event,
 )
+
+# G13: token deltas are coalesced into one `delta` event at most every this many seconds.
+DELTA_FLUSH_SECONDS = 0.1
 
 if TYPE_CHECKING:
     # Only the replication CLI passes a manager; services use the external mode.
@@ -83,6 +88,7 @@ class LlamaServerClient(InferenceClient):
         parse_tool_calls: bool = True,
         reasoning_format: str | None = "deepseek",
         server_manager: LlamaServerManager | None = None,
+        stream_tokens: bool = False,
     ) -> None:
         """Initialize the LlamaServerClient.
 
@@ -97,6 +103,10 @@ class LlamaServerClient(InferenceClient):
             parse_tool_calls: Whether to let the server parse tool calls.
             reasoning_format: The format for reasoning (e.g., 'deepseek').
             server_manager: Manager to handle the llama-server process lifecycle.
+            stream_tokens: Stream chat generations token by token in ``stream_generate`` (``delta``
+                events; closing the stream aborts the request, so llama-server stops generating).
+                Off by default: the ICSA runs use ``generate`` and the inherited, blocking
+                ``stream_generate``; the services switch it on.
         """
         self._base_url = base_url.rstrip("/")
         self._active_base_url = self._base_url
@@ -112,6 +122,7 @@ class LlamaServerClient(InferenceClient):
         self._preserve_thinking = preserve_thinking
         self._parse_tool_calls = parse_tool_calls
         self._reasoning_format = reasoning_format
+        self._stream_tokens = stream_tokens
         # Per thread: the services share one client across concurrent requests.
         self._local = threading.local()
 
@@ -196,6 +207,87 @@ class LlamaServerClient(InferenceClient):
                 raw_finish_reason=choice.finish_reason,
             ),
         )
+
+    def stream_generate(
+        self,
+        config: ModelConfig,
+        request: PromptRequest,
+    ) -> Iterator[GenerationStreamEvent]:
+        """Streams a chat generation token by token (G13) when ``stream_tokens`` is on.
+
+        Yields ``delta`` events (``{"channel": "thinking" | "output", "content": str}``, coalesced)
+        while the model generates, then exactly what the blocking implementation yields: the
+        thinking events, the final ``output`` and ``metadata``. Closing the generator early closes
+        the HTTP response, which makes llama-server stop the generation (G14). Text completions
+        and ``stream_tokens=False`` use the blocking path.
+        """
+        if not self._stream_tokens or request.messages is None:
+            yield from super().stream_generate(config, request)
+            return
+
+        client = self._client_for_config(config)
+        stream = client.chat.completions.create(
+            model=self._model_name(config),
+            messages=self._messages_from_request(request),
+            stream=True,
+            stream_options={"include_usage": True},
+            **self._generation_kwargs(config),
+        )
+        content: list[str] = []
+        reasoning: list[str] = []
+        pending: dict[str, list[str]] = {"thinking": [], "output": []}
+        finish_reason: str | None = None
+        usage: Any = None
+        served = SimpleNamespace(model=None, system_fingerprint=None)
+        last_flush = time.monotonic()
+
+        def flush() -> Iterator[GenerationStreamEvent]:
+            for channel, parts in pending.items():
+                if parts:
+                    yield GenerationStreamEvent(type="delta", data={"channel": channel, "content": "".join(parts)})
+                    parts.clear()
+
+        try:
+            for chunk in stream:
+                served.model = getattr(chunk, "model", None) or served.model
+                served.system_fingerprint = getattr(chunk, "system_fingerprint", None) or served.system_fingerprint
+                if getattr(chunk, "usage", None) is not None:
+                    usage = chunk.usage
+                for choice in getattr(chunk, "choices", None) or []:
+                    delta = choice.delta
+                    thought = _delta_reasoning(delta)
+                    if thought:
+                        reasoning.append(thought)
+                        pending["thinking"].append(thought)
+                    text = getattr(delta, "content", None)
+                    if text:
+                        content.append(text)
+                        pending["output"].append(text)
+                    if choice.finish_reason:
+                        finish_reason = choice.finish_reason
+                now = time.monotonic()
+                if now - last_flush >= DELTA_FLUSH_SECONDS:
+                    last_flush = now
+                    yield from flush()
+            yield from flush()
+        finally:
+            stream.close()  # also on GeneratorExit: drops the connection, llama-server aborts (G14)
+
+        info = self._record_generation_info(config, served, endpoint="chat/completions")
+        message = SimpleNamespace(content="".join(content), reasoning_content="".join(reasoning) or None,
+                                  model_extra={})
+        metadata = GenerationMetadata(
+            stop_reason=normalize_chat_finish_reason(finish_reason),
+            token_usage=token_usage_from_chat_completion(SimpleNamespace(usage=usage)),
+            raw_finish_reason=finish_reason,
+        )
+        for thought in self._extract_thinking(message):
+            yield GenerationStreamEvent(type="thinking", data={"content": thought})
+        selected = select_generation_output(
+            final_text=self._assistant_output_text(message), stop_reason=metadata.stop_reason,
+        )
+        yield output_event(selected, result=True)
+        yield metadata_event(metadata, generation_info=info)
 
     def _generate_text_completion(
         self,
@@ -741,3 +833,15 @@ class LlamaServerClient(InferenceClient):
                 "arguments": tool_call.function.arguments,
             },
         }
+
+
+def _delta_reasoning(delta: Any) -> str | None:
+    """Reasoning text of a streamed chat delta (llama-server: ``reasoning_content``)."""
+    value = getattr(delta, "reasoning_content", None)
+    if value:
+        return str(value)
+    extra = getattr(delta, "model_extra", None) or {}
+    for key in ("reasoning_content", "reasoning", "thinking"):
+        if extra.get(key):
+            return str(extra[key])
+    return None

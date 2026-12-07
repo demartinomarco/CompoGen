@@ -45,7 +45,7 @@ export function normalizeConfig(
 ): GenerationConfig {
   const d = defaultGenerationConfig(caps);
   const p: Partial<PromptingConfig> = request.prompting ?? {};
-  return {
+  const config: GenerationConfig = {
     model: request.model ?? d.model,
     prompting: {
       ...d.prompting,
@@ -61,9 +61,13 @@ export function normalizeConfig(
       // G7: null means "not set" for the two fields with a concrete UI default — fill the
       // default instead of the stored null, so saved configs show the effective values too.
       temperature: request.decoding?.temperature ?? d.decoding.temperature,
-      max_tokens: request.decoding?.max_tokens ?? d.decoding.max_tokens,
+      max_tokens: request.decoding?.max_tokens ?? null,
     },
   };
+  // G12: the default cap depends on the config's own model and thinking.
+  if (config.decoding.max_tokens == null)
+    config.decoding.max_tokens = defaultMaxTokens(config, caps);
+  return config;
 }
 
 export type FieldState = { disabled: boolean; reason?: string; rule?: string };
@@ -176,15 +180,16 @@ export function defaultGenerationConfig(
     },
     // G7: the Decoding inputs are prefilled with the effective defaults so they are visible and
     // editable. temperature 0 is the client baseline (the llama.cpp client always sends 0.0 when
-    // the request carries none); the server default for max tokens is unlimited (n_predict -1),
-    // so the effective cap is the model's context size (null when the model reports none).
+    // the request carries none). G12: max tokens is the backend's default output cap
+    // (default_max_tokens, within the context size), no longer the whole context.
     decoding: {
       temperature: 0,
       top_k: null,
-      max_tokens: model?.context_size ?? null,
+      max_tokens: null,
       seed: 0,
     },
   };
+  config.decoding.max_tokens = defaultMaxTokens(config, caps);
   return config;
 }
 
@@ -489,6 +494,25 @@ function excludePromptingForAgentic(
     );
     setting.enabled = false;
   }
+}
+
+/**
+ * G12: the output cap the backend applies when `decoding.max_tokens` is unset (llama.cpp models
+ * only; API models ignore it, so null): default_max_tokens, or default_max_tokens_thinking with
+ * CoT or agent thinking, within the model's context size.
+ */
+export function defaultMaxTokens(
+  config: GenerationConfig,
+  caps: CapabilitiesResponse | null | undefined,
+): number | null {
+  const model = findModel(caps, config.model.host, config.model.model);
+  if (!model || model.model_host !== "llamacpp") return null;
+  const thinking =
+    config.prompting.cot.enabled || agenticThinking(config, model);
+  const cap = thinking
+    ? (caps?.limits?.default_max_tokens_thinking ?? 16384)
+    : (caps?.limits?.default_max_tokens ?? 4096);
+  return model.context_size ? Math.min(cap, model.context_size) : cap;
 }
 
 /** Whether the agent thinks between tool calls: `agentic.thinking`, or the model's support. */

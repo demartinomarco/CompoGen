@@ -16,6 +16,7 @@ import { browser } from "$app/environment";
 import { goto } from "$app/navigation";
 import {
   coerceConfig,
+  defaultMaxTokens,
   defaultGenerationConfig,
   findModel,
   normalizeConfig,
@@ -152,7 +153,15 @@ class GenerateState {
           normalizeConfig(JSON.parse(saved), caps),
           caps,
         ).config;
-        if (findModel(caps, config.model.host, config.model.model)) {
+        const model = findModel(caps, config.model.host, config.model.model);
+        if (model) {
+          // G12: configs saved before the default output cap carry the old prefill (the whole
+          // context); move them to the cap.
+          if (
+            model.context_size != null &&
+            config.decoding.max_tokens === model.context_size
+          )
+            config.decoding.max_tokens = defaultMaxTokens(config, caps);
           this.config = config;
         }
       }

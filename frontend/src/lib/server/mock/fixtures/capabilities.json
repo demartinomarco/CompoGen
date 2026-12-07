@@ -268,7 +268,7 @@
   "source": "overlay",
   "endpoint_configured": false,
   "endpoint_reachable": null,
-  "fetched_at": "2026-12-07T13:51:44.430863Z",
+  "fetched_at": "2026-12-07T14:06:27.270787Z",
   "ttl_seconds": 300.0,
   "excluded_models": [],
   "message": "Mock catalog (static overlay)."
@@ -526,7 +526,9 @@
   "few_shot_k_max": 3,
   "rag_k_min": 1,
   "rag_k_max": 5,
-  "agentic_max_iterations_max": 16
+  "agentic_max_iterations_max": 16,
+  "default_max_tokens": 4096,
+  "default_max_tokens_thinking": 16384
  },
  "search_modes": [
   {

@@ -158,6 +158,7 @@ class GenerationService:
                 parse_tool_calls=True,
                 reasoning_format="deepseek",
                 request_timeout=None,
+                stream_tokens=True,  # G13/G14: token deltas, and an abort stops the model
             )
         else:
             logger.warning(

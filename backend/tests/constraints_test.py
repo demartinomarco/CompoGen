@@ -411,3 +411,31 @@ def test_capabilities_rules_include_agentic_rules(catalog: ModelCatalog) -> None
     kinds = {r["id"]: r["kind"] for r in body["rules"]}
     assert kinds["agentic_excludes_prompting"] == "coercion"
     assert kinds["agentic_thinking_requires_thinking"] == "violation"
+
+
+# --- G12: default output cap ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("overrides", "expected"),
+    [
+        ({}, 4096),
+        ({"prompting": {"cot": {"enabled": True}}}, 16384),
+        ({"agentic": {"enabled": True}}, 16384),  # QWEN thinks between tool calls
+        ({"agentic": {"enabled": True, "thinking": False}}, 4096),
+        ({"decoding": {"max_tokens": 1000}}, 1000),  # explicit values are kept
+    ],
+)
+def test_default_max_tokens(catalog: ModelCatalog, overrides, expected) -> None:
+    resolved, adjustments = validate_or_raise(make_request(**overrides), catalog)
+    assert resolved.decoding.max_tokens == expected
+    assert not [a for a in adjustments if a.field == "decoding.max_tokens"]  # silent default
+
+
+def test_default_max_tokens_is_capped_by_the_context_and_llamacpp_only(catalog: ModelCatalog) -> None:
+    from uml_generator.domains.constraints import default_max_tokens
+
+    assert default_max_tokens(thinking=True, context_size=8192) == 8192
+    assert default_max_tokens(thinking=False, context_size=None) == 4096
+    resolved, _ = validate_or_raise(make_request(GPT), catalog)
+    assert resolved.decoding.max_tokens is None

@@ -4,6 +4,7 @@ import type { CapabilitiesResponse } from "$lib/api/schema";
 import {
   agenticThinking,
   coerceConfig,
+  defaultMaxTokens,
   controlStates,
   defaultGenerationConfig,
   normalizeConfig,
@@ -82,8 +83,8 @@ describe("defaults", () => {
   it("prefills decoding with the effective defaults (G7)", () => {
     const c = defaultGenerationConfig(caps);
     expect(c.decoding.temperature).toBe(0); // the client's greedy baseline
-    const m = caps.models.find((x) => x.model === "qwen3.5-9b")!;
-    expect(c.decoding.max_tokens).toBe(m.context_size); // server default is unlimited
+    // G12: the backend's default output cap (no thinking), not the whole context.
+    expect(c.decoding.max_tokens).toBe(caps.limits!.default_max_tokens);
   });
 });
 
@@ -277,8 +278,7 @@ describe("normalizeConfig", () => {
       caps,
     );
     expect(n.decoding.temperature).toBe(0);
-    const m = caps.models.find((x) => x.model === "qwen3.5-9b")!;
-    expect(n.decoding.max_tokens).toBe(m.context_size);
+    expect(n.decoding.max_tokens).toBe(caps.limits!.default_max_tokens);
   });
 });
 
@@ -417,5 +417,46 @@ describe("agentic mode (G4+G5)", () => {
         pt,
       ),
     ).toBe(false);
+  });
+});
+
+describe("default output cap (G12)", () => {
+  const limits = caps.limits!;
+
+  it("is higher with CoT or agent thinking, within the context", () => {
+    const plain = config(() => {});
+    expect(defaultMaxTokens(plain, caps)).toBe(limits.default_max_tokens);
+    const cot = config((c) => {
+      c.prompting.gcd = false;
+      c.prompting.cot.enabled = true;
+    });
+    const m = caps.models.find((x) => x.model === "qwen3.5-9b")!;
+    expect(defaultMaxTokens(cot, caps)).toBe(
+      Math.min(limits.default_max_tokens_thinking!, m.context_size ?? Infinity),
+    );
+    const agent = config((c) => (c.agentic.enabled = true));
+    expect(defaultMaxTokens(agent, caps)).toBe(defaultMaxTokens(cot, caps));
+  });
+
+  it("is null for API models (the backend does not apply it)", () => {
+    expect(
+      defaultMaxTokens(
+        config(() => {}, "gemini-x"),
+        caps,
+      ),
+    ).toBeNull();
+  });
+
+  it("normalizeConfig derives it from the config's own model and thinking", () => {
+    const n = normalizeConfig(
+      {
+        model: { host: "llamacpp", model: "qwen3.5-9b", location: null },
+        prompting: { cot: { enabled: true } } as never,
+        decoding: { max_tokens: null, seed: 0 },
+      },
+      caps,
+    );
+    expect(n.decoding.max_tokens).toBe(defaultMaxTokens(n, caps));
+    expect(n.decoding.max_tokens).toBeGreaterThan(limits.default_max_tokens!);
   });
 });

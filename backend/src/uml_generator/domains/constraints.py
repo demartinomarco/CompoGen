@@ -24,6 +24,8 @@ from uml_generator.domains.contracts.agent import (
 from uml_generator.domains.contracts.common import ContractModel
 from uml_generator.domains.contracts.generation import (
     AGENTIC_MAX_ITERATIONS_MAX,
+    DEFAULT_MAX_TOKENS,
+    DEFAULT_MAX_TOKENS_THINKING,
     FEW_SHOT_K_MAX,
     FEW_SHOT_K_MIN,
     RAG_K_MAX,
@@ -346,6 +348,13 @@ def resolve_and_validate(
             f"max_tokens={max_tokens} exceeds the context size {caps.context_size}.",
         ))
 
+    # --- G12: default output cap (silent default, llama.cpp only) -----------------------------------
+    if max_tokens is None and model.host == ModelHost.LLAMACPP:
+        resolved.decoding.max_tokens = default_max_tokens(
+            thinking=p.cot.enabled or (agentic and bool(resolved.agentic.thinking)),
+            context_size=caps.context_size,
+        )
+
     # --- coercions: few-shot / RAG / CoT -----------------------------------------------------------
     fs, rag = p.few_shot, p.rag
     if rag.enabled and p.cot.enabled and not fs.enabled:
@@ -389,6 +398,12 @@ def resolve_and_validate(
     return resolved, issues
 
 
+def default_max_tokens(*, thinking: bool, context_size: int | None) -> int:
+    """The output cap used when a llama.cpp request sets none (G12)."""
+    cap = DEFAULT_MAX_TOKENS_THINKING if thinking else DEFAULT_MAX_TOKENS
+    return min(cap, context_size) if context_size else cap
+
+
 def validate_or_raise(
     request: GenerationRequest,
     capabilities: ModelCapabilities | ModelCatalog,
@@ -412,6 +427,8 @@ class Limits(ContractModel):
     rag_k_min: int = RAG_K_MIN
     rag_k_max: int = RAG_K_MAX
     agentic_max_iterations_max: int = AGENTIC_MAX_ITERATIONS_MAX
+    default_max_tokens: int = DEFAULT_MAX_TOKENS
+    default_max_tokens_thinking: int = DEFAULT_MAX_TOKENS_THINKING
 
 
 class CapabilitiesResponse(ContractModel):

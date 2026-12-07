@@ -48,6 +48,8 @@ from uml_generator.domains.contracts.generation import (
     StatusStage,
     SuggestNameRequest,
     ThinkingData,
+    DeltaData,
+    DeltaEvent,
     ThinkingEvent,
     ThinkingStep,
     Timings,
@@ -484,6 +486,9 @@ class GenerationEngine:
     @staticmethod
     def _convert(event: GenerationStreamEvent) -> GenerationEvent | None:
         data = event.data
+        if event.type == "delta":
+            channel = "thinking" if data.get("channel") == "thinking" else "output"
+            return DeltaEvent(data=DeltaData(channel=channel, content=str(data.get("content") or "")))
         if event.type == "thinking":
             return ThinkingEvent(data=ThinkingData(
                 content=str(data.get("content") or ""),
