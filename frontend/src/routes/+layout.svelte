@@ -15,11 +15,14 @@
   // themselves); Generate at lg (its two panes scroll inside themselves, and
   // the inline settings panel must not size the row — C17). Other pages keep
   // the content-sized column (min-h-dvh) and scroll as one page.
+  // overflow-clip, not overflow-hidden: hidden creates a scroll box that can
+  // hold a scroll offset (Firefox did — C18), shifting the pinned content up
+  // and exposing a body-colored band below; clip cuts without a scroll box.
   const pinned = $derived(
     page.url.pathname.startsWith("/evaluate")
-      ? "xl:h-dvh xl:overflow-hidden"
+      ? "xl:h-dvh xl:overflow-clip"
       : page.url.pathname.startsWith("/generate")
-        ? "lg:h-dvh lg:overflow-hidden"
+        ? "lg:h-dvh lg:overflow-clip"
         : "",
   );
 
