@@ -164,7 +164,8 @@ def test_rag_only_record(client) -> None:
         client.post("/v1/generate", json=payload(rag={"enabled": True, "k": 3, "mode": "lexical"})).json()
     )
     assert [e.role for e in record.examples] == ["rag"] * 3
-    assert [m["role"] for m in record.rendered_prompt.messages] == ["system", "user"]
+    # RAG alone uses the few-shot layout: one user/assistant turn per retrieved example
+    assert [m["role"] for m in record.rendered_prompt.messages] == ["system"] + ["user", "assistant"] * 3 + ["user"]
 
 
 def test_free_text_paste_of_a_dataset_spec_excludes_it(client) -> None:

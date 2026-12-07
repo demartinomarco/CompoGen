@@ -24,16 +24,19 @@ are unchanged.
 |---|---|---|---|
 | Few-shot | `StaticFewShotSelector` (ICSA random, same dataset) | user/assistant turns | blocks (ICSA) |
 | CoT | none | the system prompt adds "At the end of your reasoning, state explicitly the final diagram…" (not repeated in agentic mode); native thinking via `chat_template_kwargs.enable_thinking` | rejected (`cot_requires_chat`, 422) |
-| RAG | `ExampleRetriever` top `rag.k` (lexical/semantic) | **one** user message: reference block ("These are reference systems similar to…"), then the target spec; no assistant turns | reference block before the target block |
+| RAG | `ExampleRetriever` top `rag.k` (lexical/semantic) | user/assistant turns, same as Few-shot + RAG (byte-identical with the same k) | blocks |
 | Few-shot + CoT | random | **system message** examples block (in the first user message when there is no system prompt) | n/a |
 | Few-shot + RAG | `RetrievalFewShotSelector`, **few-shot k** examples | user/assistant turns | blocks |
 | Few-shot + RAG + CoT | `RetrievalFewShotSelector` | system message | n/a |
 | RAG + CoT | `ExampleReference` top `rag.k` (lexical/semantic) | system message, same as Few-shot + CoT (byte-identical to Few-shot + RAG + CoT with the same k); few-shot stays off | n/a |
 
 The layout follows the prompting technique, not how the examples were picked: without CoT, few-shot
-examples are user/assistant turns (RAG alone keeps its reference block); with CoT, examples without a
+examples are user/assistant turns (blocks in the text format); with CoT, examples without a
 reasoning trace are compacted into the system message (an example answer without reasoning would
-contradict the reasoning expected for the target), whether they come from few-shot or RAG.
+contradict the reasoning expected for the target), whether they come from few-shot or RAG. Until
+2026-12-07 RAG alone used a separate layout (one user message with a "These are reference systems
+similar to…" block before the spec); the `reference_systems` macro and the `rag_examples` template
+variable are still in the templates but always empty.
 
 Agentic mode (M4) is not a row of this matrix: it **replaces** few-shot, RAG and CoT (see below).
 

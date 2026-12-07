@@ -74,21 +74,29 @@ def _reminder() -> str:
 
 
 @pytest.mark.parametrize("system", [True, False])
-def test_rag_puts_reference_systems_in_one_user_message_before_the_spec(system: bool) -> None:
+def test_rag_puts_the_retrieved_examples_in_user_assistant_turns(system: bool) -> None:
+    """RAG alone uses the few-shot layout: one user/assistant turn per retrieved example."""
     prepared = prepare(case("rag", system=system))
-    assert roles(prepared) == (["system", "user"] if system else ["user"])
-    user = prepared.request.messages[-1].content
-    spec = prepared.dataset_item.specification_text
-    assert user.index(REFERENCE_INTRO) < user.index("## Reference system 2") < user.rindex(spec)
-    assert user.endswith(spec)
+    assert roles(prepared) == (["system"] if system else []) + ["user", "assistant"] * RAG_K + ["user"]
+    assert REFERENCE_INTRO not in prepared.request.messages[-1].content
     assert len(prepared.rag_examples) == RAG_K and prepared.few_shot_examples == []
     assert all(e.selector == "lexical" and e.score is not None for e in prepared.rag_examples)
     assert SOURCE_ITEM_ID not in {e.item_id for e in prepared.rag_examples}
 
 
-def test_rag_text_prompt_has_the_reference_block_before_the_target() -> None:
+@pytest.mark.parametrize(("prompt_format", "system"), [(PromptFormat.CHAT, True), (PromptFormat.CHAT, False),
+                                                       (PromptFormat.TEXT, False)])
+def test_rag_renders_like_few_shot_rag_with_the_same_k(prompt_format, system) -> None:
+    assert RAG_K == FEW_SHOT_K
+    rag = prepare(case("rag", prompt_format, system)).request
+    fs_rag = prepare(case("fs_rag", prompt_format, system)).request
+    assert (rag.messages, rag.prompt_text) == (fs_rag.messages, fs_rag.prompt_text)
+
+
+def test_rag_text_prompt_has_the_examples_as_blocks_before_the_target() -> None:
     prompt = prepare(case("rag", PromptFormat.TEXT, False)).request.prompt_text
-    assert prompt.index(REFERENCE_INTRO) < prompt.index("## System ID 1")
+    assert REFERENCE_INTRO not in prompt
+    assert prompt.index("## System ID 1") < prompt.index(f"## System ID {RAG_K + 1}")
     assert prompt.endswith("```plantuml")
 
 
@@ -214,9 +222,3 @@ def test_rag_cot_uses_the_few_shot_cot_layout_with_rag_selected_examples() -> No
     assert [e.item_id for e in prepared.rag_examples] == [e.item_id for e in fs_rag_cot.few_shot_examples]
     assert "These are reference systems" not in prepared.request.messages[-1].content
     assert prepared.request.messages == fs_rag_cot.request.messages
-
-
-def test_rag_without_cot_keeps_the_reference_block() -> None:
-    prepared = prepare(case("rag"))
-    assert not prepared.examples_in_system
-    assert roles(prepared) == ["system", "user"]

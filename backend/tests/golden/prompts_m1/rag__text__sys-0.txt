@@ -1,7 +1,7 @@
 # Component Diagram Generation
 
-The following is an example of *component diagram* written starting from *informal specifications* expressed in *natural language*.
-The diagram, written using the *PlantUML* standard, should represent the architectural view of the software system described in the specifications.
+The following are examples of *component diagrams* written starting from *informal specifications* expressed in *natural language*.
+The diagrams, written using the *PlantUML* standard, should represent the architectural view of the software systems described in the specifications.
 
 Each UML component diagram must follow these guidelines:
 1. **Scope:** Produce a set of *component to interface* relationships.
@@ -19,16 +19,14 @@ Each UML component diagram must follow these guidelines:
 
 ---
 
-These are reference systems similar to the one you will design. Use them only as reference material: they show the expected notation and level of detail, but the system you have to design is different and its diagram must follow its own specifications.
-
-## Reference system 1
+## System ID 1
 
 ### Specifications
 
 For a large course like Software Engineering 2 (with multiple instructors) we are asking you to design the PubCoReader tool. It allows groups of students to read (or watch – for simplicity, in the following the two terms are used as synonyms) and annotate publications (books, papers, reports, videos…) in a collaborative way. PubCoReader should support the creation of multiple groups of readers and the parallel independent reading of the same publication or of different publications.
 For instance, at a certain point in time, we can observe the following scenario, where three groups of students are using the system. Group 1 is studying the book titled “Software Architectures” and is currently annotating Chapter 2 by complementing the book content with a picture from the lecture slides and some textual notes. Each group member sees the identity of the group mate that has added an annotation of any kind to the book, as well as the exact position where the annotation has been added. Group 2 is watching the video of the latest lecture. The group members are discussing through the chat implemented as part of PubCoReader a point that is not clear to any of them and add the following annotation to the specific point under discussion “@professor: please help us understand this point”. Group 3 has run the “translate to audio” feature on a certain paper and is currently listening to the generated audio. Each time a group member stops the audio and inserts an annotation, this is associated with the corresponding part of text in the original paper. Two professors are monitoring the students’ activities. One of them notices the @professor message and temporarily joins the corresponding group to discuss the misunderstanding with them.
 
-### Component diagram
+### Diagram
 
 ```plantuml
 @startuml
@@ -59,7 +57,7 @@ For instance, at a certain point in time, we can observe the following scenario,
 @enduml
 ```
 
-## Reference system 2
+## System ID 2
 
 ### Specifications
 
@@ -71,7 +69,7 @@ The application must include a recommendation capability that provides users wit
 The system must maintain awareness of its distributed components and their availability, ensuring that requests can be routed to appropriate service instances. Each component must be able to register its presence and periodically confirm its availability, allowing the system to detect failures and adjust accordingly. The application must provide visibility into the current state of its components, enabling monitoring of service instances and their distribution.
 Overall, the application is expected to provide a responsive and scalable e-commerce experience, integrating secure authentication, efficient data access, dynamic content delivery, and personalized recommendations, while operating reliably in a distributed environment where multiple services collaborate to fulfill user requests.
 
-### Component diagram
+### Diagram
 
 ```plantuml
 @startuml
@@ -101,11 +99,7 @@ Overall, the application is expected to provide a responsive and scalable e-comm
 @enduml
 ```
 
----
-
-Design the component diagram of the following system.
-
-## System ID 1
+## System ID 3
 
 ### Specifications
 

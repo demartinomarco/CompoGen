@@ -71,7 +71,7 @@ class PreparedPrompt:
         request: The prompt request sent to the model.
         dataset_item: The target item (an ad-hoc item for free text, see ``free_text_item``).
         few_shot_examples: Examples placed as turns/blocks or in the system message.
-        rag_examples: Reference systems of the RAG block (RAG without few-shot).
+        rag_examples: The examples retrieved by RAG without few-shot (rendered as examples).
         examples_in_system: Whether the examples went into the system message (FS + CoT, RAG + CoT).
         excluded_item_ids: Items excluded from example selection (target item + leak filter).
         retrieval_ms: Time spent selecting examples.
@@ -318,10 +318,11 @@ class GenerationExecutor:
         retrieval_ms = int((time.perf_counter() - started) * 1000)
 
         cot = bool(options is not None and options.cot)
-        # Under CoT, examples without a reasoning trace are compacted into the system message (an
-        # example answer without reasoning would contradict the reasoning expected for the target).
-        # The layout is the same whichever way the examples were picked: few-shot (random or
-        # similarity) or RAG alone, so RAG + CoT renders like Few-shot + RAG + CoT with k = rag.k.
+        # The layout follows the prompting technique, not how the examples were picked (few-shot
+        # random or similarity, or RAG alone): without CoT they are user/assistant turns (blocks in
+        # the text format); under CoT, examples without a reasoning trace are compacted into the
+        # system message (an example answer without reasoning would contradict the reasoning
+        # expected for the target). So RAG alone renders like Few-shot + RAG with k = rag.k.
         examples = few_shot_examples or rag_examples
         examples_in_system = (
             cot
@@ -329,13 +330,12 @@ class GenerationExecutor:
             and bool(examples)
             and not any(example.reasoning for example in examples)
         )
-        rag_in_system = examples_in_system and not few_shot_examples
 
         if examples_in_system:
             prompt_data: list[dict[str, Any]] = []
             system_examples = [_sample(i + 1, e) for i, e in enumerate(examples)]
         else:
-            prompt_data = [_sample(i + 1, e) for i, e in enumerate(few_shot_examples)]
+            prompt_data = [_sample(i + 1, e) for i, e in enumerate(examples)]
             system_examples = []
 
         prompt_data.append(
@@ -349,9 +349,9 @@ class GenerationExecutor:
         variables: dict[str, Any] = {"data": prompt_data, **self._extra_prompt_variables(config)}
         if options is not None:
             variables["cot"] = cot
-            variables["rag_examples"] = (
-                [] if rag_in_system else [_sample(i + 1, e) for i, e in enumerate(rag_examples)]
-            )
+            # The templates' reference-systems block (`rag_examples`) is no longer used: RAG examples
+            # are rendered as examples (above). Kept empty so the templates stay unchanged.
+            variables["rag_examples"] = []
             variables["examples_in_system"] = system_examples
 
         print("Building prompt")
