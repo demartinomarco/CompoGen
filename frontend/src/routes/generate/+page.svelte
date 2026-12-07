@@ -37,7 +37,6 @@
   untrack(() => generateState.init(data.capabilities));
 
   const violations = $derived(generateState.violations());
-  const model = $derived(generateState.model());
   const canGenerate = $derived(generateState.canGenerate());
   const hasResult = $derived(generateState.hasResult());
   const config = $derived(generateState.config!);
@@ -197,18 +196,11 @@
               {#each violations as v, i (i)}<li>{v.message}</li>{/each}
             </ul>
           {/if}
-          <p class="mt-2 text-xs text-muted-foreground">
-            {model?.name ?? config.model.model}
-            {#if config.prompting.few_shot.enabled}· few-shot k={config
-                .prompting.few_shot.k} ({config.prompting.few_shot
-                .selection}){/if}
-            {#if config.prompting.rag.enabled}· RAG {config.prompting.rag
-                .mode}{/if}
-            {#if config.prompting.cot.enabled}· CoT{/if}
-            {#if config.prompting.gcd}· GCD{/if}
-            {#if config.agentic.enabled}· agentic ≤{config.agentic
-                .max_iterations}{/if}
-          </p>
+          <!-- G16: the run-summary line ("model · few-shot · GCD …") used to
+               sit here. It duplicated the settings panel and raised the
+               textarea's bottom edge with no Output-pane counterpart (the
+               bottom half of C11's asymmetry). The violations list above is
+               the only thing that belongs under the field. -->
         </div>
       </section>
 
