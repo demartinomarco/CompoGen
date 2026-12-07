@@ -39,7 +39,6 @@
   const violations = $derived(generateState.violations());
   const canGenerate = $derived(generateState.canGenerate());
   const hasResult = $derived(generateState.hasResult());
-  const config = $derived(generateState.config!);
   /** Examples used / excluded by the last run, shown in the config panel (G2). */
   const runInfo = $derived({
     excludedItemIds: generateState.gen.excludedItemIds,
