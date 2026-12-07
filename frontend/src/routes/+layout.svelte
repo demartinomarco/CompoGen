@@ -39,7 +39,13 @@
   <title>CompoGen</title>
 </svelte:head>
 <ModeWatcher />
-<Toaster position="top-center" closeButton />
+<!-- C5: below the sticky navbar (h-14 = 3.5rem) so toasts never cover the navigation. -->
+<Toaster
+  position="top-center"
+  closeButton
+  offset={{ top: "4rem" }}
+  mobileOffset={{ top: "4rem" }}
+/>
 <Tooltip.Provider delayDuration={250}>
   <div class="flex min-h-dvh flex-col {pinned}">
     <Navbar session={data.session} links={data.links} mock={data.mock} />
