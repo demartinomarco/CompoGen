@@ -141,10 +141,11 @@
   onValueChange={handleValueChange}
   onOpenChangeComplete={handleOpenChangeComplete}
 >
-  <div class="flex items-center gap-1">
-    <!-- C7: narrower at lg (the settings panel is open there and the column is
-         tight); full width again at xl. -->
-    <div class="relative min-w-0 flex-1 sm:w-52 sm:flex-none lg:w-40 xl:w-52">
+  <div class="flex min-w-0 flex-1 items-center gap-1">
+    <!-- R2-b: shrinks with the toolbar (down to 6rem) instead of keeping a
+         fixed width, so it never runs under the run actions when the
+         settings panel narrows the column. -->
+    <div class="relative min-w-24 flex-1 sm:max-w-52">
       <Combobox.Input
         bind:ref={inputRef}
         class="border-input placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 dark:bg-input/30 h-8 w-full rounded-lg border bg-transparent pr-7 pl-2.5 text-sm outline-none transition-colors focus-visible:ring-3"

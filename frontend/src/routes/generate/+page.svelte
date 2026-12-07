@@ -79,7 +79,7 @@
   <div class="flex min-w-0 flex-1 flex-col">
     <!-- Toolbar -->
     <div
-      class="flex flex-wrap items-center gap-2 border-b px-3 py-2 md:px-5 lg:h-12 lg:py-0"
+      class="@container/toolbar flex flex-wrap items-center gap-2 border-b px-3 py-2 md:px-5 lg:h-12 lg:py-0"
     >
       <h1 class="mr-2 text-base font-semibold">Generate</h1>
       <div class="order-2 ml-auto flex items-center gap-2 lg:order-3">

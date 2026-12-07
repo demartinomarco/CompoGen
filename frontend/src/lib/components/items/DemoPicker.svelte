@@ -38,7 +38,7 @@
 <div class="flex items-center gap-1">
   <Select.Root type="single" bind:value={dataset}>
     <Select.Trigger
-      class="h-8 w-36"
+      class="h-8 w-28 @4xl/toolbar:w-36"
       aria-label="Dataset for the random example"
     >
       <span class="truncate">
@@ -54,8 +54,16 @@
       {/each}
     </Select.Content>
   </Select.Root>
-  <Button variant="outline" disabled={busy} onclick={pick}>
+  <Button
+    variant="outline"
+    disabled={busy}
+    onclick={pick}
+    title={label}
+    aria-label={label}
+  >
     <ShuffleIcon class="size-4" />
-    <span class="hidden sm:inline">{label}</span>
+    <!-- R2-b: the label follows the toolbar's width (the settings panel
+         narrows it), not the viewport; the tooltip keeps the name. -->
+    <span class="hidden @4xl/toolbar:inline">{label}</span>
   </Button>
 </div>
