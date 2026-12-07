@@ -189,6 +189,9 @@ class GenerationRow(Base):
     diagram: Mapped[str | None] = mapped_column(Text, nullable=True)
     raw_output: Mapped[str | None] = mapped_column(Text, nullable=True)
     best_effort: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    output_rule: Mapped[str | None] = mapped_column(
+        Text, nullable=True, doc="Agentic runs: the rule that chose the final output."
+    )
     stop_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
     generation_info: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
     timings: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)

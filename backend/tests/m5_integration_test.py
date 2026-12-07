@@ -43,7 +43,7 @@ def test_full_flow_on_postgres_and_redis(tmp_path, pg_url) -> None:
     with make_client(tmp_path, downstream, database_url=pg_url, redis_url=redis_url,
                      rate_limit_anonymous="3/minute") as client:
         gateway = client.app.state.gateway
-        assert database.current_revision(gateway.engine) == "0001"
+        assert database.current_revision(gateway.engine) == "0002"
         from alembic.autogenerate import compare_metadata
         from alembic.migration import MigrationContext
 

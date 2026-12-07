@@ -28,11 +28,35 @@ def engine(tmp_path):
 def test_migrations_upgrade_and_downgrade_on_sqlite(engine) -> None:
     database.upgrade(engine)
     assert TABLES <= set(inspect(engine).get_table_names())
-    assert database.current_revision(engine) == "0001"
+    assert database.current_revision(engine) == "0002"
     database.downgrade(engine, "base")
     assert not TABLES & set(inspect(engine).get_table_names())
     database.upgrade(engine)  # idempotent re-upgrade
     database.upgrade(engine)
+
+
+def test_upgrade_from_0001_keeps_saved_generations(engine) -> None:
+    from sqlalchemy import text
+
+    database.upgrade(engine, "0001")
+    with engine.begin() as connection:
+        connection.execute(text(
+            "INSERT INTO users (id, username, password_hash, is_admin, is_authorized, created_at) "
+            "VALUES ('u1', 'alice', 'h', 0, 1, '2026-11-26 00:00:00')"))
+        connection.execute(text(
+            "INSERT INTO generations (id, user_id, name, specification, model_host, model_id, resolved_config, "
+            "adjustments, examples, excluded_item_ids, trace, best_effort, timings, token_usage, template_hashes, "
+            "created_at, updated_at) VALUES ('g1', 'u1', 'old', 'spec', 'gemini', 'm', '{}', '[]', '[]', '[]', "
+            "'[]', 0, '{}', '{}', '{}', '2026-11-26 00:00:00', '2026-11-26 00:00:00')"))
+    database.upgrade(engine)
+    assert database.current_revision(engine) == "0002"
+    with engine.connect() as connection:
+        rows = connection.execute(text("SELECT id, name, output_rule FROM generations")).all()
+    assert [tuple(r) for r in rows] == [("g1", "old", None)]
+    database.downgrade(engine, "0001")
+    assert "output_rule" not in {c["name"] for c in inspect(engine).get_columns("generations")}
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT count(*) FROM generations")).scalar() == 1
 
 
 def test_migrations_match_the_models(engine) -> None:
@@ -93,7 +117,7 @@ def test_cli_migrate_seed_and_create_admin(tmp_path, monkeypatch, capsys) -> Non
     monkeypatch.setenv("ADMIN_USERNAME", "root")
     monkeypatch.setenv("ADMIN_PASSWORD", "root-password-1")
     migrate([])
-    assert "revision 0001" in capsys.readouterr().out
+    assert "revision 0002" in capsys.readouterr().out
     seed(["--root", str(BACKEND_ROOT / "resources" / "data")])
     assert "Seeded 2 datasets" in capsys.readouterr().out
     monkeypatch.setattr("sys.stdin", io.StringIO("other-password-1\n"))

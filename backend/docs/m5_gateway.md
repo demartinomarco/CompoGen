@@ -150,7 +150,7 @@ frame in the generation service's `ErrorEvent` envelope (`{"type": "error", "dat
 `users`, `sessions` (token hash, expiry), `datasets`, `dataset_items` (spec plus metadata from
 `overview.csv`), `diagrams` (every tag: `base`, `rename`, `shuffle`, `shuffle_rename`, `details`, with the
 architectural style), `generations` (every `GenerationRecord` field: resolved config, adjustments,
-rendered prompt, examples with ids and scores, excluded ids, trace, diagram, raw output, generation_info,
+rendered prompt, examples with ids and scores, excluded ids, trace, diagram, raw output, output rule, generation_info,
 timings, token usage, code version, template hashes, index version, plus name, source item, model id, a
 capability snapshot of the model and the original record id), `evaluations` (candidate, spec,
 reference item/diagram id or text, request config, results, calibration and code version, optional

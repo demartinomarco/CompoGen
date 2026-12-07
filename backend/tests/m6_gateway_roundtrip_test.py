@@ -84,16 +84,12 @@ def test_engine_record_round_trips_through_the_gateway(client, alice, prompting)
     summary = save_generation(client, alice, original)
     loaded = load_generation(client, alice, summary["id"])
 
-    exclude = VOLATILE | {"output_rule"}  # output_rule: see the xfail below
-    assert loaded.model_dump(mode="json", exclude=exclude) == original.model_dump(mode="json", exclude=exclude)
+    assert loaded.model_dump(mode="json", exclude=VOLATILE) == original.model_dump(mode="json", exclude=VOLATILE)
     assert loaded.id == summary["id"] != original.id
     assert loaded.created_at == original.created_at  # the generation time, not the save time
     assert summary["source_item_id"] == ITEM and summary["model"] == original.config.model.model
 
 
-@pytest.mark.xfail(strict=True, reason="gateway drops GenerationRecord.output_rule: no column in GenerationRow "
-                                       "(gateway/models.py) and not written/read in gateway/data.py "
-                                       "save_generation / to_record")
 def test_output_rule_of_an_agentic_record_survives_saving(client, alice) -> None:
     original = generated_record().model_copy(update={"output_rule": "final_answer"})
     loaded = load_generation(client, alice, save_generation(client, alice, original)["id"])
