@@ -1,0 +1,443 @@
+/**
+ * In-process mock gateway (`npm run dev` without API_URL): it must follow the
+ * M5 gateway contract the BFF relies on — auth/session lifecycle, the
+ * authorization matrix, saved generations, admin safeguards, the leak filter.
+ */
+import { beforeEach, describe, expect, it } from "vitest";
+import { defaultGenerationConfig } from "$lib/config/constraints";
+import { handleMock } from "./index";
+import { capabilities, items } from "./data";
+
+const STATE_KEY = Symbol.for("compogen.mock.state");
+
+function req(
+  method: string,
+  path: string,
+  {
+    token,
+    body,
+    accept,
+  }: { token?: string; body?: unknown; accept?: string } = {},
+) {
+  const headers: Record<string, string> = {};
+  if (token) headers.authorization = `Bearer ${token}`;
+  if (body !== undefined) headers["content-type"] = "application/json";
+  if (accept) headers.accept = accept;
+  return handleMock(
+    new Request(`http://mock.local${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }),
+  );
+}
+
+async function login(username: string, password = username) {
+  const response = await req("POST", "/v1/auth/login", {
+    body: { username, password },
+  });
+  expect(response.status).toBe(200);
+  return (await response.json()).token as string;
+}
+
+beforeEach(() => {
+  delete (globalThis as Record<symbol, unknown>)[STATE_KEY];
+});
+
+describe("mock gateway: catalog", () => {
+  it("serves health, capabilities, datasets and items", async () => {
+    expect((await req("GET", "/health")).status).toBe(200);
+    const caps = await (await req("GET", "/v1/capabilities")).json();
+    expect(caps.models.length).toBeGreaterThan(0);
+
+    const datasets = await (await req("GET", "/v1/datasets")).json();
+    const first = datasets[0].items[0];
+    expect(first.base_diagram_ids.length).toBeGreaterThan(0);
+
+    const item = await (
+      await req("GET", `/v1/items/${encodeURIComponent(first.id)}`)
+    ).json();
+    expect(item.item_id).toBe(first.id);
+
+    expect((await req("GET", "/v1/items/nope")).status).toBe(404);
+  });
+
+  it("filters models by role", async () => {
+    const embedding = await (
+      await req("GET", "/v1/models?role=embedding")
+    ).json();
+    const generation = await (
+      await req("GET", "/v1/models?role=generation")
+    ).json();
+    expect(embedding.every((m: { embedding: boolean }) => m.embedding)).toBe(
+      true,
+    );
+    expect(generation.some((m: { embedding: boolean }) => m.embedding)).toBe(
+      false,
+    );
+  });
+
+  it("unknown routes and wrong methods are 404", async () => {
+    expect((await req("GET", "/v1/nope")).status).toBe(404);
+    expect((await req("DELETE", "/v1/capabilities")).status).toBe(404);
+  });
+});
+
+describe("mock gateway: auth", () => {
+  it("login → me → logout", async () => {
+    const response = await req("POST", "/v1/auth/login", {
+      body: { username: " USER ", password: "user" },
+    });
+    const body = await response.json();
+    expect(body.user.username).toBe("user");
+    expect(body.user).not.toHaveProperty("password");
+    expect(body.can_save).toBe(true);
+    expect(Date.parse(body.expires_at)).toBeGreaterThan(Date.now());
+
+    const me = await (
+      await req("GET", "/v1/auth/me", { token: body.token })
+    ).json();
+    expect(me.user.username).toBe("user");
+
+    expect(
+      (await req("POST", "/v1/auth/logout", { token: body.token })).status,
+    ).toBe(204);
+    const after = await (
+      await req("GET", "/v1/auth/me", { token: body.token })
+    ).json();
+    expect(after).toEqual({ user: null, can_save: false });
+  });
+
+  it("rejects wrong credentials", async () => {
+    const response = await req("POST", "/v1/auth/login", {
+      body: { username: "user", password: "nope" },
+    });
+    expect(response.status).toBe(401);
+  });
+
+  it("registers pending users and validates input", async () => {
+    expect(
+      (
+        await req("POST", "/v1/auth/register", {
+          body: { username: "x", password: "longenough" },
+        })
+      ).status,
+    ).toBe(422);
+    expect(
+      (
+        await req("POST", "/v1/auth/register", {
+          body: { username: "newbie", password: "short" },
+        })
+      ).status,
+    ).toBe(422);
+    expect(
+      (
+        await req("POST", "/v1/auth/register", {
+          body: { username: "user", password: "longenough" },
+        })
+      ).status,
+    ).toBe(409);
+    const created = await req("POST", "/v1/auth/register", {
+      body: { username: "Newbie", password: "longenough" },
+    });
+    expect(created.status).toBe(201);
+    expect((await created.json()).is_authorized).toBe(false);
+    const token = await login("newbie", "longenough");
+    const me = await (await req("GET", "/v1/auth/me", { token })).json();
+    expect(me.can_save).toBe(false);
+  });
+
+  it("changes the password only with the current one", async () => {
+    const token = await login("user");
+    expect(
+      (
+        await req("POST", "/v1/auth/password", {
+          token,
+          body: { current_password: "x", new_password: "longenough" },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await req("POST", "/v1/auth/password", {
+          token,
+          body: { current_password: "user", new_password: "short" },
+        })
+      ).status,
+    ).toBe(422);
+    expect(
+      (
+        await req("POST", "/v1/auth/password", {
+          token,
+          body: { current_password: "user", new_password: "longenough" },
+        })
+      ).status,
+    ).toBe(204);
+    await login("user", "longenough");
+    expect((await req("POST", "/v1/auth/password", { body: {} })).status).toBe(
+      401,
+    );
+  });
+});
+
+describe("mock gateway: saved generations", () => {
+  it("anonymous → 401, pending → 403", async () => {
+    expect((await req("GET", "/v1/generations")).status).toBe(401);
+    const pending = await login("pending");
+    const response = await req("GET", "/v1/generations", { token: pending });
+    expect(response.status).toBe(403);
+    expect((await response.json()).detail).toMatch(/authorization/);
+  });
+
+  it("lists, paginates, renames and deletes the user's own generations", async () => {
+    const token = await login("user");
+    const list = await req("GET", "/v1/generations?page_size=1", { token });
+    expect(list.headers.get("x-total-count")).toBe("2");
+    const [first] = await list.json();
+    expect(first.name).toBeTruthy();
+
+    const renamed = await req("PATCH", `/v1/generations/${first.id}`, {
+      token,
+      body: { name: "  Renamed  " },
+    });
+    expect((await renamed.json()).name).toBe("Renamed");
+    expect(
+      (
+        await req("PATCH", `/v1/generations/${first.id}`, {
+          token,
+          body: { name: " " },
+        })
+      ).status,
+    ).toBe(422);
+
+    // Other users cannot see it.
+    const admin = await login("admin");
+    expect(
+      (await req("GET", `/v1/generations/${first.id}`, { token: admin }))
+        .status,
+    ).toBe(404);
+
+    expect(
+      (await req("DELETE", `/v1/generations/${first.id}`, { token })).status,
+    ).toBe(204);
+    expect(
+      (await req("GET", `/v1/generations/${first.id}`, { token })).status,
+    ).toBe(404);
+  });
+
+  it("saves a generation with a name", async () => {
+    const token = await login("user");
+    expect(
+      (await req("POST", "/v1/generations", { token, body: { name: "x" } }))
+        .status,
+    ).toBe(422);
+    const created = await req("POST", "/v1/generations", {
+      token,
+      body: { name: " Mine ", record: { config: { model: { model: "m" } } } },
+    });
+    expect(created.status).toBe(201);
+    const summary = await created.json();
+    expect(summary).toMatchObject({ name: "Mine", model: "m" });
+    const record = await (
+      await req("GET", `/v1/generations/${summary.id}`, { token })
+    ).json();
+    expect(record.id).toBe(summary.id);
+  });
+});
+
+describe("mock gateway: generation", () => {
+  const source = items[0];
+  const body = () => ({
+    specification: source.specification,
+    source_item_id: source.item_id,
+    exclude_item_ids: [],
+    ...defaultGenerationConfig(capabilities),
+  });
+
+  it("rejects an empty specification", async () => {
+    const response = await req("POST", "/v1/generate", {
+      body: { ...body(), specification: "  " },
+    });
+    expect(response.status).toBe(422);
+  });
+
+  it("never uses the source item as an example (leak filter)", async () => {
+    for (let i = 0; i < 5; i++) {
+      const record = await (
+        await req("POST", "/v1/generate", { body: body() })
+      ).json();
+      expect(record.excluded_item_ids).toContain(source.item_id);
+      expect(record.diagram).toMatch(/@startuml/);
+      for (const example of record.examples)
+        expect(example.item_id).not.toBe(source.item_id);
+    }
+  });
+
+  it("streams SSE when asked", async () => {
+    const controller = new AbortController();
+    const response = await handleMock(
+      new Request("http://mock.local/v1/generate", {
+        method: "POST",
+        headers: {
+          accept: "text/event-stream",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body()),
+        signal: controller.signal,
+      }),
+    );
+    expect(response.headers.get("content-type")).toContain("text/event-stream");
+    controller.abort();
+    await response.body?.cancel().catch(() => undefined);
+  });
+
+  it("suggests a name", async () => {
+    const response = await req("POST", "/v1/generations/suggest-name", {
+      body: { specification: source.specification },
+    });
+    expect((await response.json()).name).toBeTruthy();
+    expect(
+      (await req("POST", "/v1/suggest-name", { body: { specification: " " } }))
+        .status,
+    ).toBe(422);
+  });
+});
+
+describe("mock gateway: search and feedback", () => {
+  it("rejects empty queries and returns hits otherwise", async () => {
+    expect(
+      (
+        await req("POST", "/v1/search", {
+          body: { query: " ", target: "specifications", query_type: "text" },
+        })
+      ).status,
+    ).toBe(422);
+    const page = await (
+      await req("POST", "/v1/search/specifications/from-text", {
+        body: { query: items[0].title, page: 1, page_size: 5 },
+      })
+    ).json();
+    expect(Array.isArray(page.hits)).toBe(true);
+  });
+
+  it("feedback needs a linked target or a snapshot", async () => {
+    const token = await login("user");
+    expect(
+      (
+        await req("POST", "/v1/feedback", {
+          token,
+          body: { target_type: "search", target_id: "s", rating: "meh" },
+        })
+      ).status,
+    ).toBe(422);
+    expect(
+      (
+        await req("POST", "/v1/feedback", {
+          token,
+          body: { target_type: "search", target_id: "s", rating: "up" },
+        })
+      ).status,
+    ).toBe(404);
+    const created = await req("POST", "/v1/feedback", {
+      token,
+      body: {
+        target_type: "search",
+        target_id: "s",
+        rating: "up",
+        snapshot: { q: 1 },
+      },
+    });
+    expect(created.status).toBe(201);
+    expect((await created.json()).linked).toBe(false);
+    const linked = await req("POST", "/v1/feedback", {
+      token,
+      body: {
+        target_type: "generation",
+        target_id: "g-demo-1",
+        rating: "down",
+        snapshot: { x: 1 },
+      },
+    });
+    const feedback = await linked.json();
+    expect(feedback.linked).toBe(true);
+    expect(feedback.snapshot).toBeNull();
+    expect(
+      (await (await req("GET", "/v1/feedback", { token })).json()).length,
+    ).toBe(2);
+  });
+});
+
+describe("mock gateway: admin safeguards", () => {
+  it("only admins list users", async () => {
+    const user = await login("user");
+    expect((await req("GET", "/v1/admin/users", { token: user })).status).toBe(
+      403,
+    );
+    const admin = await login("admin");
+    const users = await (
+      await req("GET", "/v1/admin/users", { token: admin })
+    ).json();
+    // Pending users first.
+    expect(users[0].is_authorized).toBe(false);
+  });
+
+  it("protects the last admin and the admin's own rights", async () => {
+    const admin = await login("admin");
+    expect(
+      (
+        await req("PATCH", "/v1/admin/users/u-admin", {
+          token: admin,
+          body: { is_admin: false },
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      (await req("DELETE", "/v1/admin/users/u-admin", { token: admin })).status,
+    ).toBe(409);
+    expect(
+      (
+        await req("PATCH", "/v1/admin/users/u-user", {
+          token: admin,
+          body: { is_admin: true, is_authorized: false },
+        })
+      ).status,
+    ).toBe(422);
+  });
+
+  it("promoting authorizes; deleting a user ends their sessions", async () => {
+    const admin = await login("admin");
+    const promoted = await (
+      await req("PATCH", "/v1/admin/users/u-pending", {
+        token: admin,
+        body: { is_admin: true },
+      })
+    ).json();
+    expect(promoted).toMatchObject({ is_admin: true, is_authorized: true });
+
+    const user = await login("user");
+    expect(
+      (await req("DELETE", "/v1/admin/users/u-user", { token: admin })).status,
+    ).toBe(204);
+    const me = await (await req("GET", "/v1/auth/me", { token: user })).json();
+    expect(me.user).toBeNull();
+  });
+
+  it("an admin password reset keeps only the admin's session", async () => {
+    const admin = await login("admin");
+    const user = await login("user");
+    expect(
+      (
+        await req("POST", "/v1/admin/users/u-user/password", {
+          token: admin,
+          body: { new_password: "longenough" },
+        })
+      ).status,
+    ).toBe(204);
+    expect(
+      (await (await req("GET", "/v1/auth/me", { token: user })).json()).user,
+    ).toBeNull();
+    expect(
+      (await (await req("GET", "/v1/auth/me", { token: admin })).json()).user,
+    ).not.toBeNull();
+  });
+});
