@@ -73,14 +73,14 @@ through `gatewayFetch` (`src/lib/server/gateway.ts`).
 
 ### Scripts
 
-| Command                               | What it does                                                                                             |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `npm run check`                       | svelte-check (types)                                                                                     |
-| `npm run lint`                        | prettier + eslint                                                                                        |
-| `npm test`                            | vitest (PlantUML parser, constraint logic, SSE reducer, tool results, calibration labels, session cache) |
-| `npm run build`                       | production build (adapter-node, `node build`)                                                            |
-| `npm run gen:api-types [path-or-url]` | regenerate `src/lib/api/types.ts` from the gateway OpenAPI (default `../dev/contracts/api.openapi.json`) |
-| `npm run gen:mock-fixtures`           | rebuild the mock fixtures from the backend (needs the repo `.venv`)                                      |
+| Command                               | What it does                                                                                                                     |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check`                       | svelte-check (types)                                                                                                             |
+| `npm run lint`                        | prettier + eslint                                                                                                                |
+| `npm test`                            | vitest: logic, stores, BFF and mock gateway in Node (`*.test.ts`); components in jsdom with Testing Library (`*.svelte.test.ts`) |
+| `npm run build`                       | production build (adapter-node, `node build`)                                                                                    |
+| `npm run gen:api-types [path-or-url]` | regenerate `src/lib/api/types.ts` from the gateway OpenAPI (default `../dev/contracts/api.openapi.json`)                         |
+| `npm run gen:mock-fixtures`           | rebuild the mock fixtures from the backend (needs the repo `.venv`)                                                              |
 
 ## Structure
 
