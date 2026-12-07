@@ -30,6 +30,33 @@ are unchanged.
 | Few-shot + RAG + CoT | `RetrievalFewShotSelector` | system message | n/a |
 | RAG + CoT | coerced to Few-shot + RAG + CoT by the constraints | | |
 
+Agentic mode (M4) is not a row of this matrix: it **replaces** few-shot, RAG and CoT (see below).
+
+### Allowed combinations (`domains/constraints.py`)
+
+The constraints are the single source of truth (`GET /v1/capabilities` serves them as `rules`; the
+frontend mirrors them in `src/lib/config/constraints.ts`). A **violation** rejects the request (422), a
+**coercion** changes it and is reported as an `Adjustment` in the `resolved` status event.
+
+| Combination | Outcome | Rule |
+|---|---|---|
+| Few-shot, RAG, CoT in any combination except RAG + CoT | allowed | — |
+| RAG + CoT (few-shot off) | coerced to Few-shot + RAG + CoT; few-shot k = min(rag.k, 3) if it was 0 | `rag_cot_forces_few_shot` (C) |
+| Few-shot with k = 0 | few-shot off | `few_shot_k_zero` (C) |
+| Few-shot selection ≠ RAG mode | random without RAG, the RAG mode with RAG | `few_shot_selection_follows_rag` (C) |
+| Agentic + few-shot / RAG / CoT | each of them turned off: the agent searches the dataset itself with its MCP tools | `agentic_excludes_prompting` (C) |
+| Agentic, thinking | implicit: the loop alternates native thinking and tool calls when the model has `supports_thinking` (`agentic.thinking` = null resolves to it); forcing it on for a model without thinking is rejected | `agentic_thinking_requires_thinking` (V) |
+| CoT on a model without native thinking | rejected (no prompt-level fallback) | `cot_requires_thinking` (V) |
+| CoT or agentic with the text format | rejected | `cot_requires_chat`, `agentic_requires_chat` (V) |
+| Agentic on a model without tools | rejected | `agentic_requires_tools` (V) |
+| Text-only (`-pt`) model with system prompt, CoT or agentic | rejected | `text_only_model` (V) |
+| GCD on a non-llama.cpp model or one without GCD | rejected (API models use grammar prompting) | `gcd_requires_llamacpp` (V) |
+| GCD + CoT, GCD + agentic | rejected (the grammar constrains the output from the first token) | `gcd_not_with_cot`, `gcd_not_with_agentic` (V) |
+| Grammar prompting | allowed with everything | — |
+
+Coercions run in this order: agentic exclusion (before the CoT checks, so an agentic request with CoT on a
+model without thinking is not rejected for CoT), then RAG + CoT ⇒ few-shot, k = 0 ⇒ off, selection.
+
 Reasoning-trace exception: when a few-shot example carries `ExampleReference.reasoning`, the examples stay
 user/assistant turns under CoT. The assistant turn is then `<think>\n{trace}\n</think>\n\n```plantuml…`.
 No dataset item has traces yet, so this only hooks the layout in.
