@@ -76,11 +76,14 @@ jobs:
       - name: Validate compose files (no .env, with .env.example, every profile and override)
         run: |
           docker compose version
-          docker compose config -q
-          docker compose --env-file .env.example config -q
+          # build-base is enabled everywhere: `python-base` is profile-gated, and
+          # compose >=5.1 <5.8 rejects `additional_contexts: service:python-base`
+          # as "unknown service" while the profile is off.
+          docker compose --profile build-base config -q
+          docker compose --env-file .env.example --profile build-base config -q
           docker compose --env-file .env.example --profile local-llm --profile prebuild-index --profile build-base config -q
-          docker compose --env-file .env.example -f compose.yaml -f Docker/compose.local-llm.yaml config -q
-          docker compose --env-file .env.example -f compose.yaml -f Docker/compose.local-llm.yaml -f Docker/compose.gpu.yaml config -q
+          docker compose --env-file .env.example --profile build-base -f compose.yaml -f Docker/compose.local-llm.yaml config -q
+          docker compose --env-file .env.example --profile build-base -f compose.yaml -f Docker/compose.local-llm.yaml -f Docker/compose.gpu.yaml config -q
       - name: Shell scripts
         run: bash -n Docker/e2e.sh
 
