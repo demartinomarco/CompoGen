@@ -95,12 +95,13 @@
             <Tooltip.Trigger>
               {#snippet child({ props })}
                 <Label {...props} for="auto-generate" class="text-xs"
-                  >Auto</Label
+                  >Auto run</Label
                 >
               {/snippet}
             </Tooltip.Trigger>
             <Tooltip.Content
-              >Generate automatically when you stop typing.</Tooltip.Content
+              >Auto run: starts the generation ≈2.5 s after you stop typing
+              (needs at least 40 characters).</Tooltip.Content
             >
           </Tooltip.Root>
         </div>
@@ -109,8 +110,15 @@
             <SquareIcon class="size-4" /> Stop
           </Button>
         {:else}
+          <!-- G15: while the auto-run debounce counts down the Generate
+               button carries Overleaf-style diagonal stripes sweeping across
+               it (keyframes in layout.css); the moment the run fires the
+               button switches to Stop and the stripes end. -->
           <Button
             disabled={!canGenerate}
+            class={generateState.autoPending && canGenerate
+              ? "bg-[repeating-linear-gradient(45deg,rgb(255_255_255/0.18)_0_10px,transparent_10px_20px)] animate-[auto-stripes_0.9s_linear_infinite] motion-reduce:animate-none"
+              : ""}
             onclick={() => generateState.generate()}
           >
             <SparklesIcon class="size-4" /> Generate
@@ -222,6 +230,14 @@
               <LoaderIcon class="size-3 animate-spin" />{/if}
             {generateState.gen.status}
           </Badge>
+          <!-- G15: the auto-generation debounce is observable before it
+               fires — a muted countdown chip (tabular-nums: the digits do
+               not jitter the row) instead of silence. -->
+          {#if generateState.autoPending}
+            <span class="text-xs text-muted-foreground tabular-nums">
+              runs in {generateState.autoIn}s
+            </span>
+          {/if}
           {#if generateState.gen.tokenUsage?.total_tokens}
             <span class="min-w-0 truncate text-xs text-muted-foreground">
               {generateState.gen.tokenUsage.total_tokens} tokens
@@ -332,7 +348,7 @@
               >
                 {generateState.running
                   ? "Generating…"
-                  : "The diagram appears here. Type a specification (auto-generates after a pause) or press Generate."}
+                  : "The diagram appears here. Type a specification — with Auto run on, generation starts ~2.5 s after you stop typing — or press Generate."}
               </div>
             {/if}
           </div>

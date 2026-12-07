@@ -68,7 +68,15 @@ class GenerateState {
   /** Seeded once by `init`; the page asserts non-null after the sync init. */
   config = $state<GenerationConfig | null>(null);
   panelOpen = $state(false);
-  autoGenerate = $state(true);
+  #autoGenerate = $state(true);
+  /** Turning Auto off mid-countdown also clears the pending chip (G15). */
+  get autoGenerate() {
+    return this.#autoGenerate;
+  }
+  set autoGenerate(value: boolean) {
+    this.#autoGenerate = value;
+    if (!value) this.cancelAuto();
+  }
   showSteps = $state(true);
   saveOpen = $state(false);
   savedId = $state<string | null>(null);
@@ -79,9 +87,16 @@ class GenerateState {
   runId = $state(0);
   running = $state(false);
 
+  /** G15: the auto-generation debounce is visible while it runs — the
+   *  Output header shows an "auto in Ns" chip instead of silence. */
+  autoPending = $state(false);
+  /** Whole seconds left until the debounce fires (ticker-driven). */
+  autoIn = $state(0);
+
   // Non-reactive machinery, never read by the template.
   private controller: AbortController | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private autoTicker: ReturnType<typeof setInterval> | null = null;
   private lastRequestKey = "";
   private initialized = false;
 
@@ -231,7 +246,7 @@ class GenerateState {
   }
 
   async generate() {
-    if (this.timer) clearTimeout(this.timer);
+    this.cancelAuto();
     if (!this.canGenerate()) return;
     const body = this.requestBody();
     if (!body) return;
@@ -266,21 +281,47 @@ class GenerateState {
   }
 
   stop() {
+    this.cancelAuto();
     this.controller?.abort();
     this.controller = null;
     this.running = false;
     this.gen = { ...this.gen, status: "Stopped", done: true };
   }
 
-  /** Debounced auto-generation: fires once the user stops typing. */
+  /** Debounced auto-generation: fires once the user stops typing. The
+   *  countdown is exposed (autoPending/autoIn) so the UI can show it. */
   scheduleAuto() {
-    if (this.timer) clearTimeout(this.timer);
+    this.cancelAuto();
     if (!this.autoGenerate) return;
+    this.autoPending = true;
+    this.autoIn = Math.ceil(AUTO_DELAY_MS / 1000);
+    const started = Date.now();
+    this.autoTicker = setInterval(() => {
+      this.autoIn = Math.max(
+        1,
+        Math.ceil((AUTO_DELAY_MS - (Date.now() - started)) / 1000),
+      );
+    }, 250);
     this.timer = setTimeout(() => {
+      this.cancelAuto();
       if (this.specification.trim().length < AUTO_MIN_LENGTH) return;
       if (JSON.stringify(this.requestBody()) === this.lastRequestKey) return;
       void this.generate();
     }, AUTO_DELAY_MS);
+  }
+
+  /** Clears the pending auto-generation (fired, cancelled, or superseded). */
+  cancelAuto() {
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    if (this.autoTicker) {
+      clearInterval(this.autoTicker);
+      this.autoTicker = null;
+    }
+    this.autoPending = false;
+    this.autoIn = 0;
   }
 
   pickDemo(item: ItemDetail) {
