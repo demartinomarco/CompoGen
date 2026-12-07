@@ -35,8 +35,8 @@ examples are user/assistant turns (blocks in the text format); with CoT, example
 reasoning trace are compacted into the system message (an example answer without reasoning would
 contradict the reasoning expected for the target), whether they come from few-shot or RAG. Until
 2026-12-07 RAG alone used a separate layout (one user message with a "These are reference systems
-similar to…" block before the spec); the `reference_systems` macro and the `rag_examples` template
-variable are still in the templates but always empty.
+similar to…" block before the spec); that block, its `reference_systems` macro and the `rag_examples`
+template variable were removed.
 
 Agentic mode (M4) is not a row of this matrix: it **replaces** few-shot, RAG and CoT (see below).
 
@@ -70,8 +70,8 @@ Reasoning-trace exception: when a few-shot example carries `ExampleReference.rea
 user/assistant turns under CoT. The assistant turn is then `<think>\n{trace}\n</think>\n\n```plantuml…`.
 No dataset item has traces yet, so this only hooks the layout in.
 
-Templates: the new variables `cot`, `rag_examples` and `examples_in_system`, and the macros
-`final_diagram_reminder`, `reference_systems`, `examples_block` and `example_systems` in `base.jinja`,
+Templates: the new variables `cot` and `examples_in_system`, and the macros
+`final_diagram_reminder`, `examples_block` and `example_systems` in `base.jinja`,
 are only used inside conditionals. With everything off, prompts are byte-identical to `dev-icsa`
 (`tests/prompt_golden_test.py`, plus `tests/m1_prompt_matrix_test.py::test_options_with_everything_off_*`).
 The goldens for every matrix row are in `tests/golden/prompts_m1/`. Regenerate them with

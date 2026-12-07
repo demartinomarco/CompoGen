@@ -21,7 +21,7 @@ The PlantUML syntax used to generate the diagrams is based on the following gene
 ```
 {% endif %}{% endmacro %}
 
-{#- M1 additions: only used inside conditional blocks (cot / rag_examples / examples_in_system). -#}
+{#- M1 additions: only used inside conditional blocks (cot / examples_in_system). -#}
 {% macro final_diagram_reminder() %}At the end of your reasoning, state explicitly the final diagram within a PlantUML markdown codeblock.{% endmacro %}
 
 {% macro example_systems(examples, heading) %}{% for sample in examples %}## {{ heading }} {{ loop.index }}
@@ -37,16 +37,6 @@ The PlantUML syntax used to generate the diagrams is based on the following gene
 ```{% if not loop.last %}
 
 {% endif %}{% endfor %}{% endmacro %}
-
-{% macro reference_systems(examples) %}These are reference systems similar to the one you will design. Use them only as reference material: they show the expected notation and level of detail, but the system you have to design is different and its diagram must follow its own specifications.
-
-{{ example_systems(examples, "Reference system") }}
-
----
-
-Design the component diagram of the following system.
-
-{% endmacro %}
 
 {% macro examples_block(examples) %}
 The following {% if examples|length > 1 %}are examples{% else %}is an example{% endif %} of *informal specifications* and the corresponding *component diagram{% if examples|length > 1 %}s{% endif %}*:

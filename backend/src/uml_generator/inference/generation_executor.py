@@ -349,9 +349,6 @@ class GenerationExecutor:
         variables: dict[str, Any] = {"data": prompt_data, **self._extra_prompt_variables(config)}
         if options is not None:
             variables["cot"] = cot
-            # The templates' reference-systems block (`rag_examples`) is no longer used: RAG examples
-            # are rendered as examples (above). Kept empty so the templates stay unchanged.
-            variables["rag_examples"] = []
             variables["examples_in_system"] = system_examples
 
         print("Building prompt")

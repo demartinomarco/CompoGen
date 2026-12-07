@@ -101,7 +101,6 @@ class JinjaPromptBuilder(PromptBuilder, ABC):
         variables = dict(context.variables)
         # M1 prompting variables (templates use them only inside conditionals; off = ICSA prompt).
         variables.setdefault("cot", False)
-        variables.setdefault("rag_examples", [])
         variables.setdefault("examples_in_system", [])
         # Agentic tool names (the active provider's specs, set by the executor); None = the MCP tools.
         variables.setdefault("agent_tools", None)

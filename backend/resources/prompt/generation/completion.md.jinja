@@ -7,7 +7,7 @@ The diagram{% if data|length > 1 %}s{% endif %}, written using the *PlantUML* st
 {{ macros.grammar_prompt(grammar) }}
 ---
 
-{% if rag_examples %}{{ macros.reference_systems(rag_examples) }}{% endif %}{% for sample in data %}## System ID {{ sample.id }}
+{% for sample in data %}## System ID {{ sample.id }}
 
 ### Specifications
 
