@@ -161,10 +161,15 @@
       </Alert.Root>
     {/if}
 
-    <!-- Two panes: specification | output -->
-    <div class="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-2">
+    <!-- Two panes: specification | output. C17: at lg+ the column is pinned
+         to the viewport (see +layout.svelte), so the grid row is fixed and
+         the panes lose their dvh floors — the settings panel next to them
+         can no longer stretch the row past the screen. -->
+    <div
+      class="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]"
+    >
       <section
-        class="flex min-h-[40dvh] flex-col border-b lg:border-r lg:border-b-0"
+        class="flex min-h-[40dvh] flex-col border-b lg:min-h-0 lg:border-r lg:border-b-0"
         aria-label="Specification"
       >
         <!-- C11: fixed header band where the panes sit side by side (lg+), so
@@ -180,7 +185,9 @@
         </div>
         <!-- lg:pt-0: the fixed band centers the title with 14px of air below
              it; extra content padding would double the gap under the title. -->
-        <div class="flex min-h-0 flex-1 flex-col p-3 md:px-5 lg:pt-0">
+        <div
+          class="flex min-h-0 flex-1 flex-col overflow-y-auto p-3 md:px-5 lg:pt-0"
+        >
           <Textarea
             id="spec"
             bind:value={generateState.specification}
@@ -207,7 +214,7 @@
       <!-- @container: the run actions collapse to icons when the pane (not the
            viewport) is too narrow for the fixed 48px header band. -->
       <section
-        class="@container flex min-h-[60dvh] min-w-0 flex-col"
+        class="@container flex min-h-[60dvh] min-w-0 flex-col lg:min-h-0"
         aria-label="Output"
       >
         <div
@@ -281,7 +288,11 @@
           </div>
         </div>
 
-        <div class="flex min-h-0 flex-1 flex-col gap-3 p-3 md:px-5 lg:pt-0">
+        <!-- C17: the pane scrolls inside itself when pinned, like the
+             evaluate diagram stack — steps + diagram card never inflate it. -->
+        <div
+          class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 md:px-5 lg:pt-0"
+        >
           {#if generateState.gen.error}
             <Alert.Root variant="destructive">
               <Alert.Title>Generation failed</Alert.Title>

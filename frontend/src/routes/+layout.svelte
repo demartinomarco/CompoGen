@@ -11,10 +11,17 @@
 
   let { data, children } = $props();
 
-  // Evaluate pins itself to the viewport at xl: its panes scroll inside
-  // themselves, so the page must not be sized by their content. Other pages
-  // keep the content-sized column (min-h-dvh) and scroll as one page.
-  const pinned = $derived(page.url.pathname.startsWith("/evaluate"));
+  // Evaluate pins itself to the viewport at xl (its three panes scroll inside
+  // themselves); Generate at lg (its two panes scroll inside themselves, and
+  // the inline settings panel must not size the row — C17). Other pages keep
+  // the content-sized column (min-h-dvh) and scroll as one page.
+  const pinned = $derived(
+    page.url.pathname.startsWith("/evaluate")
+      ? "xl:h-dvh xl:overflow-hidden"
+      : page.url.pathname.startsWith("/generate")
+        ? "lg:h-dvh lg:overflow-hidden"
+        : "",
+  );
 
   // Route guards redirect here with ?login=1 (see data/manage +page.server.ts).
   $effect(() => {
@@ -31,11 +38,7 @@
 <ModeWatcher />
 <Toaster position="top-center" closeButton />
 <Tooltip.Provider delayDuration={250}>
-  <div
-    class="flex min-h-dvh flex-col {pinned
-      ? 'xl:h-dvh xl:overflow-hidden'
-      : ''}"
-  >
+  <div class="flex min-h-dvh flex-col {pinned}">
     <Navbar session={data.session} links={data.links} mock={data.mock} />
     <main class="flex min-h-0 flex-1 flex-col">
       {@render children()}
