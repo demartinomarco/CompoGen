@@ -39,6 +39,10 @@
   const violations = $derived(generateState.violations());
   const canGenerate = $derived(generateState.canGenerate());
   const hasResult = $derived(generateState.hasResult());
+  const hasLive = $derived(
+    generateState.running &&
+      Boolean(generateState.gen.live.thinking || generateState.gen.live.output),
+  );
   /** Examples used / excluded by the last run, shown in the config panel (G2). */
   const runInfo = $derived({
     excludedItemIds: generateState.gen.excludedItemIds,
@@ -72,6 +76,28 @@
     generateState.snapshot();
   });
 </script>
+
+<!-- G13: live text of the running model call (`delta` events); flex-col-reverse keeps the view
+     pinned to the newest text. -->
+{#snippet liveText(cls: string)}
+  <div
+    class="flex flex-col-reverse overflow-y-auto text-xs {cls}"
+    data-testid="live-output"
+    aria-live="polite"
+  >
+    <div class="grid gap-2">
+      {#if generateState.gen.live.thinking}
+        <p class="whitespace-pre-wrap text-muted-foreground italic">
+          {generateState.gen.live.thinking}
+        </p>
+      {/if}
+      {#if generateState.gen.live.output}
+        <pre class="font-mono whitespace-pre-wrap">{generateState.gen.live
+            .output}</pre>
+      {/if}
+    </div>
+  </div>
+{/snippet}
 
 <svelte:head><title>Generate · CompoGen</title></svelte:head>
 
@@ -335,6 +361,12 @@
                   />
                 </div>
               {/if}
+              {#if hasLive && generateState.gen.steps.length}
+                <!-- G13: agent runs — the current turn's text, below the steps so far. -->
+                {@render liveText(
+                  "max-h-48 rounded-md border border-dashed px-3 py-2",
+                )}
+              {/if}
             </div>
           {/if}
 
@@ -344,25 +376,10 @@
                 source={generateState.gen.diagram}
                 bind:view={generateState.diagramView}
               />
-            {:else if generateState.running && (generateState.gen.live.thinking || generateState.gen.live.output)}
-              <!-- G13: what the model is writing, as it writes it.
-                   flex-col-reverse keeps the view pinned to the newest text. -->
-              <div
-                class="flex h-full min-h-80 flex-col-reverse overflow-y-auto p-3 text-xs"
-                data-testid="live-output"
-                aria-live="polite"
-              >
-                <div class="grid gap-2">
-                  {#if generateState.gen.live.thinking}
-                    <p class="whitespace-pre-wrap text-muted-foreground italic">
-                      {generateState.gen.live.thinking}
-                    </p>
-                  {/if}
-                  {#if generateState.gen.live.output}
-                    <pre class="font-mono whitespace-pre-wrap">{generateState
-                        .gen.live.output}</pre>
-                  {/if}
-                </div>
+            {:else if hasLive && !generateState.gen.steps.length}
+              <!-- G13: what the model is writing, as it writes it. -->
+              <div class="h-full min-h-80">
+                {@render liveText("h-full min-h-80 p-3")}
               </div>
             {:else}
               <div

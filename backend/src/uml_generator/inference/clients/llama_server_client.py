@@ -226,19 +226,61 @@ class LlamaServerClient(InferenceClient):
             return
 
         client = self._client_for_config(config)
+        response = yield from self._chat_turn(client, config, self._messages_from_request(request))
+        info = self._record_generation_info(config, response, endpoint="chat/completions")
+        choice = response.choices[0]
+        message = choice.message
+        metadata = GenerationMetadata(
+            stop_reason=normalize_chat_finish_reason(choice.finish_reason),
+            token_usage=token_usage_from_chat_completion(response),
+            raw_finish_reason=choice.finish_reason,
+        )
+        for thought in self._extract_thinking(message):
+            yield GenerationStreamEvent(type="thinking", data={"content": thought})
+        selected = select_generation_output(
+            final_text=self._assistant_output_text(message), stop_reason=metadata.stop_reason,
+        )
+        yield output_event(selected, result=True)
+        yield metadata_event(metadata, generation_info=info)
+
+    def _chat_turn(
+        self,
+        client: OpenAI,
+        config: ModelConfig,
+        messages: list[dict[str, Any]],
+        **extra: Any,
+    ) -> Iterator[GenerationStreamEvent]:
+        """One chat completion; returns (via ``yield from``) a response-shaped object.
+
+        Blocking unless ``stream_tokens`` is on: then the completion is streamed, coalesced ``delta``
+        events are yielded on the way, and the response is rebuilt from the chunks (content,
+        reasoning, tool calls assembled from their fragments, finish reason, usage, served model).
+        Closing the generator closes the HTTP response, so llama-server stops generating (G14).
+        """
+        if not self._stream_tokens:
+            return client.chat.completions.create(
+                model=self._model_name(config),
+                messages=messages,
+                **extra,
+                **self._generation_kwargs(config),
+            )
+
         stream = client.chat.completions.create(
             model=self._model_name(config),
-            messages=self._messages_from_request(request),
+            messages=messages,
             stream=True,
             stream_options={"include_usage": True},
+            **extra,
             **self._generation_kwargs(config),
         )
         content: list[str] = []
         reasoning: list[str] = []
+        calls: dict[int, dict[str, Any]] = {}
         pending: dict[str, list[str]] = {"thinking": [], "output": []}
         finish_reason: str | None = None
         usage: Any = None
-        served = SimpleNamespace(model=None, system_fingerprint=None)
+        model: str | None = None
+        fingerprint: str | None = None
         last_flush = time.monotonic()
 
         def flush() -> Iterator[GenerationStreamEvent]:
@@ -249,8 +291,8 @@ class LlamaServerClient(InferenceClient):
 
         try:
             for chunk in stream:
-                served.model = getattr(chunk, "model", None) or served.model
-                served.system_fingerprint = getattr(chunk, "system_fingerprint", None) or served.system_fingerprint
+                model = getattr(chunk, "model", None) or model
+                fingerprint = getattr(chunk, "system_fingerprint", None) or fingerprint
                 if getattr(chunk, "usage", None) is not None:
                     usage = chunk.usage
                 for choice in getattr(chunk, "choices", None) or []:
@@ -263,6 +305,8 @@ class LlamaServerClient(InferenceClient):
                     if text:
                         content.append(text)
                         pending["output"].append(text)
+                    for fragment in getattr(delta, "tool_calls", None) or []:
+                        _merge_tool_call_fragment(calls, fragment)
                     if choice.finish_reason:
                         finish_reason = choice.finish_reason
                 now = time.monotonic()
@@ -273,21 +317,21 @@ class LlamaServerClient(InferenceClient):
         finally:
             stream.close()  # also on GeneratorExit: drops the connection, llama-server aborts (G14)
 
-        info = self._record_generation_info(config, served, endpoint="chat/completions")
-        message = SimpleNamespace(content="".join(content), reasoning_content="".join(reasoning) or None,
-                                  model_extra={})
-        metadata = GenerationMetadata(
-            stop_reason=normalize_chat_finish_reason(finish_reason),
-            token_usage=token_usage_from_chat_completion(SimpleNamespace(usage=usage)),
-            raw_finish_reason=finish_reason,
+        tool_calls = [
+            SimpleNamespace(
+                id=call["id"], type="function",
+                function=SimpleNamespace(name=call["name"], arguments=call["arguments"]),
+            )
+            for _, call in sorted(calls.items())
+        ]
+        message = SimpleNamespace(
+            content="".join(content), reasoning_content="".join(reasoning) or None,
+            tool_calls=tool_calls or None, model_extra={},
         )
-        for thought in self._extract_thinking(message):
-            yield GenerationStreamEvent(type="thinking", data={"content": thought})
-        selected = select_generation_output(
-            final_text=self._assistant_output_text(message), stop_reason=metadata.stop_reason,
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=message, finish_reason=finish_reason)],
+            usage=usage, model=model, system_fingerprint=fingerprint,
         )
-        yield output_event(selected, result=True)
-        yield metadata_event(metadata, generation_info=info)
 
     def _generate_text_completion(
         self,
@@ -423,12 +467,12 @@ class LlamaServerClient(InferenceClient):
         last_chance_without_tools = False
 
         while True:
-            response = client.chat.completions.create(
-                model=self._model_name(config),
-                messages=messages,
+            # Streams the turn (`delta` events, abort on close) when stream_tokens is on; otherwise the
+            # same blocking call as before (ICSA agentic runs).
+            response = yield from self._chat_turn(
+                client, config, messages,
                 tools=[] if last_chance_without_tools else tool_defs,
                 tool_choice="none" if last_chance_without_tools else "auto",
-                **self._generation_kwargs(config),
             )
             info = self._record_generation_info(config, response, endpoint="chat/completions")
 
@@ -845,3 +889,19 @@ def _delta_reasoning(delta: Any) -> str | None:
         if extra.get(key):
             return str(extra[key])
     return None
+
+
+def _merge_tool_call_fragment(calls: dict[int, dict[str, Any]], fragment: Any) -> None:
+    """Accumulates one streamed tool-call fragment (OpenAI format: keyed by ``index``; the id and name
+    arrive once, the JSON arguments in pieces)."""
+    index = getattr(fragment, "index", None)
+    index = len(calls) if index is None else index
+    call = calls.setdefault(index, {"id": None, "name": "", "arguments": ""})
+    if getattr(fragment, "id", None):
+        call["id"] = fragment.id
+    function = getattr(fragment, "function", None)
+    if function is not None:
+        if getattr(function, "name", None):
+            call["name"] += function.name
+        if getattr(function, "arguments", None):
+            call["arguments"] += function.arguments

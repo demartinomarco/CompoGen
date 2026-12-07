@@ -171,3 +171,94 @@ def test_engine_relays_deltas_without_adding_them_to_the_trace() -> None:
     record = record_of(events)
     assert record.trace == [ThinkingStep(content="thinking about run one")]
     assert record.timings.time_to_first_token_ms is not None
+
+
+# --- agent loop: each turn streamed, tool calls rebuilt from fragments --------------------------------
+
+from uml_generator.domains.inference import ToolResult, ToolSpec  # noqa: E402
+
+TOOLS = [ToolSpec(name="check_syntax", description="Check", input_schema={"type": "object", "properties": {}})]
+
+
+def tool_fragment(index, *, id=None, name=None, arguments=None):
+    return SimpleNamespace(index=index, id=id, type="function" if id else None,
+                           function=SimpleNamespace(name=name, arguments=arguments))
+
+
+def tool_chunk(*fragments, finish=None):
+    return SimpleNamespace(
+        choices=[SimpleNamespace(delta=SimpleNamespace(content=None, reasoning_content=None, model_extra={},
+                                                       tool_calls=list(fragments)),
+                                 finish_reason=finish)],
+        usage=None, model="served/model:Q8_0", system_fingerprint="b1",
+    )
+
+
+class AgentEndpoint(FakeEndpoint):
+    """Turn 1 calls a tool (arguments split across chunks); turn 2 answers."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.turns = [
+            [chunk(reasoning="Check first."),
+             tool_chunk(tool_fragment(0, id="call_1", name="check_syntax", arguments='{"dia')),
+             tool_chunk(tool_fragment(0, arguments='gram": "x"}'), finish="tool_calls"),
+             chunk(usage=USAGE)],
+            [chunk(content=DIAGRAM), chunk(finish="stop"), chunk(usage=USAGE)],
+        ]
+        self.streams: list[FakeStream] = []
+        self.sent: list[list[dict]] = []
+
+    def _chat(self, **kwargs):
+        assert kwargs.get("stream") is True
+        self.sent.append([dict(m) for m in kwargs["messages"]])
+        stream = FakeStream(self.turns[len(self.streams)])
+        self.streams.append(stream)
+        return stream
+
+
+def run_agent(endpoint, executed):
+    def execute(call):
+        executed.append((call.name, call.arguments))
+        return ToolResult(call_id=call.call_id, name=call.name, content={"valid": True})
+
+    return make_client(endpoint).stream_generate_with_tools(
+        make_config(PromptFormat.CHAT, gcd=False), CHAT_REQUEST, tools=TOOLS, tool_executor=execute,
+        max_tool_iterations=4,
+    )
+
+
+def test_agent_turns_are_streamed_and_tool_calls_rebuilt() -> None:
+    endpoint, executed = AgentEndpoint(), []
+    events = list(run_agent(endpoint, executed))
+    assert executed == [("check_syntax", {"diagram": "x"})]
+    types = [e.type for e in events]
+    assert types.count("delta") >= 2 and types[-2:] == ["output", "metadata"]
+    assert "tool_call" in types and "tool_result" in types
+    # The tool call went back to the model with its id and the joined arguments.
+    assistant = endpoint.sent[1][-2]
+    assert assistant["tool_calls"][0]["id"] == "call_1"
+    assert assistant["tool_calls"][0]["function"] == {"name": "check_syntax", "arguments": '{"diagram": "x"}'}
+    assert endpoint.sent[1][-1]["role"] == "tool"
+    result, _, agentic = collect_generation_stream(events)
+    assert result.text == DIAGRAM
+    assert result.metadata.token_usage.total_tokens == 30  # both turns
+    assert all(s.closed for s in endpoint.streams)
+
+
+def test_closing_the_agent_stream_mid_turn_closes_the_model_request() -> None:
+    endpoint = AgentEndpoint()
+    events = run_agent(endpoint, [])
+    assert next(events).type == "delta"
+    events.close()
+    assert len(endpoint.streams) == 1 and endpoint.streams[0].closed
+
+
+def test_agent_loop_stays_blocking_without_stream_tokens() -> None:
+    endpoint = FakeEndpoint()  # blocking: one answer without tool calls
+    events = list(make_client(endpoint, stream_tokens=False).stream_generate_with_tools(
+        make_config(PromptFormat.CHAT, gcd=False), CHAT_REQUEST, tools=TOOLS,
+        tool_executor=lambda call: None, max_tool_iterations=4))
+    kind, kwargs = endpoint.calls[0]
+    assert kind == "chat" and "stream" not in kwargs and kwargs["tool_choice"] == "auto"
+    assert not any(e.type == "delta" for e in events)

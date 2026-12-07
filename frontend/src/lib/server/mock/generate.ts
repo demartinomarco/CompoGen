@@ -371,6 +371,14 @@ export function generationStream(
         for (const step of steps) {
           await sleep(450, cancel.signal);
           const timestamp = step.timestamp ?? null;
+          // G13: model text is previewed in `delta` chunks before its event, as the service does.
+          if (step.type === "thinking" || step.type === "output") {
+            const channel = step.type === "thinking" ? "thinking" : "output";
+            for (const piece of chunks(step.content, 6)) {
+              emit("delta", { channel, content: piece });
+              await sleep(120, cancel.signal);
+            }
+          }
           if (step.type === "thinking") {
             emit("thinking", { content: step.content, timestamp });
           } else if (step.type === "tool_call") {
@@ -445,4 +453,12 @@ export function suggestName(spec: string): string {
   const name = words.join(" ");
   if (!name) return item?.title ?? "Untitled diagram";
   return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** Splits a text into `n` roughly equal pieces (mock token streaming). */
+function chunks(text: string, n: number): string[] {
+  const size = Math.max(1, Math.ceil(text.length / n));
+  const out: string[] = [];
+  for (let i = 0; i < text.length; i += size) out.push(text.slice(i, i + size));
+  return out;
 }
