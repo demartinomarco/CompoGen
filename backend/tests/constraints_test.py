@@ -231,31 +231,16 @@ def test_valid_combinations(catalog: ModelCatalog, model, overrides) -> None:
 # --- coercions ----------------------------------------------------------------------------------
 
 
-def test_rag_cot_forces_few_shot(catalog: ModelCatalog) -> None:
-    request = make_request(prompting={"rag": {"enabled": True, "k": 5, "mode": "semantic"},
+def test_rag_cot_keeps_few_shot_off(catalog: ModelCatalog) -> None:
+    """RAG + CoT is its own combination: the retrieved examples go into the system message (as in
+    Few-shot + RAG + CoT, see the prompt goldens); few-shot is not switched on."""
+    request = make_request(prompting={"few_shot": {"enabled": False, "k": 0},
+                                      "rag": {"enabled": True, "k": 5, "mode": "semantic"},
                                       "cot": {"enabled": True}})
     resolved, adjustments = validate_or_raise(request, catalog)
-    assert resolved.prompting.few_shot.enabled is True
-    assert resolved.prompting.few_shot.k == 3  # min(rag.k, 3)
-    assert resolved.prompting.few_shot.selection == FewShotSelection.SEMANTIC
-    assert {(a.rule, a.field) for a in adjustments} == {
-        ("rag_cot_forces_few_shot", "prompting.few_shot.enabled"),
-        ("rag_cot_forces_few_shot", "prompting.few_shot.k"),
-    }
-
-
-def test_rag_cot_keeps_user_k(catalog: ModelCatalog) -> None:
-    request = make_request(prompting={"rag": {"enabled": True, "k": 1},
-                                      "few_shot": {"k": 2}, "cot": {"enabled": True}})
-    resolved, adjustments = validate_or_raise(request, catalog)
-    assert resolved.prompting.few_shot.enabled and resolved.prompting.few_shot.k == 2
-    assert [a.field for a in adjustments] == ["prompting.few_shot.enabled"]
-
-
-def test_rag_cot_with_few_shot_already_on_is_unchanged(catalog: ModelCatalog) -> None:
-    request = make_request(prompting={"rag": {"enabled": True}, "few_shot": {"enabled": True, "k": 1},
-                                      "cot": {"enabled": True}})
-    assert adjustments_of(request, catalog) == []
+    assert resolved.prompting.few_shot.enabled is False
+    assert resolved.prompting.rag.k == 5
+    assert adjustments == []
 
 
 def test_rag_without_cot_does_not_force_few_shot(catalog: ModelCatalog) -> None:
@@ -300,11 +285,11 @@ def test_few_shot_k_zero_is_turned_off(catalog: ModelCatalog) -> None:
 
 
 def test_violations_and_adjustments_are_reported_together(catalog: ModelCatalog) -> None:
-    request = make_request(GEMMA, prompting={"rag": {"enabled": True}, "cot": {"enabled": True}})
+    request = make_request(GEMMA, prompting={"few_shot": {"enabled": True, "k": 0}, "cot": {"enabled": True}})
     _, issues = resolve_and_validate(request, catalog)
     adjustments, violations = split_issues(issues)
     assert [v.rule for v in violations] == ["cot_requires_thinking"]
-    assert adjustments and all(a.rule == "rag_cot_forces_few_shot" for a in adjustments)
+    assert [a.rule for a in adjustments] == ["few_shot_k_zero"]
 
 
 def test_capabilities_of_single_model(catalog: ModelCatalog) -> None:
@@ -343,7 +328,7 @@ def test_rules_are_unique_and_cover_every_emitted_rule(catalog: ModelCatalog) ->
         "system_prompt_supported", "cot_requires_thinking", "cot_requires_chat", "agentic_requires_tools", "agentic_requires_chat", "agentic_tools_known",
         "agentic_thinking_requires_thinking", "agentic_excludes_prompting",
         "gcd_requires_llamacpp", "gcd_not_with_cot", "gcd_not_with_agentic", "max_tokens_within_context",
-        "rag_cot_forces_few_shot", "few_shot_k_zero", "few_shot_selection_follows_rag",
+        "few_shot_k_zero", "few_shot_selection_follows_rag",
         "source_item_known",  # emitted by the generation service (needs the dataset store)
     }
     assert emitted <= set(RULES_BY_ID)
@@ -369,7 +354,6 @@ def test_agentic_turns_few_shot_rag_and_cot_off(catalog: ModelCatalog) -> None:
     resolved, adjustments = validate_or_raise(request, catalog)
     p = resolved.prompting
     assert (p.few_shot.enabled, p.rag.enabled, p.cot.enabled) == (False, False, False)
-    # RAG + CoT must not force few-shot back on once agentic mode has turned them off.
     assert {(a.rule, a.field) for a in adjustments} == {
         ("agentic_excludes_prompting", "prompting.few_shot.enabled"),
         ("agentic_excludes_prompting", "prompting.rag.enabled"),

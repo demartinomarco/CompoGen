@@ -140,12 +140,6 @@ RULES: tuple[ConstraintRule, ...] = (
         "with its tools, and reasons with native thinking between tool calls (agentic.thinking).",
     ),
     ConstraintRule(
-        id="rag_cot_forces_few_shot", kind=_C,
-        fields=["prompting.few_shot.enabled", "prompting.few_shot.k"],
-        description="RAG + CoT is coerced to Few-shot + RAG + CoT: few-shot is turned on; if its k is 0 it "
-        f"becomes min(rag.k, {FEW_SHOT_K_MAX}).",
-    ),
-    ConstraintRule(
         id="few_shot_k_zero", kind=_C, fields=["prompting.few_shot.enabled"],
         description="Few-shot enabled with k = 0 is turned off.",
     ),
@@ -357,20 +351,6 @@ def resolve_and_validate(
 
     # --- coercions: few-shot / RAG / CoT -----------------------------------------------------------
     fs, rag = p.few_shot, p.rag
-    if rag.enabled and p.cot.enabled and not fs.enabled:
-        issues.append(Adjustment(
-            rule="rag_cot_forces_few_shot", field="prompting.few_shot.enabled", old=False, new=True,
-            message="RAG + CoT is run as Few-shot + RAG + CoT.",
-        ))
-        fs.enabled = True
-        if fs.k == 0:
-            new_k = min(rag.k, FEW_SHOT_K_MAX)
-            issues.append(Adjustment(
-                rule="rag_cot_forces_few_shot", field="prompting.few_shot.k", old=0, new=new_k,
-                message=f"Few-shot k set to min(rag.k, {FEW_SHOT_K_MAX}).",
-            ))
-            fs.k = new_k
-
     if fs.enabled and fs.k == 0:
         issues.append(Adjustment(
             rule="few_shot_k_zero", field="prompting.few_shot.enabled", old=True, new=False,

@@ -28,7 +28,12 @@ are unchanged.
 | Few-shot + CoT | random | **system message** examples block (in the first user message when there is no system prompt) | n/a |
 | Few-shot + RAG | `RetrievalFewShotSelector`, **few-shot k** examples | user/assistant turns | blocks |
 | Few-shot + RAG + CoT | `RetrievalFewShotSelector` | system message | n/a |
-| RAG + CoT | coerced to Few-shot + RAG + CoT by the constraints | | |
+| RAG + CoT | `ExampleReference` top `rag.k` (lexical/semantic) | system message, same as Few-shot + CoT (byte-identical to Few-shot + RAG + CoT with the same k); few-shot stays off | n/a |
+
+The layout follows the prompting technique, not how the examples were picked: without CoT, few-shot
+examples are user/assistant turns (RAG alone keeps its reference block); with CoT, examples without a
+reasoning trace are compacted into the system message (an example answer without reasoning would
+contradict the reasoning expected for the target), whether they come from few-shot or RAG.
 
 Agentic mode (M4) is not a row of this matrix: it **replaces** few-shot, RAG and CoT (see below).
 
@@ -40,8 +45,7 @@ frontend mirrors them in `src/lib/config/constraints.ts`). A **violation** rejec
 
 | Combination | Outcome | Rule |
 |---|---|---|
-| Few-shot, RAG, CoT in any combination except RAG + CoT | allowed | — |
-| RAG + CoT (few-shot off) | coerced to Few-shot + RAG + CoT; few-shot k = min(rag.k, 3) if it was 0 | `rag_cot_forces_few_shot` (C) |
+| Few-shot, RAG, CoT in any combination | allowed (RAG + CoT: examples in the system message, see above) | — |
 | Few-shot with k = 0 | few-shot off | `few_shot_k_zero` (C) |
 | Few-shot selection ≠ RAG mode | random without RAG, the RAG mode with RAG | `few_shot_selection_follows_rag` (C) |
 | Agentic + few-shot / RAG / CoT | each of them turned off: the agent searches the dataset itself with its MCP tools | `agentic_excludes_prompting` (C) |
@@ -55,7 +59,9 @@ frontend mirrors them in `src/lib/config/constraints.ts`). A **violation** rejec
 | Grammar prompting | allowed with everything | — |
 
 Coercions run in this order: agentic exclusion (before the CoT checks, so an agentic request with CoT on a
-model without thinking is not rejected for CoT), then RAG + CoT ⇒ few-shot, k = 0 ⇒ off, selection.
+model without thinking is not rejected for CoT), then k = 0 ⇒ off, selection. (`rag_cot_forces_few_shot`,
+which turned RAG + CoT into Few-shot + RAG + CoT, was removed on 2026-12-07: RAG + CoT now renders the
+same layout directly, with rag.k examples and without touching the few-shot settings.)
 
 Reasoning-trace exception: when a few-shot example carries `ExampleReference.reasoning`, the examples stay
 user/assistant turns under CoT. The assistant turn is then `<think>\n{trace}\n</think>\n\n```plantuml…`.

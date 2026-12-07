@@ -112,18 +112,17 @@ def sse_events(text: str) -> list:
 # --- JSON ---------------------------------------------------------------------------------------------
 
 
-def test_generate_fs_rag_cot_returns_a_full_record(client, fake) -> None:
+def test_generate_rag_cot_returns_a_full_record(client, fake) -> None:
     body = payload(rag={"enabled": True, "k": 2, "mode": "lexical"}, cot={"enabled": True})
     response = client.post("/v1/generate", json=body)
     assert response.status_code == 200, response.text
     record = GenerationRecord.model_validate(response.json())
 
-    # RAG + CoT coerced to Few-shot + RAG + CoT with k = min(rag.k, 3)
-    fs = record.config.prompting.few_shot
-    assert fs.enabled and fs.k == 2 and fs.selection.value == "lexical"
-    assert {a.rule for a in record.adjustments} == {"rag_cot_forces_few_shot"}
+    # RAG + CoT: few-shot stays off; the rag.k retrieved examples go into the system message
+    assert not record.config.prompting.few_shot.enabled
+    assert record.adjustments == []
     assert [(e.role, e.selector.value, e.rank) for e in record.examples] == [
-        ("few_shot", "lexical", 1), ("few_shot", "lexical", 2)
+        ("rag", "lexical", 1), ("rag", "lexical", 2)
     ]
     assert all(e.score is not None and e.diagram_id == "v0_base" for e in record.examples)
     assert record.excluded_item_ids[0] == ITEM and ITEM not in {e.item_id for e in record.examples}

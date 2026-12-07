@@ -268,7 +268,7 @@
   "source": "overlay",
   "endpoint_configured": false,
   "endpoint_reachable": null,
-  "fetched_at": "2026-12-07T14:06:27.270787Z",
+  "fetched_at": "2026-12-07T14:26:33.205715Z",
   "ttl_seconds": 300.0,
   "excluded_models": [],
   "message": "Mock catalog (static overlay)."
@@ -464,16 +464,6 @@
    ],
    "requires": [],
    "description": "Agentic mode turns few-shot, RAG and CoT off: the agent searches the dataset for examples with its tools, and reasons with native thinking between tool calls (agentic.thinking)."
-  },
-  {
-   "id": "rag_cot_forces_few_shot",
-   "kind": "coercion",
-   "fields": [
-    "prompting.few_shot.enabled",
-    "prompting.few_shot.k"
-   ],
-   "requires": [],
-   "description": "RAG + CoT is coerced to Few-shot + RAG + CoT: few-shot is turned on; if its k is 0 it becomes min(rag.k, 3)."
   },
   {
    "id": "few_shot_k_zero",

@@ -177,7 +177,7 @@ export function prepareGeneration(request: GenerationRequest): Prepared {
   const { config, adjustments } = coerceConfig(base, capabilities);
   // Adjustments that only turn off invalid options are violations on the backend (it does not coerce them).
   const coercionRules = new Set([
-    "rag_cot_forces_few_shot",
+    "agentic_excludes_prompting",
     "few_shot_k_zero",
     "few_shot_selection_follows_rag",
   ]);

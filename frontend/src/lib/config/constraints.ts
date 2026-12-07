@@ -268,7 +268,7 @@ export function effectiveFormat(
  *
  * Returns a new config and the adjustments made (shown to the user). Invalid options are turned off
  * (e.g. CoT on a model without thinking, GCD while CoT is on); the §3.5 coercions are applied exactly
- * as the backend does (RAG + CoT ⇒ few-shot, k = 0 ⇒ few-shot off, selection follows RAG).
+ * as the backend does (agentic ⇒ no few-shot/RAG/CoT, k = 0 ⇒ few-shot off, selection follows RAG).
  */
 export function coerceConfig(
   input: GenerationConfig,
@@ -378,27 +378,6 @@ export function coerceConfig(
   // `diagram` target for the experiment plane, but the UI no longer offers it (and stored
   // configs from older versions are migrated silently).
   rag.target = "spec";
-  if (rag.enabled && p.cot.enabled && !fs.enabled) {
-    adjust(
-      "rag_cot_forces_few_shot",
-      "prompting.few_shot.enabled",
-      false,
-      true,
-      "RAG + CoT is run as Few-shot + RAG + CoT.",
-    );
-    fs.enabled = true;
-    if (fs.k === 0) {
-      const k = Math.min(rag.k, fsMax);
-      adjust(
-        "rag_cot_forces_few_shot",
-        "prompting.few_shot.k",
-        0,
-        k,
-        `Few-shot k set to min(rag.k, ${fsMax}) = ${k}.`,
-      );
-      fs.k = k;
-    }
-  }
   if (fs.enabled && fs.k === 0) {
     adjust(
       "few_shot_k_zero",

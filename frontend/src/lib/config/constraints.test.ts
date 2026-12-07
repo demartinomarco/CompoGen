@@ -171,7 +171,7 @@ describe("coerceConfig", () => {
     expect(adjustments.map((a) => a.rule)).toEqual(["gcd_not_with_cot"]);
   });
 
-  it("RAG + CoT forces few-shot with k = min(rag.k, 3) and selection = RAG mode", () => {
+  it("RAG + CoT keeps few-shot off and its own k (no adjustment)", () => {
     const { config: out, adjustments } = coerceConfig(
       config((c) => {
         c.prompting.few_shot = {
@@ -190,10 +190,9 @@ describe("coerceConfig", () => {
       }),
       caps,
     );
-    expect(out.prompting.few_shot.enabled).toBe(true);
-    expect(out.prompting.few_shot.k).toBe(3);
-    expect(out.prompting.few_shot.selection).toBe("semantic");
-    expect(adjustments.map((a) => a.rule)).toContain("rag_cot_forces_few_shot");
+    expect(out.prompting.few_shot.enabled).toBe(false);
+    expect(out.prompting.rag.k).toBe(5);
+    expect(adjustments).toEqual([]);
   });
 
   it("forces the RAG retrieval target to the specification (no adjustment)", () => {
@@ -342,10 +341,6 @@ describe("agentic mode (G4+G5)", () => {
       "prompting.few_shot.enabled",
       "prompting.rag.enabled",
     ]);
-    // RAG + CoT must not force few-shot back on.
-    expect(adjustments.map((a) => a.rule)).not.toContain(
-      "rag_cot_forces_few_shot",
-    );
     expect(validateConfig(c, caps)).toEqual([]);
   });
 

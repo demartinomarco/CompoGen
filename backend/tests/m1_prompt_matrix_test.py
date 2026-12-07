@@ -36,7 +36,7 @@ def roles(prepared) -> list[str]:
 
 
 def test_goldens_cover_the_matrix() -> None:
-    assert len(M1_CASES) == 15
+    assert len(M1_CASES) == 17  # + rag_cot (chat, with and without a system prompt)
     assert [c.name for c in M1_CASES if not c.golden_path.is_file()] == []
 
 
@@ -202,3 +202,21 @@ def test_agentic_prompt_names_only_the_available_tools(backend: str) -> None:
     off = executor.prepare_prompt(c.config(), c.row.options).request.messages[0].content
     assert off == make_executor(PromptFormat.CHAT).prepare_prompt(c.config(), c.row.options).request.messages[0].content
     assert "Tool Usage" not in off
+
+
+def test_rag_cot_uses_the_few_shot_cot_layout_with_rag_selected_examples() -> None:
+    """Under CoT the layout does not depend on how the examples were picked (random, few-shot
+    similarity, RAG): RAG + CoT puts the rag.k retrieved examples into the system message."""
+    prepared = prepare(case("rag_cot"))
+    fs_rag_cot = prepare(case("fs_rag_cot"))
+    assert prepared.examples_in_system and roles(prepared) == ["system", "user"]
+    assert prepared.few_shot_examples == []
+    assert [e.item_id for e in prepared.rag_examples] == [e.item_id for e in fs_rag_cot.few_shot_examples]
+    assert "These are reference systems" not in prepared.request.messages[-1].content
+    assert prepared.request.messages == fs_rag_cot.request.messages
+
+
+def test_rag_without_cot_keeps_the_reference_block() -> None:
+    prepared = prepare(case("rag"))
+    assert not prepared.examples_in_system
+    assert roles(prepared) == ["system", "user"]

@@ -29,7 +29,7 @@ Pages:
 
 The configuration panel (top-right icon on Generate and Evaluate; a sheet on small screens) is driven by
 `GET /v1/capabilities`. Options that the selected model or the other options don't allow are disabled,
-with the rule description as a tooltip. Coercions such as RAG + CoT ⇒ few-shot, or agentic mode ⇒ few-shot,
+with the rule description as a tooltip. Coercions such as agentic mode ⇒ few-shot,
 RAG and CoT off, are applied and shown
 (`src/lib/config/constraints.ts` mirrors `uml_generator/domains/constraints.py`; the backend stays
 authoritative).

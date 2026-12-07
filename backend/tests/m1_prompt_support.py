@@ -56,6 +56,7 @@ MATRIX = (
     MatrixRow("fs_cot", FEW_SHOT_K, _options(cot=True), CHAT),
     MatrixRow("fs_rag", FEW_SHOT_K, _options(rag_enabled=True, rag_k=RAG_K, rag_mode="lexical",
                                              few_shot_selection="lexical"), CHAT_TEXT),
+    MatrixRow("rag_cot", 0, _options(rag_enabled=True, rag_k=FEW_SHOT_K, rag_mode="lexical", cot=True), CHAT),
     MatrixRow("fs_rag_cot", FEW_SHOT_K, _options(rag_enabled=True, rag_k=RAG_K, rag_mode="lexical",
                                                  few_shot_selection="lexical", cot=True), CHAT),
 )
