@@ -27,7 +27,8 @@
     /** The unsaved result (or search context), used when `targetId` is not set. */
     snapshot?: Record<string, unknown> | null;
     disabled?: boolean;
-    /** Smaller buttons, for use inside list rows. */
+    /** Smaller buttons, for use inside list rows. The default matches the `sm` toolbar
+     * buttons (h-7) they sit next to on Generate and Evaluate. */
     compact?: boolean;
   } = $props();
 
@@ -87,7 +88,7 @@
   <Button
     variant={current === "up" ? "default" : "outline"}
     size="icon"
-    class={compact ? "size-6" : "size-8"}
+    class={compact ? "size-6" : "size-7"}
     aria-label="Thumbs up"
     aria-pressed={current === "up"}
     disabled={disabled || !allowed || !effectiveId || busy}
@@ -98,7 +99,7 @@
   <Button
     variant={current === "down" ? "destructive" : "outline"}
     size="icon"
-    class={compact ? "size-6" : "size-8"}
+    class={compact ? "size-6" : "size-7"}
     aria-label="Thumbs down"
     aria-pressed={current === "down"}
     disabled={disabled || !allowed || !effectiveId || busy}
