@@ -119,9 +119,9 @@ while revoking their authorization returns 422.
 | `POST /v1/search/{specifications,diagrams}/from-{text,diagram}`, `POST /v1/search` | – (rate limited) | mode checked per combination (422), → search |
 | `GET /v1/items/{item_id}` | – | → search |
 | `GET /v1/generations?sort=date\|title&order=asc\|desc&page&page_size` | saver | `GenerationSummary[]`, `X-Total-Count` header |
-| `POST /v1/generations` `{name, record}` | saver | 201 `GenerationSummary`. Stores every record field plus a capability snapshot of the model |
+| `POST /v1/generations` `{name, record}` | saver | 201 `GenerationSummary`. Stores every record field plus a capability snapshot of the model. `name` is trimmed and must then be 1–200 characters (else 422) |
 | `GET /v1/generations/{id}` | saver | `GenerationRecord` (`id` = saved id) |
-| `PATCH /v1/generations/{id}` `{name}` | saver | rename |
+| `PATCH /v1/generations/{id}` `{name}` | saver | rename (same name rule as on save) |
 | `DELETE /v1/generations/{id}` | saver | linked evaluations/feedback are kept and unlinked |
 | `GET /v1/evaluations?generation_id&order&page&page_size` | saver | `EvaluationSummary[]`, `X-Total-Count` |
 | `POST /v1/evaluations` `{report, generation_id?}` | saver | 201 `SavedEvaluation`. The generation must be the user's own (else 404) |

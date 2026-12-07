@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 from uml_generator.domains.contracts.common import ContractModel
 from uml_generator.domains.contracts.evaluation import EvaluationReport
@@ -102,11 +102,14 @@ class LoginResponse(SessionInfo):
 
 # --- saved data ---------------------------------------------------------------------------------------
 
+SavedName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+"""Name of a saved generation: trimmed first, so a whitespace-only name is rejected (422)."""
+
 
 class GenerationSave(ContractModel):
     """Save a generation record (``POST /v1/generations``); the record comes from the generation service."""
 
-    name: str = Field(min_length=1, max_length=200)
+    name: SavedName
     record_id: str | None = Field(default=None, description="Id of a cached record, if the gateway keeps one.")
     record: GenerationRecord | None = Field(default=None, description="Full record when not cached.")
 
@@ -122,7 +125,7 @@ class GenerationSummary(ContractModel):
 class GenerationRename(ContractModel):
     """Body of ``PATCH /v1/generations/{id}``."""
 
-    name: str = Field(min_length=1, max_length=200)
+    name: SavedName
 
 
 class GenerationListQuery(ContractModel):

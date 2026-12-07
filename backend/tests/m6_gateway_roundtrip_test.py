@@ -96,8 +96,6 @@ def test_output_rule_of_an_agentic_record_survives_saving(client, alice) -> None
     assert loaded.output_rule == "final_answer"
 
 
-@pytest.mark.xfail(strict=True, reason="names are stripped after the min_length=1 check (GenerationSave / "
-                                       "GenerationRename): a whitespace-only name is stored as ''")
 @pytest.mark.parametrize("operation", ["save", "rename"])
 def test_whitespace_only_names_are_rejected(client, alice, operation) -> None:
     record = generated_record().model_dump(mode="json")
