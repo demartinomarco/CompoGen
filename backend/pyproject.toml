@@ -100,6 +100,7 @@ uml-results = "uml_generator.tools.extract_eval.__main__:main"
 uml-build-survey = "uml_generator.tools.build_survey.__main__:main"
 uml-api = "uml_generator.tools.serve_api.__main__:main"
 uml-build-search-index = "uml_generator.tools.build_search_index.__main__:main"
+uml-probe-models = "uml_generator.tools.probe_model_capabilities.__main__:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

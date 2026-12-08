@@ -6,6 +6,7 @@ This module defines the API surface for generating UML diagrams, checking system
 and retrieving available models and dataset items.
 """
 
+import logging
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
@@ -16,9 +17,11 @@ from uml_generator.api.catalog import dataset_item_summaries, load_available_mod
 from uml_generator.api.generation_service import GenerationService
 from uml_generator.api.streaming import encode_stream_with_errors
 from uml_generator.domains.capabilities import ModelsFileError
+from uml_generator.domains.capability_probe import start_background_probe
 from uml_generator.domains.models import ModelConfig, TaskType
 from uml_generator.storage.dataset_store import get_dataset_store
 
+logger = logging.getLogger(__name__)
 
 model_config_adapter = TypeAdapter(ModelConfig)
 
@@ -38,6 +41,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """
     service = GenerationService.create_default()
     app.state.generation_service = service
+
+    # Opt-in capability probe (COMPOGEN_MODEL_PROBE): verifies models whose information is missing
+    # against the live endpoint and writes the results back to models.json. A daemon thread does the
+    # work; it never blocks or breaks startup.
+    try:
+        start_background_probe()
+    except Exception:  # noqa: BLE001 - probing is best-effort, the API must come up regardless
+        logger.exception("Could not start the model capability probe.")
 
     try:
         yield

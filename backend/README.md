@@ -142,6 +142,18 @@ and the ICSA judges only). API models are offered only when their key is set (st
 `models.json`). The in-process clients
 (`LlamaCPPClient`, `LlamaServerManager`, sentence-transformers `CodeEmbedding`) remain for the ICSA replication CLI.
 
+The capabilities of the served models are verified by a live probe (`uml_generator.domains.capability_probe`):
+each model is asked what it can really do (chat, system prompt, tool calls, thinking and whether
+`chat_template_kwargs.enable_thinking` controls it, grammar-constrained decoding, the raw text-completion
+format, embeddings) plus the context length the endpoint reports, and the results are written back into
+`models.json` as verified entries carrying a `probe` block (when, served-by, observations). Run it on purpose
+with `uml-probe-models` (`--dry-run`, `--models IDS`, `--all`, `--path`, `--timeout`) and commit the overlay,
+or let the API probe at startup with `COMPOGEN_MODEL_PROBE=on` (models with missing information only) / `all`
+(every local model). Probing loads models into VRAM one at a time -- llama-swap evicts the loaded one -- so run
+it while the endpoint is idle; models that cannot load are recorded as `load_failed` and retried at most once a
+day, and ids that are not OpenAI chat models (HTTP 404, e.g. a forced aligner) are added to
+`discovery.exclude_patterns`.
+
 Check an endpoint with the smoke test (it never prints secrets or the endpoint URL):
 
 ```bash
