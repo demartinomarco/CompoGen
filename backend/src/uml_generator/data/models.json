@@ -28,7 +28,8 @@
       "*rerank*",
       "clef-*",
       "haas-*",
-      "irodori*"
+      "irodori*",
+      "qwen3-forced-aligner"
     ]
   },
   "models": [
@@ -193,6 +194,32 @@
       "supports_gcd": false,
       "prompt_formats": ["chat"],
       "unverified": true
+    },
+    {
+      "model": "qwen4-35b-a3b",
+      "group": "qwen",
+      "name": "Qwen4 35B-A3B (UD-Q6_K_XL, MTP)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "unverified": false,
+      "context_size": 262144,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-08T07:50:46+00:00",
+        "served_by": "unsloth/Qwen4-35B-A3B-GGUF:UD-Q6_K_XL",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "toggle",
+          "gcd_off": "ok",
+          "gcd_on": "HTTP 200",
+          "gcd": true,
+          "text_format": true
+        }
+      }
     }
   ],
   "families": [
