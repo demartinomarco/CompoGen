@@ -143,10 +143,9 @@
           body: JSON.stringify({ source: text }),
           signal: controller.signal,
         });
-        if (
-          !response.ok &&
-          !(response.headers.get("content-type") ?? "").includes("svg")
-        ) {
+        // C19: every failure (syntax error, unreachable server, …) comes back as a JSON
+        // `{detail}` message — the error image is gone, so there is no svg branch here.
+        if (!response.ok) {
           const body = await response.json().catch(() => ({}));
           throw new Error(
             body.detail ?? `Rendering failed (${response.status}).`,
@@ -154,11 +153,8 @@
         }
         const blob = await response.blob();
         setUrl(URL.createObjectURL(blob));
-        const message = response.ok
-          ? ""
-          : "PlantUML reported a syntax error (see the image).";
-        error = message;
-        rememberRender(text, { svg: await blob.text(), error: message });
+        error = "";
+        rememberRender(text, { svg: await blob.text(), error: "" });
       } catch (e) {
         if ((e as Error).name === "AbortError") return;
         setUrl("");
@@ -241,7 +237,11 @@
     <p class="p-4 text-sm text-muted-foreground">No diagram yet.</p>
   {:else if error && !url}
     <div class="grid gap-3 p-4 text-sm">
-      <p class="text-muted-foreground">{error}</p>
+      <!-- C19: the message is PlantUML's own report (version, offending line with caret,
+           error class): mono + pre-wrap keeps the excerpt and caret aligned. -->
+      <p class="whitespace-pre-wrap font-mono text-xs text-muted-foreground">
+        {error}
+      </p>
       {#if onUseGraph}
         <Button size="sm" variant="outline" class="w-fit" onclick={onUseGraph}
           >Show the graph view</Button
