@@ -160,6 +160,30 @@ function summary(id: string): GenerationSummary | null {
   };
 }
 
+/**
+ * Re-points feedback that referenced an unsaved target (`oldId`, the client-side record/report id)
+ * at the row just created for it, so a like given before saving is not orphaned. Mirrors the real
+ * gateway (`gateway/data.py::_adopt_feedback`).
+ */
+function adoptFeedback(
+  userId: string,
+  targetType: "generation" | "evaluation",
+  oldId: string,
+  newId: string,
+) {
+  for (const f of mockState().feedback) {
+    if (
+      f.user_id === userId &&
+      f.target_type === targetType &&
+      f.target_id === oldId &&
+      !f.linked
+    ) {
+      f.target_id = newId;
+      f.linked = true;
+    }
+  }
+}
+
 route("GET", "/v1/generations", (ctx) => {
   const denied = requireSaver(ctx);
   if (denied) return denied;
@@ -199,6 +223,8 @@ route("POST", "/v1/generations", async (ctx) => {
     recordId: id,
     createdAt: new Date().toISOString(),
   });
+  if (payload.record.id)
+    adoptFeedback(ctx.user!.id, "generation", payload.record.id, id);
   return json(summary(id), 201);
 });
 function ownSaved(ctx: Ctx) {
@@ -303,6 +329,8 @@ route("POST", "/v1/evaluations", async (ctx) => {
     report: payload.report,
   };
   mockState().evaluations.set(saved.id, { ...saved, user_id: ctx.user!.id });
+  if (payload.report.id && payload.report.id !== saved.id)
+    adoptFeedback(ctx.user!.id, "evaluation", payload.report.id, saved.id);
   return json(saved, 201);
 });
 route("GET", "/v1/evaluations/{id}", (ctx) => {
@@ -360,21 +388,33 @@ route("POST", "/v1/feedback", async (ctx) => {
         : state.evaluations.get(payload.target_id)?.user_id === ctx.user!.id;
   if (!linked && !payload.snapshot)
     return json({ detail: "Unknown target and no snapshot." }, 404);
+  // One row per user and target (like the real gateway): re-sending feedback updates the
+  // existing row instead of adding a duplicate.
+  const existing = state.feedback.find(
+    (f) =>
+      f.user_id === ctx.user!.id &&
+      f.target_type === payload.target_type &&
+      f.target_id === payload.target_id,
+  );
   const feedback: Feedback = {
     ...payload,
-    snapshot: linked ? null : payload.snapshot,
-    id: newId("f"),
+    snapshot: linked ? null : (payload.snapshot ?? existing?.snapshot ?? null),
+    id: existing?.id ?? newId("f"),
     user_id: ctx.user!.id,
-    created_at: new Date().toISOString(),
+    created_at: existing?.created_at ?? new Date().toISOString(),
     linked,
   };
-  state.feedback.push(feedback);
+  if (existing) Object.assign(existing, feedback);
+  else state.feedback.push(feedback);
   return json(feedback, 201);
 });
 route("GET", "/v1/feedback", (ctx) => {
   const denied = requireSaver(ctx);
   if (denied) return denied;
-  return json(mockState().feedback.filter((f) => f.user_id === ctx.user!.id));
+  return paginate(
+    mockState().feedback.filter((f) => f.user_id === ctx.user!.id),
+    ctx.url,
+  );
 });
 
 // --- auth -------------------------------------------------------------------------------------

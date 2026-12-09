@@ -81,7 +81,41 @@ def save_generation(db: Session, user_id: str, name: str, record: GenerationReco
     )
     db.add(row)
     db.flush()
+    _adopt_feedback(db, user_id, FeedbackTargetType.GENERATION, record.id, row.id, generation_id=row.id)
     return row
+
+
+def _adopt_feedback(db: Session, user_id: str, target_type: FeedbackTargetType, old_id: str, new_id: str,
+                    *, generation_id: str | None = None, evaluation_id: str | None = None) -> None:
+    """Re-point feedback that referenced an unsaved target (``old_id``) at the row just created for it.
+
+    A like given before saving carries the client-side record/report id as ``target_id``; once the target is
+    saved under a fresh row id the feedback would otherwise stay orphaned (``linked`` false forever). Adopting
+    it here links it to the saved row and refreshes its snapshot from the stored configuration.
+    """
+    rows = db.scalars(
+        select(FeedbackRow).where(
+            FeedbackRow.user_id == user_id,
+            FeedbackRow.target_type == target_type.value,
+            FeedbackRow.target_id == old_id,
+            FeedbackRow.generation_id.is_(None),
+            FeedbackRow.evaluation_id.is_(None),
+        )
+    ).all()
+    for fb in rows:
+        fb.target_id = new_id
+        if generation_id is not None:
+            fb.generation_id = generation_id
+        if evaluation_id is not None:
+            fb.evaluation_id = evaluation_id
+        target = db.get(GenerationRow, generation_id) if generation_id else (
+            db.get(EvaluationRow, evaluation_id) if evaluation_id else None)
+        if isinstance(target, GenerationRow):
+            fb.snapshot = {"resolved_config": target.resolved_config, "model_snapshot": target.model_snapshot,
+                           "diagram": target.diagram, "code_version": target.code_version}
+        elif isinstance(target, EvaluationRow):
+            fb.snapshot = {"config": target.config, "generation_id": target.generation_id,
+                           "calibration_version": target.calibration_version}
 
 
 def to_record(row: GenerationRow) -> GenerationRecord:
@@ -159,6 +193,8 @@ def save_evaluation(db: Session, user_id: str, report: EvaluationReport,
     )
     db.add(row)
     db.flush()
+    if report.id:
+        _adopt_feedback(db, user_id, FeedbackTargetType.EVALUATION, report.id, row.id, evaluation_id=row.id)
     return row
 
 
@@ -209,7 +245,9 @@ def list_evaluations(db: Session, user_id: str, query: EvaluationListQuery) -> t
 def create_feedback(db: Session, user_id: str, body: FeedbackCreate) -> FeedbackRow:
     """Link the feedback to the user's saved target when it exists, snapshotting its configuration.
 
-    Unsaved targets need a client ``snapshot`` (else ``NotFound``).
+    Unsaved targets need a client ``snapshot`` (else ``NotFound``). One row per user and target: sending
+    feedback again for the same target updates the existing row (rating, comment, link) instead of adding a
+    duplicate — a like that survives a reload must not become a second entry.
     """
     generation_id = evaluation_id = None
     snapshot = body.snapshot
@@ -229,6 +267,23 @@ def create_feedback(db: Session, user_id: str, body: FeedbackCreate) -> Feedback
                         "calibration_version": target.calibration_version}
     if generation_id is None and evaluation_id is None and snapshot is None:
         raise NotFound(body.target_id)
+    existing = db.scalar(
+        select(FeedbackRow).where(
+            FeedbackRow.user_id == user_id,
+            FeedbackRow.target_type == body.target_type.value,
+            FeedbackRow.target_id == body.target_id,
+        )
+    )
+    if existing is not None:
+        existing.rating = body.rating.value
+        existing.comment = body.comment
+        existing.snapshot = snapshot
+        if generation_id is not None:
+            existing.generation_id = generation_id
+        if evaluation_id is not None:
+            existing.evaluation_id = evaluation_id
+        db.flush()
+        return existing
     row = FeedbackRow(user_id=user_id, target_type=body.target_type.value, target_id=body.target_id,
                       generation_id=generation_id, evaluation_id=evaluation_id, rating=body.rating.value,
                       comment=body.comment, snapshot=snapshot)

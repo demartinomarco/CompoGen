@@ -1,6 +1,6 @@
 import { error, redirect } from "@sveltejs/kit";
 import type { PageServerLoad } from "./$types";
-import type { GenerationSummary } from "$lib/api/schema";
+import type { EvaluationSummary, GenerationSummary } from "$lib/api/schema";
 import { errorDetail } from "$lib/api/errors";
 import { gatewayFetch } from "$lib/server/gateway";
 
@@ -24,6 +24,8 @@ export const load: PageServerLoad = async ({
       order,
       page,
       pageSize: PAGE_SIZE,
+      evaluations: [] as EvaluationSummary[],
+      evaluationsTotal: 0,
     };
   }
   const query = new URLSearchParams({
@@ -32,15 +34,33 @@ export const load: PageServerLoad = async ({
     page: String(page),
     page_size: String(PAGE_SIZE),
   });
-  const response = await gatewayFetch(`/v1/generations?${query}`, {
-    token: locals.token,
-    clientAddress: getClientAddress(),
-  });
+  const [response, evaluationsResponse] = await Promise.all([
+    gatewayFetch(`/v1/generations?${query}`, {
+      token: locals.token,
+      clientAddress: getClientAddress(),
+    }),
+    // Saved evaluations had no listing anywhere before: the Data page shows them next to
+    // the generations (newest first, one page — older ones stay reachable by id).
+    gatewayFetch(`/v1/evaluations?page=1&page_size=${PAGE_SIZE}`, {
+      token: locals.token,
+      clientAddress: getClientAddress(),
+    }),
+  ]);
   const body = await response.json().catch(() => null);
   if (!response.ok)
     error(response.status, errorDetail(body, "Could not load your data."));
   const items = body as GenerationSummary[];
   const total = Number(response.headers.get("x-total-count") ?? items.length);
+  const evaluationsBody = await evaluationsResponse.json().catch(() => null);
+  if (!evaluationsResponse.ok)
+    error(
+      evaluationsResponse.status,
+      errorDetail(evaluationsBody, "Could not load your evaluations."),
+    );
+  const evaluations = evaluationsBody as EvaluationSummary[];
+  const evaluationsTotal = Number(
+    evaluationsResponse.headers.get("x-total-count") ?? evaluations.length,
+  );
   return {
     pending: false,
     items,
@@ -49,5 +69,7 @@ export const load: PageServerLoad = async ({
     order,
     page,
     pageSize: PAGE_SIZE,
+    evaluations,
+    evaluationsTotal,
   };
 };

@@ -365,6 +365,100 @@ describe("mock gateway: search and feedback", () => {
       (await (await req("GET", "/v1/feedback", { token })).json()).length,
     ).toBe(2);
   });
+
+  it("updates the row when feedback for the same target is sent again", async () => {
+    const token = await login("user");
+    const first = await req("POST", "/v1/feedback", {
+      token,
+      body: {
+        target_type: "search",
+        target_id: "s-dup",
+        rating: "up",
+        snapshot: { q: 1 },
+      },
+    });
+    const second = await req("POST", "/v1/feedback", {
+      token,
+      body: {
+        target_type: "search",
+        target_id: "s-dup",
+        rating: "down",
+        snapshot: { q: 1 },
+      },
+    });
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    expect((await second.json()).id).toBe((await first.json()).id);
+    const rows = await (await req("GET", "/v1/feedback", { token })).json();
+    expect(
+      rows.filter((f: { target_id: string }) => f.target_id === "s-dup"),
+    ).toHaveLength(1);
+    expect(
+      rows.find((f: { target_id: string }) => f.target_id === "s-dup").rating,
+    ).toBe("down");
+  });
+
+  it("adopts pre-save feedback when a generation or evaluation is saved", async () => {
+    const token = await login("user");
+    // Like the unsaved record by its record id, then save it under a fresh row id.
+    const liked = await (
+      await req("POST", "/v1/feedback", {
+        token,
+        body: {
+          target_type: "generation",
+          target_id: "rec-like-1",
+          rating: "up",
+          snapshot: { diagram: "x" },
+        },
+      })
+    ).json();
+    expect(liked.linked).toBe(false);
+    const saved = await req("POST", "/v1/generations", {
+      token,
+      body: {
+        name: "liked",
+        record: { id: "rec-like-1", config: { model: { model: "m" } } },
+      },
+    });
+    expect(saved.status).toBe(201);
+    const summary = await saved.json();
+    const rows = await (await req("GET", "/v1/feedback", { token })).json();
+    const adopted = rows.find((f: { id: string }) => f.id === liked.id);
+    expect(adopted.target_id).toBe(summary.id);
+    expect(adopted.linked).toBe(true);
+
+    // Same for a like given before saving an evaluation report.
+    const likedEval = await (
+      await req("POST", "/v1/feedback", {
+        token,
+        body: {
+          target_type: "evaluation",
+          target_id: "e-rep-like",
+          rating: "down",
+          snapshot: { config: {} },
+        },
+      })
+    ).json();
+    expect(likedEval.linked).toBe(false);
+    const savedEval = await req("POST", "/v1/evaluations", {
+      token,
+      body: {
+        report: {
+          id: "e-rep-like",
+          request: { candidate: "@startuml\n[A] -- B\n@enduml" },
+          results: [],
+        },
+      },
+    });
+    expect(savedEval.status).toBe(201);
+    const savedEvalBody = await savedEval.json();
+    const rows2 = await (await req("GET", "/v1/feedback", { token })).json();
+    const adoptedEval = rows2.find(
+      (f: { id: string }) => f.id === likedEval.id,
+    );
+    expect(adoptedEval.target_id).toBe(savedEvalBody.id);
+    expect(adoptedEval.linked).toBe(true);
+  });
 });
 
 describe("mock gateway: admin safeguards", () => {

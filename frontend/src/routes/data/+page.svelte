@@ -7,9 +7,16 @@
   import * as Alert from "$lib/components/ui/alert/index.js";
   import * as Dialog from "$lib/components/ui/dialog/index.js";
   import ItemViewerDialog from "$lib/components/items/ItemViewerDialog.svelte";
+  import MetricReport from "$lib/components/evaluation/MetricReport.svelte";
+  import FeedbackButton from "$lib/components/feedback/FeedbackButton.svelte";
   import { api, unwrap } from "$lib/api/client";
   import { setEvaluateHandoff } from "$lib/stores/handoff";
-  import type { GenerationRecord, GenerationSummary } from "$lib/api/schema";
+  import type {
+    EvaluationSummary,
+    GenerationRecord,
+    GenerationSummary,
+    SavedEvaluation,
+  } from "$lib/api/schema";
   import ArrowUpDownIcon from "@lucide/svelte/icons/arrow-up-down";
   import ArrowUpIcon from "@lucide/svelte/icons/arrow-up";
   import ArrowDownIcon from "@lucide/svelte/icons/arrow-down";
@@ -34,6 +41,13 @@
   let renameTarget = $state<GenerationSummary | null>(null);
   let renameValue = $state("");
   let deleteTarget = $state<GenerationSummary | null>(null);
+
+  // Saved evaluations (they used to be invisible anywhere: only the generations were listed).
+  let evViewerOpen = $state(false);
+  let evViewer = $state<SavedEvaluation | null>(null);
+  let evViewerLoading = $state(false);
+  let evViewerError = $state("");
+  let evDeleteTarget = $state<EvaluationSummary | null>(null);
 
   function link(params: Record<string, string | number>) {
     const url = new URL(page.url);
@@ -118,6 +132,39 @@
       toast.error((e as Error).message);
     }
   }
+
+  async function viewEvaluation(item: EvaluationSummary) {
+    evViewerOpen = true;
+    evViewerLoading = true;
+    evViewerError = "";
+    evViewer = null;
+    try {
+      evViewer = unwrap(
+        await api.GET("/v1/evaluations/{evaluation_id}", {
+          params: { path: { evaluation_id: item.id } },
+        }),
+      );
+    } catch (e) {
+      evViewerError = (e as Error).message;
+    } finally {
+      evViewerLoading = false;
+    }
+  }
+
+  async function removeEvaluation() {
+    if (!evDeleteTarget) return;
+    try {
+      const result = await api.DELETE("/v1/evaluations/{evaluation_id}", {
+        params: { path: { evaluation_id: evDeleteTarget.id } },
+      });
+      if (!result.response.ok) unwrap(result);
+      toast.success("Evaluation deleted");
+      evDeleteTarget = null;
+      await invalidateAll();
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
 </script>
 
 <svelte:head><title>Data · CompoGen</title></svelte:head>
@@ -179,6 +226,7 @@
                 Date {@render sortIcon("date")}
               </a>
             </Table.Head>
+            <Table.Head>Feedback</Table.Head>
             <Table.Head class="text-right">Actions</Table.Head>
           </Table.Row>
         </Table.Header>
@@ -198,6 +246,14 @@
               <Table.Cell class="text-xs whitespace-nowrap"
                 >{new Date(item.created_at).toLocaleString()}</Table.Cell
               >
+              <Table.Cell>
+                <FeedbackButton
+                  compact
+                  session={data.session}
+                  targetType="generation"
+                  targetId={item.id}
+                />
+              </Table.Cell>
               <Table.Cell class="text-right whitespace-nowrap">
                 <Button
                   size="sm"
@@ -271,6 +327,89 @@
       </nav>
     {/if}
   {/if}
+
+  <div class="mt-4 flex items-baseline justify-between">
+    <h1 class="text-base font-semibold">My saved evaluations</h1>
+    {#if !data.pending}<span class="text-xs text-muted-foreground"
+        >{data.evaluationsTotal} saved</span
+      >{/if}
+  </div>
+
+  {#if !data.pending}
+    {#if data.evaluations.length === 0}
+      <p class="text-sm text-muted-foreground">
+        Nothing saved yet. Evaluate a diagram and press <strong>Save</strong>.
+      </p>
+    {:else}
+      <div class="overflow-x-auto rounded-lg border">
+        <Table.Root>
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>Date</Table.Head>
+              <Table.Head class="hidden md:table-cell">Metrics</Table.Head>
+              <Table.Head class="hidden lg:table-cell">Source item</Table.Head>
+              <Table.Head>Feedback</Table.Head>
+              <Table.Head class="text-right">Actions</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {#each data.evaluations as item (item.id)}
+              <Table.Row>
+                <Table.Cell class="text-xs whitespace-nowrap"
+                  >{new Date(item.created_at).toLocaleString()}</Table.Cell
+                >
+                <Table.Cell
+                  class="hidden max-w-64 truncate text-xs md:table-cell"
+                  title={item.metrics?.join(", ")}
+                  >{item.metrics?.join(", ") || "–"}</Table.Cell
+                >
+                <Table.Cell class="hidden font-mono text-xs lg:table-cell"
+                  >{item.source_item_id ?? "–"}</Table.Cell
+                >
+                <Table.Cell>
+                  <FeedbackButton
+                    compact
+                    session={data.session}
+                    targetType="evaluation"
+                    targetId={item.id}
+                  />
+                </Table.Cell>
+                <Table.Cell class="text-right whitespace-nowrap">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    class="h-8 gap-1"
+                    onclick={() => viewEvaluation(item)}
+                  >
+                    <EyeIcon class="size-4" /><span class="hidden sm:inline"
+                      >View</span
+                    >
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    class="size-8 text-destructive"
+                    aria-label="Delete evaluation from {new Date(
+                      item.created_at,
+                    ).toLocaleString()}"
+                    onclick={() => (evDeleteTarget = item)}
+                  >
+                    <Trash2Icon class="size-4" />
+                  </Button>
+                </Table.Cell>
+              </Table.Row>
+            {/each}
+          </Table.Body>
+        </Table.Root>
+      </div>
+      {#if data.evaluationsTotal > data.evaluations.length}
+        <p class="text-xs text-muted-foreground">
+          Showing the latest {data.evaluations.length} of
+          {data.evaluationsTotal} saved evaluations.
+        </p>
+      {/if}
+    {/if}
+  {/if}
 </div>
 
 <ItemViewerDialog
@@ -330,6 +469,57 @@
         >Cancel</Button
       >
       <Button variant="destructive" onclick={remove}>Delete</Button>
+    </Dialog.Footer>
+  </Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root
+  open={evViewerOpen}
+  onOpenChange={(o) => !o && (evViewerOpen = false)}
+>
+  <Dialog.Content class="max-h-[85dvh] overflow-y-auto sm:max-w-3xl">
+    <Dialog.Header>
+      <Dialog.Title>Saved evaluation</Dialog.Title>
+      <Dialog.Description>
+        {evViewer
+          ? new Date(evViewer.created_at).toLocaleString() +
+            (evViewer.generation_id ? " · linked to a saved generation" : "")
+          : ""}
+      </Dialog.Description>
+    </Dialog.Header>
+    {#if evViewerLoading}
+      <p class="text-sm text-muted-foreground">Loading…</p>
+    {:else if evViewerError}
+      <p class="text-sm text-destructive" role="alert">{evViewerError}</p>
+    {:else if evViewer}
+      {#if evViewer.report.request.specification}
+        <p
+          class="mb-3 rounded-md border bg-muted/40 px-3 py-2 text-sm whitespace-pre-wrap"
+        >
+          {evViewer.report.request.specification}
+        </p>
+      {/if}
+      <MetricReport report={evViewer.report} metrics={null} />
+    {/if}
+  </Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root
+  open={Boolean(evDeleteTarget)}
+  onOpenChange={(o) => !o && (evDeleteTarget = null)}
+>
+  <Dialog.Content class="sm:max-w-md">
+    <Dialog.Header>
+      <Dialog.Title>Delete this evaluation?</Dialog.Title>
+      <Dialog.Description
+        >Linked feedback is kept but unlinked.</Dialog.Description
+      >
+    </Dialog.Header>
+    <Dialog.Footer>
+      <Button variant="outline" onclick={() => (evDeleteTarget = null)}
+        >Cancel</Button
+      >
+      <Button variant="destructive" onclick={removeEvaluation}>Delete</Button>
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>

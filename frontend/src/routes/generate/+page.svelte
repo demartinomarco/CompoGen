@@ -49,6 +49,30 @@
     generateState.running &&
       Boolean(generateState.gen.live.thinking || generateState.gen.live.output),
   );
+
+  /**
+   * Feedback snapshot of the current result: only what the feedback refers to (config +
+   * diagram). The full record carries trace, examples and rendered prompt — megabytes on
+   * agentic runs — which would bloat the feedback request (the gateway snapshots saved
+   * targets itself).
+   */
+  function feedbackSnapshot(): Record<string, unknown> | null {
+    const record = generateState.gen.record;
+    if (!record) return null;
+    return {
+      id: record.id,
+      config: record.config,
+      diagram: record.diagram,
+      best_effort: record.best_effort,
+    };
+  }
+
+  // A savedId from an earlier session whose generation was deleted elsewhere (another tab
+  // or the Data page) would keep showing "Saved" and make feedback fail with 404: drop it.
+  $effect(() => {
+    if (generateState.savedId && !generateState.running)
+      void generateState.validateSaved();
+  });
   /** Examples used / excluded by the last run, shown in the config panel (G2). */
   const runInfo = $derived({
     excludedItemIds: generateState.gen.excludedItemIds,
@@ -323,21 +347,22 @@
               session={data.session}
               targetType="generation"
               targetId={generateState.savedId}
-              snapshot={generateState.gen.record as Record<
-                string,
-                unknown
-              > | null}
+              snapshot={feedbackSnapshot()}
               disabled={generateState.running}
             />
             <Button
               size="sm"
               variant="outline"
               class="gap-1.5"
-              disabled={!generateState.gen.record ||
+              disabled={!hasResult ||
                 generateState.running ||
                 Boolean(generateState.savedId)}
               onclick={() => generateState.requestSave(data.session)}
-              title={generateState.savedId ? "Saved" : "Save"}
+              title={generateState.savedId
+                ? "Saved"
+                : hasResult
+                  ? "Save"
+                  : "Nothing to save yet: the run produced no diagram"}
             >
               <SaveIcon class="size-4" />
               <span class="sr-only @lg:not-sr-only">

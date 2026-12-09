@@ -79,6 +79,13 @@
   $effect(() => {
     evaluateState.snapshot();
   });
+
+  // A savedEvaluationId whose evaluation was deleted elsewhere (another tab or the Data
+  // page) would keep the button stuck on "Saved" and make feedback fail with 404: drop it.
+  $effect(() => {
+    if (evaluateState.savedEvaluationId && !evaluateState.running)
+      void evaluateState.validateSavedEvaluation();
+  });
 </script>
 
 <svelte:head><title>Evaluate · CompoGen</title></svelte:head>

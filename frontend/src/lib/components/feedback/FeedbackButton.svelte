@@ -3,6 +3,7 @@
   import { api, unwrap } from "$lib/api/client";
   import type { FeedbackRating, SessionInfo } from "$lib/api/schema";
   import { uniqueId } from "$lib/id";
+  import { feedbackState } from "$lib/stores/feedback.svelte";
   import ThumbsUpIcon from "@lucide/svelte/icons/thumbs-up";
   import ThumbsDownIcon from "@lucide/svelte/icons/thumbs-down";
   import { toast } from "svelte-sonner";
@@ -11,6 +12,11 @@
    * Thumbs up / thumbs down on a generation, evaluation or search result (one hit). Only logged-in, authorized
    * users can send feedback (others see disabled buttons with a tooltip). Saved targets are referenced by
    * id; unsaved results (and search hits) send a `snapshot`, with the record id or a client id as `target_id`.
+   *
+   * The pressed state comes from the shared feedback store (loaded from `GET /v1/feedback`), so a like
+   * survives reloads, tab switches and — after a save — the switch from the record id to the saved id:
+   * the server adopts pre-save feedback onto the saved row, and the button still resolves it through the
+   * record id until the store reloads.
    */
   let {
     session,
@@ -48,11 +54,24 @@
     return typeof id === "string" && id ? id : uniqueId();
   });
 
-  let sent = $state<{ id: string; rating: FeedbackRating } | null>(null);
+  /** The unsaved record/report id inside the snapshot, if it carries one. */
+  const recordId = $derived.by(() => {
+    const id = snapshot?.id;
+    return typeof id === "string" && id ? id : null;
+  });
+
   let busy = $state(false);
-  const current = $derived(
-    sent && sent.id === effectiveId ? sent.rating : null,
-  );
+  $effect(() => {
+    void feedbackState.load(allowed ? session.user!.id : null);
+  });
+  const current = $derived.by(() => {
+    if (!effectiveId) return null;
+    const direct = feedbackState.ratingFor(effectiveId);
+    if (direct) return direct;
+    // Saving moves the feedback row onto the saved id (server-side); until the store reloads,
+    // the record/report id still refers to the same like.
+    return recordId ? feedbackState.ratingFor(recordId) : null;
+  });
 
   async function send(rating: FeedbackRating) {
     const id = effectiveId;
@@ -69,7 +88,7 @@
           },
         }),
       );
-      sent = { id, rating };
+      feedbackState.remember(id, rating);
       toast.success("Thanks for the feedback");
     } catch (e) {
       toast.error((e as Error).message);

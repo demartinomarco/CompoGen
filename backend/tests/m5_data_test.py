@@ -153,6 +153,54 @@ def test_search_feedback_needs_snapshot_and_is_never_linked(client, alice) -> No
     assert bad.status_code == 404
 
 
+def test_feedback_for_the_same_target_updates_one_row(client, alice) -> None:
+    # Re-sending feedback (e.g. after a reload, or switching up -> down) must not pile up duplicates.
+    first = client.post("/v1/feedback", json={"target_type": "search", "target_id": "s-1", "rating": "up",
+                                              "snapshot": {"query": "shop"}}, headers=alice)
+    second = client.post("/v1/feedback", json={"target_type": "search", "target_id": "s-1", "rating": "down",
+                                               "snapshot": {"query": "shop"}}, headers=alice)
+    assert first.status_code == second.status_code == 201
+    assert second.json()["id"] == first.json()["id"]
+    listing = client.get("/v1/feedback", headers=alice).json()
+    assert len(listing) == 1 and listing[0]["rating"] == "down"
+    # Another user's feedback on the same target id is independent.
+    bob_row = client.post("/v1/feedback", json={"target_type": "search", "target_id": "s-1", "rating": "up",
+                                                "snapshot": {"query": "shop"}},
+                          headers=make_user(client, "carol-fb"))
+    assert bob_row.status_code == 201
+    assert len(client.get("/v1/feedback", headers=alice).json()) == 1
+
+
+def test_liking_before_saving_links_the_feedback_to_the_saved_generation(client, alice) -> None:
+    # The UI likes the unsaved record by its record id, then saves it under a fresh row id: the feedback
+    # must follow the record into the saved row instead of staying orphaned ("unsaved" forever).
+    liked = client.post("/v1/feedback", json={"target_type": "generation", "target_id": "rec-1", "rating": "up",
+                                              "snapshot": {"diagram": "x"}}, headers=alice)
+    assert liked.status_code == 201 and liked.json()["linked"] is False
+    gid = save(client, alice, "liked")["id"]
+    rows = client.get("/v1/feedback", headers=alice).json()
+    assert len(rows) == 1
+    assert rows[0]["id"] == liked.json()["id"]
+    assert rows[0]["target_id"] == gid and rows[0]["linked"] is True
+    assert rows[0]["snapshot"]["diagram"]  # refreshed from the saved record
+    # A later like with the saved id updates that same row.
+    again = client.post("/v1/feedback", json={"target_type": "generation", "target_id": gid, "rating": "down"},
+                        headers=alice)
+    assert again.status_code == 201 and again.json()["id"] == liked.json()["id"]
+    assert len(client.get("/v1/feedback", headers=alice).json()) == 1
+
+
+def test_liking_before_saving_links_the_feedback_to_the_saved_evaluation(client, alice) -> None:
+    liked = client.post("/v1/feedback", json={"target_type": "evaluation", "target_id": "e-rep-1", "rating": "up",
+                                              "snapshot": {"config": {}}}, headers=alice)
+    assert liked.status_code == 201 and liked.json()["linked"] is False
+    saved = client.post("/v1/evaluations", json={"report": {"id": "e-rep-1", **report()}}, headers=alice)
+    assert saved.status_code == 201, saved.text
+    rows = client.get("/v1/feedback", headers=alice).json()
+    assert len(rows) == 1
+    assert rows[0]["target_id"] == saved.json()["id"] and rows[0]["linked"] is True
+
+
 def test_admin_feedback_export_and_datasets(client, alice) -> None:
     from m5_support import admin_headers
 

@@ -309,6 +309,35 @@ class EvaluateState {
       this.saving = false;
     }
   }
+
+  /**
+   * Drops `savedEvaluationId` when the saved evaluation no longer exists (deleted on the Data
+   * page, in another tab or session) — same guard as the Generate store's `validateSaved`:
+   * only an explicit 404 clears it, so a transient error never re-enables Save by accident.
+   */
+  async validateSavedEvaluation() {
+    const id = this.savedEvaluationId;
+    if (!id || this.validatedSaved === id) return;
+    this.validatedSaved = id;
+    try {
+      unwrap(
+        await api.GET("/v1/evaluations/{evaluation_id}", {
+          params: { path: { evaluation_id: id } },
+        }),
+      );
+    } catch (e) {
+      if (
+        (e as { status?: number }).status === 404 &&
+        this.savedEvaluationId === id
+      ) {
+        this.savedEvaluationId = null;
+        toast.info("The saved evaluation no longer exists.");
+      }
+    }
+  }
+
+  /** The savedId `validateSavedEvaluation` already checked (avoids re-fetching per mount). */
+  private validatedSaved: string | null = null;
 }
 
 export const evaluateState = new EvaluateState();

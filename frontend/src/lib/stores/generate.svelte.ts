@@ -31,6 +31,7 @@ import {
 } from "$lib/generation/stream";
 import { setEvaluateHandoff } from "$lib/stores/handoff";
 import { authDialog } from "$lib/stores/auth-dialog.svelte";
+import { api, unwrap } from "$lib/api/client";
 import { deepEqual } from "$lib/utils";
 import type {
   CapabilitiesResponse,
@@ -100,6 +101,8 @@ class GenerateState {
   private autoTicker: ReturnType<typeof setInterval> | null = null;
   private lastRequestKey = "";
   private initialized = false;
+  /** The savedId `validateSaved` already checked (avoids re-fetching on every mount). */
+  private validatedSaved: string | null = null;
 
   constructor() {
     if (!browser) return;
@@ -365,6 +368,30 @@ class GenerateState {
       return;
     }
     this.saveOpen = true;
+  }
+
+  /**
+   * Drops `savedId` when the saved generation no longer exists (deleted on the Data page,
+   * in another tab or session). Without this check a stale id keeps the button stuck on
+   * "Saved" and makes feedback fail with 404; only an explicit 404 clears it, so a
+   * transient error never re-enables Save by accident.
+   */
+  async validateSaved() {
+    const id = this.savedId;
+    if (!id || this.validatedSaved === id) return;
+    this.validatedSaved = id;
+    try {
+      unwrap(
+        await api.GET("/v1/generations/{generation_id}", {
+          params: { path: { generation_id: id } },
+        }),
+      );
+    } catch (e) {
+      if ((e as { status?: number }).status === 404 && this.savedId === id) {
+        this.savedId = null;
+        toast.info("The saved generation no longer exists.");
+      }
+    }
   }
 }
 
