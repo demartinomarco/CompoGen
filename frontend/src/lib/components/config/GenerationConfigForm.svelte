@@ -15,6 +15,7 @@
   import BrainIcon from "@lucide/svelte/icons/brain";
   import WrenchIcon from "@lucide/svelte/icons/wrench";
   import InfoIcon from "@lucide/svelte/icons/info";
+  import XIcon from "@lucide/svelte/icons/x";
   import {
     agenticThinking,
     coerceConfig,
@@ -58,6 +59,10 @@
   } = $props();
 
   let notes = $state<Adjustment[]>([]);
+
+  /** Inline, dismissable note about the last GCD/CoT mutual-exclusion drop,
+   * rendered under the two switches it concerns (Prompt section). */
+  let conflictNote = $state<string | null>(null);
 
   const states = $derived(controlStates(config, caps));
   const model = $derived(
@@ -163,6 +168,25 @@
     });
   }
 
+  /** GCD and CoT are mutually exclusive, but that conflict is soft: the
+   * switch stays live and the one just enabled wins — enabling GCD turns
+   * CoT off here, enabling CoT coerces GCD off (with a note) via
+   * coerceConfig. Only the hard rules (no GCD on this model, agentic mode)
+   * really disable the switch. */
+  const gcdState = $derived(
+    states.gcd.rule === "gcd_not_with_cot" ? { disabled: false } : states.gcd,
+  );
+
+  function setGcd(enabled: boolean) {
+    if (enabled && p.cot.enabled)
+      conflictNote =
+        "Chain of thought is off: it cannot be combined with grammar-constrained decoding.";
+    update((d) => {
+      d.prompting.gcd = enabled;
+      if (enabled) d.prompting.cot.enabled = false;
+    });
+  }
+
   /** Applies a change, then the constraint coercions; reports what was adjusted. */
   function update(mutate: (draft: GenerationConfig) => void) {
     const draft = structuredClone($state.snapshot(config)) as GenerationConfig;
@@ -180,8 +204,16 @@
       result.config.decoding.max_tokens = defaultMaxTokens(result.config, caps);
     config = result.config;
     notes = result.adjustments.filter(
-      (a) => a.rule !== "few_shot_selection_follows_rag",
+      (a) =>
+        a.rule !== "few_shot_selection_follows_rag" &&
+        a.rule !== "gcd_not_with_cot",
     );
+    // The GCD/CoT conflict reads as an inline note under the switches instead
+    // of the top alert: the alert sat far from the rows that caused it and
+    // pushed the controls the user is looking at downward.
+    if (result.adjustments.some((a) => a.rule === "gcd_not_with_cot"))
+      conflictNote =
+        "Grammar-constrained decoding is off: it cannot be combined with chain of thought.";
   }
 
   function selectModel(value: string) {
@@ -359,8 +391,8 @@
       id="cfg-gcd"
       label="Grammar-constrained decoding"
       checked={p.gcd ?? false}
-      state={states.gcd}
-      onchange={(v) => update((d) => (d.prompting.gcd = v))}
+      state={gcdState}
+      onchange={setGcd}
     />
     <ToggleRow
       id="cfg-cot"
@@ -370,6 +402,26 @@
       state={states.cot}
       onchange={(v) => update((d) => (d.prompting.cot.enabled = v))}
     />
+    {#if conflictNote}
+      <!-- Feedback for the GCD/CoT mutual exclusion lives under the two
+           switches it concerns: the buttons stay where the user left them,
+           only what follows the section moves, and the note closes. Amber
+           like the dataset warning — a warning, not a blocking violation
+           (destructive) and not helper text (muted). -->
+      <div
+        class="flex items-start justify-between gap-2 text-xs text-amber-700 dark:text-amber-400"
+      >
+        <span>{conflictNote}</span>
+        <button
+          type="button"
+          class="opacity-70 hover:opacity-100"
+          aria-label="Dismiss the mutual-exclusion note"
+          onclick={() => (conflictNote = null)}
+        >
+          <XIcon class="size-3" />
+        </button>
+      </div>
+    {/if}
   </section>
 
   <Separator />
