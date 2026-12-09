@@ -29,30 +29,40 @@ describe("DatasetChecklist", () => {
       "disabled",
       true,
     );
-    expect(screen.getByRole("button", { name: "Deselect all" })).toHaveProperty(
-      "disabled",
-      false,
-    );
+    // A selection exists, so no warning shows.
+    expect(
+      screen.queryByText("At least one dataset must stay selected."),
+    ).toBeNull();
   });
 
-  it("Deselect all sends [] and Select all sends null", async () => {
-    const { onchange, user } = setup(null);
-    await user.click(screen.getByRole("button", { name: "Deselect all" }));
+  it("Select all sends null", async () => {
+    const { onchange, user } = setup(["lissa"]);
+    await user.click(screen.getByRole("button", { name: "Select all" }));
+    expect(onchange).toHaveBeenLastCalledWith(null);
+  });
+
+  it("unchecking the last dataset empties the selection", async () => {
+    const { onchange, user } = setup(["lissa"]);
+    await user.click(checkbox("lissa"));
     expect(onchange).toHaveBeenLastCalledWith([]);
-
-    const second = setup(["lissa"]);
-    await second.user.click(
-      screen.getAllByRole("button", { name: "Select all" })[1],
-    );
-    expect(second.onchange).toHaveBeenLastCalledWith(null);
+    expect(checkbox("lissa").getAttribute("aria-checked")).toBe("false");
   });
 
-  it("an explicit [] unchecks everything and disables Deselect all", () => {
+  it("reselecting from an empty selection makes it explicit", async () => {
+    const { onchange, user } = setup([]);
+    await user.click(checkbox("SE"));
+    expect(onchange).toHaveBeenLastCalledWith(["se2_exams"]);
+  });
+
+  it("warns about an empty selection and offers Select all", () => {
     setup([]);
     expect(checkbox("lissa").getAttribute("aria-checked")).toBe("false");
-    expect(screen.getByRole("button", { name: "Deselect all" })).toHaveProperty(
+    expect(
+      screen.getByText("At least one dataset must stay selected."),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Select all" })).toHaveProperty(
       "disabled",
-      true,
+      false,
     );
   });
 
@@ -62,13 +72,12 @@ describe("DatasetChecklist", () => {
     expect(onchange).toHaveBeenLastCalledWith(["se2_exams"]);
   });
 
-  it("disabled turns off the boxes and both buttons", () => {
+  it("disabled turns off the boxes and the button", () => {
     setup(["lissa"], true);
     expect(checkbox("lissa")).toHaveProperty("disabled", true);
-    for (const name of ["Select all", "Deselect all"])
-      expect(screen.getByRole("button", { name })).toHaveProperty(
-        "disabled",
-        true,
-      );
+    expect(screen.getByRole("button", { name: "Select all" })).toHaveProperty(
+      "disabled",
+      true,
+    );
   });
 });

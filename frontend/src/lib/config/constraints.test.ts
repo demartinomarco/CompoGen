@@ -171,7 +171,7 @@ describe("coerceConfig", () => {
     expect(adjustments.map((a) => a.rule)).toEqual(["gcd_not_with_cot"]);
   });
 
-  it("RAG + CoT keeps few-shot off and its own k (no adjustment)", () => {
+  it("migrates RAG alone (few-shot off) to similar, CoT included (no adjustment)", () => {
     const { config: out, adjustments } = coerceConfig(
       config((c) => {
         c.prompting.few_shot = {
@@ -190,9 +190,51 @@ describe("coerceConfig", () => {
       }),
       caps,
     );
-    expect(out.prompting.few_shot.enabled).toBe(false);
+    // The Examples section presents one choice: RAG alone becomes "similar" —
+    // few-shot on with k = rag.k (clamped to the few-shot range), selection
+    // following the RAG mode. rag.k stays untouched (inert), CoT keeps its layout.
+    expect(out.prompting.few_shot.enabled).toBe(true);
+    expect(out.prompting.few_shot.k).toBe(caps.limits?.few_shot_k_max ?? 3);
+    expect(out.prompting.few_shot.selection).toBe("semantic");
     expect(out.prompting.rag.k).toBe(5);
+    expect(out.prompting.cot.enabled).toBe(true);
     expect(adjustments).toEqual([]);
+  });
+
+  it("moves the effective dataset filter to few_shot.datasets when RAG is on", () => {
+    const { config: out } = coerceConfig(
+      config((c) => {
+        c.prompting.rag.enabled = true;
+        c.prompting.rag.datasets = ["SE-II"];
+      }),
+      caps,
+    );
+    expect(out.prompting.few_shot.datasets).toEqual(["SE-II"]);
+  });
+
+  it("keeps an explicit empty dataset list", () => {
+    const { config: out } = coerceConfig(
+      config((c) => {
+        c.prompting.few_shot.datasets = [];
+      }),
+      caps,
+    );
+    // [] is a reachable, deliberate state: it warns in the form and the
+    // few_shot_requires_dataset violation disables Generate until one is
+    // picked again — coercion must not silently "fix" it to all.
+    expect(out.prompting.few_shot.datasets).toEqual([]);
+  });
+
+  it("keeps few_shot.datasets when it is set", () => {
+    const { config: out } = coerceConfig(
+      config((c) => {
+        c.prompting.few_shot.datasets = ["SE-I"];
+        c.prompting.rag.enabled = true;
+        c.prompting.rag.datasets = ["SE-II"];
+      }),
+      caps,
+    );
+    expect(out.prompting.few_shot.datasets).toEqual(["SE-I"]);
   });
 
   it("forces the RAG retrieval target to the specification (no adjustment)", () => {
@@ -282,6 +324,27 @@ describe("normalizeConfig", () => {
 });
 
 describe("validateConfig", () => {
+  it("blocks generation when the example filter selects no dataset", () => {
+    const violations = validateConfig(
+      config((c) => {
+        c.prompting.few_shot.datasets = [];
+      }),
+      caps,
+    );
+    expect(violations.map((v) => v.rule)).toContain(
+      "few_shot_requires_dataset",
+    );
+    // The default filter (null) selects everything and is fine.
+    expect(
+      validateConfig(
+        config((c) => {
+          c.prompting.few_shot.datasets = null;
+        }),
+        caps,
+      ).map((v) => v.rule),
+    ).not.toContain("few_shot_requires_dataset");
+  });
+
   it("reports what the backend would reject", () => {
     const violations = validateConfig(
       config((c) => {

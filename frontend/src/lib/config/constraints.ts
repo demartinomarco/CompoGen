@@ -86,6 +86,8 @@ export type ControlId =
 export const FEW_SHOT_K_MAX_DEFAULT = 3;
 
 const FALLBACK_REASONS: Record<string, string> = {
+  few_shot_requires_dataset:
+    "At least one dataset must be selected for the examples.",
   text_only_model:
     "Text-only (pre-trained) models: no system prompt, no CoT, no agentic mode.",
   system_prompt_supported:
@@ -298,6 +300,22 @@ export function coerceConfig(
   const p = config.prompting;
   p.few_shot.k = clamp(p.few_shot.k, limits?.few_shot_k_min ?? 0, fsMax);
   p.rag.k = clamp(p.rag.k, limits?.rag_k_min ?? 1, limits?.rag_k_max ?? 5);
+  // The Examples section presents one choice (none / random / similar), so a stored
+  // "RAG alone" config (few-shot off, RAG on) migrates to "similar": few-shot on
+  // with k = rag.k clamped to the few-shot range, selection following the RAG mode.
+  // The effective dataset filter moves to few_shot.datasets so the single checklist
+  // stays truthful. Silent, like the G3 target migration below.
+  if (!p.few_shot.enabled && p.rag.enabled) {
+    p.few_shot.enabled = true;
+    p.few_shot.k = clamp(p.rag.k, 1, fsMax);
+    p.few_shot.selection = p.rag.mode;
+  }
+  if (p.rag.enabled && p.few_shot.datasets == null && p.rag.datasets != null) {
+    p.few_shot.datasets = p.rag.datasets;
+  }
+  // An explicit empty dataset list is a deliberate state the user can reach:
+  // it selects zero examples, the form warns about it, and the
+  // few_shot_requires_dataset violation disables Generate until one is picked.
   config.agentic.max_iterations = clamp(
     config.agentic.max_iterations,
     1,
@@ -436,6 +454,11 @@ export function validateConfig(
   if (config.agentic.enabled && states.agentic.disabled)
     v(states.agentic.rule!, "agentic.enabled");
   if (p.gcd && states.gcd.disabled) v(states.gcd.rule!, "prompting.gcd");
+  // An empty dataset filter selects zero examples silently; the user can
+  // reach it on purpose, so the form warns next to the checklist and this
+  // rule disables Generate (and lists the reason) until one is picked again.
+  if (p.few_shot.enabled && p.few_shot.datasets?.length === 0)
+    v("few_shot_requires_dataset", "prompting.few_shot.datasets");
   const maxTokens = config.decoding.max_tokens;
   if (
     maxTokens != null &&

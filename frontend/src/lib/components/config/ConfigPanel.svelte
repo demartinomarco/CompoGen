@@ -51,7 +51,12 @@
           </Button>
         </div>
       </div>
-      <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <!-- scrollbar-gutter: stable reserves the scrollbar's width even while the content
+           fits, so growing the content (e.g. switching examples to Similar) does not
+           squeeze the column by a scrollbar's width and shift everything sideways. -->
+      <div
+        class="min-h-0 flex-1 overflow-y-auto px-4 py-3 [scrollbar-gutter:stable]"
+      >
         {@render children()}
       </div>
     </aside>
@@ -84,7 +89,9 @@
           </div>
         {/if}
       </Sheet.Header>
-      <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div
+        class="min-h-0 flex-1 overflow-y-auto px-4 py-3 [scrollbar-gutter:stable]"
+      >
         {@render children()}
       </div>
     </Sheet.Content>

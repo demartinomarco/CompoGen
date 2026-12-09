@@ -104,7 +104,9 @@ function examplesFor(
         page: 1,
         page_size: p.few_shot.k,
         with_snippets: false,
-        datasets: p.rag.datasets,
+        // Mirrors the backend: the effective filter is few_shot.datasets, falling
+        // back to rag.datasets (the workbench UI only writes the former).
+        datasets: p.few_shot.datasets ?? p.rag.datasets,
       });
       if ("hits" in page)
         page.hits.forEach((hit, rank) =>

@@ -38,6 +38,12 @@
 
   const violations = $derived(generateState.violations());
   const canGenerate = $derived(generateState.canGenerate());
+  /** Empty dataset selection: the disabled Generate button repeats the
+   * checklist warning on hover — the red violation list sits below the
+   * textarea, far from the button the user is staring at. */
+  const examplesEmpty = $derived(
+    violations.some((v) => v.rule === "few_shot_requires_dataset"),
+  );
   const hasResult = $derived(generateState.hasResult());
   const hasLive = $derived(
     generateState.running &&
@@ -49,6 +55,18 @@
     examples: generateState.gen.examples,
   });
   const isDefaultConfig = $derived(generateState.isDefaultConfig());
+
+  /** Dataset of the loaded source item (the request always carries its id, so the
+   * backend uses it as the few-shot draw source); the config checklist renders it
+   * checked when random mode has no explicit filter. */
+  const sourceDataset = $derived.by(() => {
+    const item = generateState.sourceItem;
+    if (!item) return null;
+    return (
+      data.datasets.find((d) => d.items.some((i) => i.id === item.id))?.name ??
+      null
+    );
+  });
 
   /**
    * The item combobox shows "Custom" when the spec has text but diverges
@@ -137,16 +155,32 @@
           <!-- G15: while the auto-run debounce counts down the Generate
                button carries Overleaf-style diagonal stripes sweeping across
                it (keyframes in layout.css); the moment the run fires the
-               button switches to Stop and the stripes end. -->
-          <Button
-            disabled={!canGenerate}
-            class={generateState.autoPending && canGenerate
-              ? "bg-[repeating-linear-gradient(45deg,rgb(255_255_255/0.18)_0_10px,transparent_10px_20px)] animate-[auto-stripes_0.9s_linear_infinite] motion-reduce:animate-none"
-              : ""}
-            onclick={() => generateState.generate()}
-          >
-            <SparklesIcon class="size-4" /> Generate
-          </Button>
+               button switches to Stop and the stripes end.
+               The tooltip trigger sits on a span wrapper: a disabled button
+               swallows pointer events, so it could never carry the trigger
+               itself; the wrapper receives them and passes them through. -->
+          <Tooltip.Root>
+            <Tooltip.Trigger>
+              {#snippet child({ props })}
+                <span {...props} class="inline-flex">
+                  <Button
+                    disabled={!canGenerate}
+                    class={generateState.autoPending && canGenerate
+                      ? "bg-[repeating-linear-gradient(45deg,rgb(255_255_255/0.18)_0_10px,transparent_10px_20px)] animate-[auto-stripes_0.9s_linear_infinite] motion-reduce:animate-none"
+                      : ""}
+                    onclick={() => generateState.generate()}
+                  >
+                    <SparklesIcon class="size-4" /> Generate
+                  </Button>
+                </span>
+              {/snippet}
+            </Tooltip.Trigger>
+            {#if examplesEmpty}
+              <Tooltip.Content>
+                At least one dataset must stay selected.
+              </Tooltip.Content>
+            {/if}
+          </Tooltip.Root>
         {/if}
         <Button
           size="icon"
@@ -404,6 +438,7 @@
         datasets={data.datasets}
         metrics={data.metrics}
         {runInfo}
+        {sourceDataset}
       />
     {/if}
     {#snippet actions()}
