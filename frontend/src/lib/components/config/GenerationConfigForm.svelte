@@ -109,18 +109,15 @@
     if (!enabled) stashedPrompting = null;
   }
 
-  /** The Examples section asks one question — "how are examples chosen?" — whose answer is
-   * derived from the config: RAG on = similar (retrieval), few-shot on without RAG = random,
-   * neither = none. coerceConfig migrates stored RAG-alone configs (few-shot off, RAG on) to
-   * similar, so few-shot is on whenever RAG is. */
-  const exampleMode = $derived<"none" | "random" | "similar">(
-    p.rag.enabled ? "similar" : p.few_shot.enabled ? "random" : "none",
-  );
+  /** The slider's value: the example count, or 0 when few-shot is off. A stored
+   * "none"-mode config (few-shot off with a leftover k) reads as 0, so the
+   * slider and the no-examples state always agree. */
+  const kValue = $derived(p.few_shot.enabled ? p.few_shot.k : 0);
 
-  /** Unified k bounds: at least 1 (k = 0 is the "none" mode, not a slider position), at most
-   * the tighter of the two backend ceilings. The UI only ever writes few_shot.k; rag.k stays
-   * in the config as an inert field. */
-  const kMin = $derived(Math.max(1, limits?.few_shot_k_min ?? 0));
+  /** Slider bounds: 0 (no examples) up to the tighter of the two backend
+   * ceilings. The UI only ever writes few_shot.k; rag.k stays in the config
+   * as an inert field. */
+  const kMin = $derived(limits?.few_shot_k_min ?? 0);
   const kMax = $derived(
     Math.min(
       limits?.few_shot_k_max ?? FEW_SHOT_K_MAX_DEFAULT,
@@ -132,25 +129,37 @@
    * disabled, with the rule's reason. */
   const examplesDisabled = $derived(states.few_shot);
 
-  /** The checklist's effective value. In random mode `null` means "the source item's
+  /** The checklist's effective value. With random draws `null` means "the source item's
    * own dataset" (all datasets for a free-text specification), so render that dataset
    * checked instead of all — the boxes then say what the backend actually draws from.
    * The derived list only reaches the config once the user edits. */
   const dsValue = $derived(
-    exampleMode === "random" && p.few_shot.datasets == null && sourceDataset
+    kValue > 0 && !p.rag.enabled && p.few_shot.datasets == null && sourceDataset
       ? [sourceDataset]
       : p.few_shot.datasets,
   );
 
-  function setExampleMode(mode: "none" | "random" | "similar") {
-    if (mode === exampleMode) return;
+  /** The slider: 0 turns examples off entirely (few-shot and RAG), any other
+   * value turns few-shot on with that count. */
+  function setK(v: number) {
     update((d) => {
-      const fs = d.prompting.few_shot;
-      fs.enabled = mode !== "none";
-      d.prompting.rag.enabled = mode === "similar";
-      // Entering an example mode with k = 0 would coerce few-shot off
-      // (few_shot_k_zero); "none" is the explicit zero-example state, so start at 1.
-      if (fs.enabled && fs.k === 0) fs.k = 1;
+      d.prompting.few_shot.k = v;
+      d.prompting.few_shot.enabled = v > 0;
+      // Zero examples means none: RAG has nothing to retrieve, and a stored
+      // RAG-on/few-shot-off config would migrate back on (with rag.k).
+      if (v === 0) d.prompting.rag.enabled = false;
+    });
+  }
+
+  /** The RAG enable control (segment or switch). Activating it from zero
+   * examples picks the smallest useful count, so RAG never runs with k = 0. */
+  function setRag(enabled: boolean) {
+    update((d) => {
+      d.prompting.rag.enabled = enabled;
+      if (enabled && kValue === 0) {
+        d.prompting.few_shot.k = 1;
+        d.prompting.few_shot.enabled = true;
+      }
     });
   }
 
@@ -432,160 +441,88 @@
         {/if}
       </div>
     {/if}
-    <!-- One question — "how are examples chosen?" — replaces the old Few-shot and RAG
-         toggles: the choice is the enable. None/random/similar map 1:1 onto the backend
-         states; stored RAG-alone configs are migrated to similar by coerceConfig. -->
+    <!-- The slider owns "how many" (0 = none) and the RAG control owns "how"
+         (random draws vs retrieval); Match appears only while RAG retrieves. -->
     <div class="grid gap-2 pt-1.5">
       <div class="grid gap-1.5">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-1.5">
-            <span class="text-xs font-medium">How examples are chosen</span>
-            {#if examplesDisabled.disabled && examplesDisabled.reason}
-              <Tooltip.Root>
-                <Tooltip.Trigger>
-                  {#snippet child({ props })}
-                    <button
-                      {...props}
-                      type="button"
-                      class="text-muted-foreground hover:text-foreground"
-                      aria-label="Why are the example controls disabled?"
-                    >
-                      <InfoIcon class="size-3.5" />
-                    </button>
-                  {/snippet}
-                </Tooltip.Trigger>
-                <Tooltip.Content class="max-w-64"
-                  >{examplesDisabled.reason}</Tooltip.Content
-                >
-              </Tooltip.Root>
-              <span id="cfg-examples-reason" class="sr-only"
-                >{examplesDisabled.reason}</span
-              >
-            {/if}
-          </div>
-          <!-- The technique's name as the docs and the records carry it, so the UI
-               vocabulary maps onto the backend's (few_shot / RAG selector). -->
-          {#if exampleMode !== "none"}
-            <span
-              class="rounded border px-1 py-px font-mono text-[10px] tracking-wide text-muted-foreground uppercase"
-              title={exampleMode === "random"
-                ? "Few-shot prompting: k examples sampled randomly."
-                : "Retrieval-augmented generation: the k most similar examples are retrieved."}
-              >{exampleMode === "random" ? "few-shot" : "rag"}</span
-            >
-          {/if}
+        <div class="flex items-center justify-between text-xs">
+          <span>Number of examples</span><span class="font-mono">{kValue}</span>
         </div>
-        <ToggleGroup.Root
+        <Slider
           type="single"
-          variant="outline"
-          size="sm"
-          class="w-full"
-          value={exampleMode}
-          onValueChange={(v) =>
-            v && setExampleMode(v as "none" | "random" | "similar")}
-          aria-label="How examples are chosen"
-          aria-describedby={examplesDisabled.disabled
-            ? "cfg-examples-reason"
-            : undefined}
-        >
-          <!-- Selected takes the bench's active-state language (Olive Ash wash +
-               full-ink type, as the navbar's current page); Instrument Green stays
-               for actions, so it does not mark a selection. -->
-          <ToggleGroup.Item
-            value="none"
-            class="flex-1 text-muted-foreground data-[state=on]:text-foreground"
-            disabled={examplesDisabled.disabled}>None</ToggleGroup.Item
-          >
-          <ToggleGroup.Item
-            value="random"
-            class="flex-1 text-muted-foreground data-[state=on]:text-foreground"
-            disabled={examplesDisabled.disabled}>Random</ToggleGroup.Item
-          >
-          <ToggleGroup.Item
-            value="similar"
-            class="flex-1 text-muted-foreground data-[state=on]:text-foreground"
-            disabled={examplesDisabled.disabled}>Similar</ToggleGroup.Item
-          >
-        </ToggleGroup.Root>
+          value={kValue}
+          min={kMin}
+          max={kMax}
+          step={1}
+          disabled={examplesDisabled.disabled}
+          onValueChange={(v: number) => setK(v)}
+          aria-label="Number of examples"
+        />
         <p class="text-xs text-muted-foreground">
-          {exampleMode === "none"
+          {kValue === 0
             ? "No examples: the model sees only the specification."
-            : exampleMode === "random"
-              ? "k examples sampled randomly — seeded and reproducible."
-              : "The k examples whose specification is most similar — word overlap (BM25) or embeddings."}
+            : p.rag.enabled
+              ? "The k examples whose specification is most similar — word overlap (BM25) or embeddings."
+              : "k examples sampled randomly — seeded and reproducible."}
         </p>
       </div>
-      {#if exampleMode !== "none"}
-        <!-- Tight groups (label + control), separated disclosure blocks; flush with
-             the segmented control above (no indent zigzag). -->
-        <div class="grid gap-3 pb-1">
-          <div class="grid gap-1.5">
-            <div class="flex items-center justify-between text-xs">
-              <span>Number of examples</span><span class="font-mono"
-                >{p.few_shot.k}</span
-              >
-            </div>
-            <Slider
-              type="single"
-              value={p.few_shot.k}
-              min={kMin}
-              max={kMax}
-              step={1}
-              disabled={examplesDisabled.disabled}
-              onValueChange={(v: number) =>
-                update((d) => (d.prompting.few_shot.k = v))}
-              aria-label="Number of examples"
-            />
-          </div>
-          {#if exampleMode === "similar"}
-            <!-- The description line above already names lexical/semantic; a
-               separate hint line would only restate it. -->
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-medium">Match</span>
-              <ToggleGroup.Root
-                type="single"
-                variant="outline"
-                size="sm"
-                value={p.rag.mode}
-                onValueChange={(v) =>
-                  v &&
-                  update(
-                    (d) => (d.prompting.rag.mode = v as "lexical" | "semantic"),
-                  )}
-                aria-label="Retrieval match"
-              >
-                <ToggleGroup.Item
-                  value="lexical"
-                  class="text-muted-foreground data-[state=on]:text-foreground"
-                  disabled={examplesDisabled.disabled}>lexical</ToggleGroup.Item
-                >
-                <ToggleGroup.Item
-                  value="semantic"
-                  class="text-muted-foreground data-[state=on]:text-foreground"
-                  disabled={examplesDisabled.disabled}
-                  >semantic</ToggleGroup.Item
-                >
-              </ToggleGroup.Root>
-            </div>
-          {/if}
-          {#if datasets.length}
-            <DatasetChecklist
-              id="cfg-examples-ds"
-              {datasets}
-              value={dsValue}
-              disabled={examplesDisabled.disabled}
-              onchange={(v) =>
-                update((d) => {
-                  // Random cannot express "all datasets" as null (null is the item's
-                  // own dataset there), so Select all writes the explicit full list.
-                  d.prompting.few_shot.datasets =
-                    v === null && exampleMode === "random"
-                      ? datasets.map((x) => x.name)
-                      : v;
-                })}
-            />
-          {/if}
+      <!-- RAG is a switch row like Chain of thought: the slider above owns
+           "how many", this owns "random draws vs retrieval". -->
+      <ToggleRow
+        id="cfg-rag"
+        label="RAG"
+        hint="Retrieve the k most similar examples instead of random ones."
+        checked={p.rag.enabled}
+        state={examplesDisabled}
+        onchange={setRag}
+      />
+      {#if p.rag.enabled}
+        <!-- The description line above already names lexical/semantic; a
+           separate hint line would only restate it. -->
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-medium">Match</span>
+          <!-- Fixed-width group with flex-1 segments: lexical and semantic
+               read as one balanced pair, like the segmented rows elsewhere. -->
+          <ToggleGroup.Root
+            type="single"
+            variant="outline"
+            size="sm"
+            class="w-36"
+            value={p.rag.mode}
+            onValueChange={(v) =>
+              v &&
+              update(
+                (d) => (d.prompting.rag.mode = v as "lexical" | "semantic"),
+              )}
+            aria-label="Retrieval match"
+          >
+            <ToggleGroup.Item
+              value="lexical"
+              class="flex-1 text-muted-foreground data-[state=on]:text-foreground"
+              disabled={examplesDisabled.disabled}>lexical</ToggleGroup.Item
+            >
+            <ToggleGroup.Item
+              value="semantic"
+              class="flex-1 text-muted-foreground data-[state=on]:text-foreground"
+              disabled={examplesDisabled.disabled}>semantic</ToggleGroup.Item
+            >
+          </ToggleGroup.Root>
         </div>
+      {/if}
+      {#if kValue > 0 && datasets.length}
+        <DatasetChecklist
+          id="cfg-examples-ds"
+          {datasets}
+          value={dsValue}
+          disabled={examplesDisabled.disabled}
+          onchange={(v) =>
+            update((d) => {
+              // Random cannot express "all datasets" as null (null is the item's
+              // own dataset there), so Select all writes the explicit full list.
+              d.prompting.few_shot.datasets =
+                v === null && !p.rag.enabled ? datasets.map((x) => x.name) : v;
+            })}
+        />
       {/if}
     </div>
   </section>
