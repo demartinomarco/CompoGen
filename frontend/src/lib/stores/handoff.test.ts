@@ -4,9 +4,11 @@ import {
   setEvaluateHandoff,
   setEvaluationSnapshotHandoff,
   setGenerateSnapshotHandoff,
+  setSearchSnapshotHandoff,
   takeEvaluateHandoff,
   takeEvaluationSnapshotHandoff,
   takeGenerateSnapshotHandoff,
+  takeSearchSnapshotHandoff,
 } from "./handoff";
 
 vi.mock("$app/environment", () => ({ browser: true }));
@@ -14,6 +16,7 @@ vi.mock("$app/environment", () => ({ browser: true }));
 const KEY = "compogen.handoff.evaluate";
 const SNAPSHOT_KEY = "compogen.handoff.generate-snapshot";
 const EVAL_SNAPSHOT_KEY = "compogen.handoff.evaluate-snapshot";
+const SEARCH_SNAPSHOT_KEY = "compogen.handoff.search-snapshot";
 let storage: { session: MemoryStorage };
 
 beforeEach(() => {
@@ -125,5 +128,66 @@ describe("Evaluation snapshot handoff (D2)", () => {
     storage.session.setItem(EVAL_SNAPSHOT_KEY, "{broken");
     expect(takeEvaluationSnapshotHandoff()).toBeNull();
     expect(storage.session.getItem(EVAL_SNAPSHOT_KEY)).toBeNull();
+  });
+});
+
+describe("Search snapshot handoff (D3)", () => {
+  const handoff = {
+    snapshot: {
+      query: "library",
+      target: "specifications",
+      query_type: "text",
+      mode: "lexical",
+      datasets: null,
+      page: 1,
+      total: 1,
+      page_size: 10,
+      results: [
+        {
+          id: "a",
+          item_id: "a",
+          dataset: "lissa",
+          kind: "specification",
+          title: "A",
+          score: 1,
+        },
+      ],
+    },
+    label: "Search 'library' by alice",
+  };
+
+  it("is taken exactly once", () => {
+    setSearchSnapshotHandoff(handoff as never);
+    expect(takeSearchSnapshotHandoff()).toEqual(handoff);
+    expect(takeSearchSnapshotHandoff()).toBeNull();
+  });
+
+  it("lives next to the other handoffs, not inside them", () => {
+    setEvaluateHandoff({
+      specification: "spec",
+      candidate: "c",
+      sourceItemId: null,
+      generationId: null,
+    });
+    setEvaluationSnapshotHandoff({
+      evaluation: {
+        id: "e",
+        created_at: "t",
+        report: { request: {}, results: [] },
+      },
+      savedId: null,
+      label: "e",
+    } as never);
+    setSearchSnapshotHandoff(handoff as never);
+    expect(takeEvaluateHandoff()).toMatchObject({ specification: "spec" });
+    expect(takeEvaluationSnapshotHandoff()).toMatchObject({ label: "e" });
+    expect(takeSearchSnapshotHandoff()).toEqual(handoff);
+    expect(storage.session.getItem(SEARCH_SNAPSHOT_KEY)).toBeNull();
+  });
+
+  it("a corrupt entry yields null and is cleared", () => {
+    storage.session.setItem(SEARCH_SNAPSHOT_KEY, "{broken");
+    expect(takeSearchSnapshotHandoff()).toBeNull();
+    expect(storage.session.getItem(SEARCH_SNAPSHOT_KEY)).toBeNull();
   });
 });

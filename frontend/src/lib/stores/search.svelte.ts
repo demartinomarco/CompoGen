@@ -14,8 +14,13 @@ import { browser } from "$app/environment";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { api, unwrap, getItem } from "$lib/api/client";
-import { setEvaluateHandoff } from "$lib/stores/handoff";
+import {
+  setEvaluateHandoff,
+  type SearchSnapshotHandoff,
+} from "$lib/stores/handoff";
 import { uniqueId } from "$lib/id";
+import { deepEqual } from "$lib/utils";
+import { toast } from "svelte-sonner";
 import type {
   CapabilitiesResponse,
   ItemDetail,
@@ -37,6 +42,21 @@ const SNIPPET_CAP = 500;
 const CONFIG_KEY = "compogen.search.config.v1";
 const SNAPSHOT_KEY = "compogen.search.session.v1";
 
+/** D3: the page shows a rated search as it was seen ("snapshot view"). The loaded
+ *  inputs are kept for the deviation check: any edit drops the banner (the
+ *  content stays, but it is no longer the snapshot). */
+type SnapshotView = {
+  label: string;
+  /** The rebuilt results page — persisted with the view, because plain results
+   *  are not (a reload would otherwise lose what is being viewed). */
+  page: SearchPage;
+  loadedQuery: string;
+  loadedTarget: SearchTarget;
+  loadedQueryType: QueryType;
+  loadedDatasets: string[] | null;
+  loadedMode: SearchMode | null;
+};
+
 class SearchState {
   /** From GET /v1/capabilities (null while the backend is unavailable). */
   caps: CapabilitiesResponse | null = $state(null);
@@ -57,6 +77,8 @@ class SearchState {
   error = $state("");
   /** True once a search ran, so returning to the tab does not re-run it. */
   hasSearched = $state(false);
+  /** D3: set while the page shows a rated search as its original results page. */
+  snapshotView = $state<SnapshotView | null>(null);
 
   // Item viewer dialog
   viewerOpen = $state(false);
@@ -79,6 +101,23 @@ class SearchState {
         this.queryType = s.queryType;
       if (typeof s.query === "string") this.query = s.query;
       if (typeof s.panelOpen === "boolean") this.panelOpen = s.panelOpen;
+      // D3: a snapshot view survives the reload — inputs and the rebuilt results
+      // page ride along (plain results are not persisted), and `hasSearched`
+      // keeps the page's auto-run effect away.
+      const sv = s.snapshotView as Record<string, unknown> | null | undefined;
+      if (
+        sv &&
+        typeof sv.label === "string" &&
+        sv.page &&
+        typeof sv.page === "object" &&
+        typeof sv.loadedQuery === "string"
+      ) {
+        this.snapshotView = sv as unknown as SnapshotView;
+        this.result = this.snapshotView.page;
+        this.hasSearched = true;
+        this.datasets = this.snapshotView.loadedDatasets ?? null;
+        this.mode = this.snapshotView.loadedMode ?? null;
+      }
     } catch {
       /* corrupt snapshot */
     }
@@ -93,6 +132,10 @@ class SearchState {
     if (this.initialized) return;
     this.initialized = true;
     this.caps = caps;
+    // D3: while a snapshot view is up, its inputs (restored above) are the live
+    // ones — URL params or the saved filter would deviate from it and kill the
+    // banner on the next sync.
+    if (this.snapshotView) return;
     const params = url.searchParams;
     const target = params.get("target");
     if (target === "specifications" || target === "diagrams")
@@ -149,6 +192,9 @@ class SearchState {
 
   /** Persists the dataset filter to localStorage; called by the page's effect. */
   persistDatasets() {
+    // D3: while a snapshot view is up, its filter must not overwrite the user's
+    // saved preference (viewing a snapshot is not a filter choice).
+    if (this.snapshotView) return;
     try {
       localStorage.setItem(
         CONFIG_KEY,
@@ -169,10 +215,97 @@ class SearchState {
           queryType: this.queryType,
           query: this.query,
           panelOpen: this.panelOpen,
+          // D3: the snapshot view (label + inputs + results page) survives the
+          // reload too — plain results do not.
+          snapshotView: this.snapshotView,
         }),
       );
     } catch {
       /* storage unavailable */
+    }
+  }
+
+  // -- Snapshot view (D3) ------------------------------------------------------------------
+
+  /**
+   * Reopens a rated search as it was seen: inputs plus the results page rebuilt
+   * from the S3 feedback snapshot (settings + input + hits with capped snippets).
+   * Nothing is re-run — `hasSearched` keeps the page's auto-run effect away. The
+   * banner ("Viewing snapshot: …") stays until the inputs deviate
+   * ({@link syncSnapshotView}), a new search starts, or {@link exitSnapshot}.
+   */
+  loadSnapshot(handoff: SearchSnapshotHandoff) {
+    // Replace any previous view without the deviation toast.
+    this.snapshotView = null;
+    const s = handoff.snapshot;
+    this.target = s.target === "diagrams" ? "diagrams" : "specifications";
+    this.queryType = s.query_type === "diagram" ? "diagram" : "text";
+    this.query = typeof s.query === "string" ? s.query : "";
+    this.datasets = Array.isArray(s.datasets) ? s.datasets : null;
+    this.mode = s.mode ?? null;
+    const results = Array.isArray(s.results) ? s.results : [];
+    const pageData: SearchPage = {
+      target: this.target,
+      query_type: this.queryType,
+      mode: this.mode ?? this.effectiveMode() ?? "lexical",
+      hits: results.map((r) => ({
+        id: r.id,
+        item_id: r.item_id,
+        dataset: r.dataset,
+        kind: r.kind,
+        title: r.title,
+        score: r.score,
+        snippet: r.snippet ?? null,
+        source: "dataset",
+        ...(r.alternatives ? { alternatives: r.alternatives } : {}),
+      })),
+      total: typeof s.total === "number" ? s.total : results.length,
+      page: typeof s.page === "number" ? s.page : 1,
+      page_size: typeof s.page_size === "number" ? s.page_size : PAGE_SIZE,
+    };
+    this.result = pageData;
+    this.error = "";
+    this.hasSearched = true;
+    this.searchContext = {
+      id: uniqueId(),
+      query: this.query.slice(0, 2000),
+      query_truncated: this.query.length > 2000,
+      target: this.target,
+      query_type: this.queryType,
+      mode: pageData.mode,
+      datasets: this.datasets,
+      page: pageData.page,
+    };
+    this.snapshotView = {
+      label: handoff.label,
+      page: pageData,
+      loadedQuery: this.query,
+      loadedTarget: this.target,
+      loadedQueryType: this.queryType,
+      loadedDatasets: this.datasets,
+      loadedMode: this.mode,
+    };
+  }
+
+  /** Exit button: leaves the snapshot view; the loaded content stays. */
+  exitSnapshot() {
+    this.snapshotView = null;
+  }
+
+  /** Page effect: drops the banner as soon as the user edits an input — the
+   *  content stays, but it is no longer "the snapshot". */
+  syncSnapshotView() {
+    if (!this.snapshotView) return;
+    const sv = this.snapshotView;
+    const deviated =
+      this.query !== sv.loadedQuery ||
+      this.target !== sv.loadedTarget ||
+      this.queryType !== sv.loadedQueryType ||
+      this.mode !== sv.loadedMode ||
+      !deepEqual(this.datasets, sv.loadedDatasets);
+    if (deviated) {
+      this.snapshotView = null;
+      toast.info("You are no longer viewing the snapshot.");
     }
   }
 
@@ -196,6 +329,11 @@ class SearchState {
     this.loading = true;
     this.error = "";
     this.hasSearched = true;
+    // D3: a new search supersedes the snapshot view (the banner would be a lie).
+    if (this.snapshotView) {
+      this.snapshotView = null;
+      toast.info("You are no longer viewing the snapshot.");
+    }
     try {
       this.result = unwrap(
         await api.POST("/v1/search", {

@@ -4,7 +4,14 @@
  * survives the navigation and a reload but stays out of the URL (specs can be long).
  */
 import { browser } from "$app/environment";
-import type { GenerationRecord, SavedEvaluation } from "$lib/api/schema";
+import type {
+  GenerationRecord,
+  QueryType,
+  SavedEvaluation,
+  SearchHit,
+  SearchMode,
+  SearchTarget,
+} from "$lib/api/schema";
 
 export type EvaluateHandoff = {
   specification: string;
@@ -98,6 +105,56 @@ export function takeEvaluationSnapshotHandoff(): EvaluationSnapshotHandoff | nul
   if (!raw) return null;
   try {
     return JSON.parse(raw) as EvaluationSnapshotHandoff;
+  } catch {
+    return null;
+  }
+}
+
+const SEARCH_SNAPSHOT_KEY = "compogen.handoff.search-snapshot";
+
+/** One reduced result row of an S3 search-feedback snapshot. */
+export type SearchSnapshotHit = {
+  id: string;
+  item_id: string;
+  dataset: string;
+  kind: SearchHit["kind"];
+  title: string;
+  score: number;
+  rank?: number;
+  snippet?: string | null;
+  alternatives?: string[];
+};
+
+export type SearchSnapshotHandoff = {
+  /** Search-feedback snapshot (S3 shape): settings + input + the results page. */
+  snapshot: {
+    query?: string;
+    target?: SearchTarget;
+    query_type?: QueryType;
+    mode?: SearchMode;
+    datasets?: string[] | null;
+    page?: number;
+    total?: number;
+    page_size?: number;
+    results?: SearchSnapshotHit[];
+  };
+  /** Banner label, e.g. "Search 'library' by alice · 2026-12-01". */
+  label: string;
+};
+
+export function setSearchSnapshotHandoff(value: SearchSnapshotHandoff) {
+  if (browser)
+    sessionStorage.setItem(SEARCH_SNAPSHOT_KEY, JSON.stringify(value));
+}
+
+/** Reads and clears the pending search snapshot handoff (one-shot). */
+export function takeSearchSnapshotHandoff(): SearchSnapshotHandoff | null {
+  if (!browser) return null;
+  const raw = sessionStorage.getItem(SEARCH_SNAPSHOT_KEY);
+  sessionStorage.removeItem(SEARCH_SNAPSHOT_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as SearchSnapshotHandoff;
   } catch {
     return null;
   }

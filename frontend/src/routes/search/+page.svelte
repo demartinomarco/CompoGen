@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { Button } from "$lib/components/ui/button/index.js";
   import { Textarea } from "$lib/components/ui/textarea/index.js";
   import { Badge } from "$lib/components/ui/badge/index.js";
@@ -14,6 +14,7 @@
   import FeedbackButton from "$lib/components/feedback/FeedbackButton.svelte";
   import ItemViewerDialog from "$lib/components/items/ItemViewerDialog.svelte";
   import { searchState } from "$lib/stores/search.svelte";
+  import { takeSearchSnapshotHandoff } from "$lib/stores/handoff";
   import { safeSnippet } from "$lib/snippet";
   import { datasetTitle } from "$lib/datasets";
   import type { QueryType, SearchMode, SearchTarget } from "$lib/api/schema";
@@ -37,6 +38,13 @@
       data.datasets.map((d) => d.name),
     ),
   );
+
+  // D3: a snapshot handoff (Data page "View", admin review) reopens a rated
+  // search with its original results page — nothing is re-run.
+  onMount(() => {
+    const snapshot = takeSearchSnapshotHandoff();
+    if (snapshot) searchState.loadSnapshot(snapshot);
+  });
 
   const result = $derived(searchState.result);
   const modes = $derived(searchState.modes());
@@ -65,6 +73,11 @@
   });
   $effect(() => {
     searchState.snapshot();
+  });
+
+  // D3: the "viewing snapshot" banner dies as soon as an input deviates.
+  $effect(() => {
+    searchState.syncSnapshotView();
   });
 
   function onKeydown(event: KeyboardEvent) {
@@ -101,6 +114,27 @@
         </Button>
       </div>
     </div>
+
+    <!-- D3: snapshot view — the page shows a rated search as it was seen.
+         The banner dies on any input deviation or a new search (see the store). -->
+    {#if searchState.snapshotView}
+      <div
+        class="flex items-center gap-2 border-b bg-muted/40 px-3 py-1.5 text-xs md:px-5"
+        data-testid="snapshot-banner"
+      >
+        <span class="min-w-0 truncate"
+          >Viewing snapshot: {searchState.snapshotView.label}</span
+        >
+        <Button
+          size="sm"
+          variant="ghost"
+          class="ml-auto h-6 px-2 text-xs"
+          onclick={() => searchState.exitSnapshot()}
+        >
+          Exit
+        </Button>
+      </div>
+    {/if}
 
     <div
       class="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 px-3 py-4 md:px-6"

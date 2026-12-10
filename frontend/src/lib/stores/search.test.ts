@@ -15,10 +15,12 @@ const mocks = vi.hoisted(() => ({
   goto: vi.fn(),
   getItem: vi.fn(),
   post: vi.fn(),
+  toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() },
 }));
 
 vi.mock("$app/environment", () => ({ browser: true, dev: false }));
 vi.mock("$app/navigation", () => ({ goto: mocks.goto }));
+vi.mock("svelte-sonner", () => ({ toast: mocks.toast }));
 vi.mock("$app/state", () => ({
   page: { url: new URL("http://localhost/search") },
 }));
@@ -46,6 +48,7 @@ beforeEach(() => {
   mocks.goto.mockReset();
   mocks.getItem.mockReset();
   mocks.post.mockReset();
+  mocks.toast.info.mockReset();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -294,5 +297,172 @@ describe("search store: hits", () => {
       sourceItemId: "x",
       generationId: null,
     });
+  });
+});
+
+describe("search store: snapshot view (D3)", () => {
+  function snap(overrides: Record<string, unknown> = {}) {
+    return {
+      snapshot: {
+        query: "library",
+        target: "specifications",
+        query_type: "text",
+        mode: "lexical",
+        datasets: ["lissa"],
+        page: 2,
+        total: 25,
+        page_size: 10,
+        results: [
+          {
+            id: "a",
+            item_id: "a",
+            dataset: "lissa",
+            kind: "specification",
+            title: "A library",
+            score: 1.2,
+            snippet: "…library…",
+          },
+          {
+            id: "b/v1_base",
+            item_id: "b",
+            dataset: "se2_exams",
+            kind: "diagram",
+            title: "B",
+            score: 0.9,
+            snippet: null,
+            alternatives: ["v1_base", "v2_base"],
+          },
+        ],
+      },
+      label: "Search 'library' by alice",
+      ...overrides,
+    } as never;
+  }
+
+  it("reopens the rated results page without searching", async () => {
+    const s = await loadStore();
+    s.init(url(""), caps, NAMES);
+    s.loadSnapshot(snap());
+    expect(s.query).toBe("library");
+    expect(s.target).toBe("specifications");
+    expect(s.queryType).toBe("text");
+    expect(s.mode).toBe("lexical");
+    expect(s.datasets).toEqual(["lissa"]);
+    expect(s.result?.total).toBe(25);
+    expect(s.result?.page).toBe(2);
+    expect(s.result?.hits[0]).toMatchObject({
+      id: "a",
+      item_id: "a",
+      title: "A library",
+      score: 1.2,
+      snippet: "…library…",
+      source: "dataset",
+    });
+    expect(s.result?.hits[1]).toMatchObject({
+      id: "b/v1_base",
+      alternatives: ["v1_base", "v2_base"],
+    });
+    // The page's auto-run effect must stay away: results are already there.
+    expect(s.hasSearched).toBe(true);
+    expect(s.snapshotView?.label).toBe("Search 'library' by alice");
+    expect(s.searchContext).toMatchObject({ query: "library", page: 2 });
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the rule's default mode when the snapshot lacks one", async () => {
+    const s = await loadStore();
+    s.init(url(""), caps, NAMES);
+    s.loadSnapshot(snap({ snapshot: { query: "q", results: [] } }));
+    expect(s.result?.mode).toBe(s.effectiveMode() ?? "lexical");
+  });
+
+  it("keeps the banner and the results across a reload", async () => {
+    const s = await loadStore();
+    s.init(url(""), caps, NAMES);
+    s.loadSnapshot(snap());
+    s.snapshot();
+    const s2 = await loadStore();
+    s2.init(url(""), caps, NAMES);
+    expect(s2.snapshotView?.label).toBe("Search 'library' by alice");
+    expect(s2.query).toBe("library");
+    expect(s2.datasets).toEqual(["lissa"]);
+    expect(s2.mode).toBe("lexical");
+    expect(s2.result?.hits).toHaveLength(2);
+    expect(s2.hasSearched).toBe(true);
+    s2.syncSnapshotView();
+    expect(s2.snapshotView?.label).toBe("Search 'library' by alice");
+  });
+
+  it("init does not clobber the snapshot inputs (saved filter, URL params)", async () => {
+    storage.local.setItem(
+      CONFIG_KEY,
+      JSON.stringify({ datasets: ["se2_exams"] }),
+    );
+    const s = await loadStore();
+    s.loadSnapshot(snap());
+    s.init(url("?q=other&datasets=se2_exams"), caps, NAMES);
+    expect(s.query).toBe("library");
+    expect(s.datasets).toEqual(["lissa"]);
+  });
+
+  it("viewing does not overwrite the saved dataset filter", async () => {
+    storage.local.setItem(
+      CONFIG_KEY,
+      JSON.stringify({ datasets: ["se2_exams"] }),
+    );
+    const s = await loadStore();
+    s.loadSnapshot(snap());
+    s.persistDatasets();
+    expect(JSON.parse(storage.local.getItem(CONFIG_KEY)!)).toEqual({
+      datasets: ["se2_exams"],
+    });
+  });
+
+  it("drops the banner with a toast when an input deviates", async () => {
+    const s = await loadStore();
+    s.init(url(""), caps, NAMES);
+    s.loadSnapshot(snap());
+    s.query = "something else";
+    s.syncSnapshotView();
+    expect(s.snapshotView).toBeNull();
+    expect(mocks.toast.info).toHaveBeenCalledWith(
+      "You are no longer viewing the snapshot.",
+    );
+  });
+
+  it("drops the banner when the dataset filter deviates", async () => {
+    const s = await loadStore();
+    s.init(url(""), caps, NAMES);
+    s.loadSnapshot(snap());
+    s.datasets = null;
+    s.syncSnapshotView();
+    expect(s.snapshotView).toBeNull();
+    expect(mocks.toast.info).toHaveBeenCalled();
+  });
+
+  it("exit clears the banner without a toast and keeps the results", async () => {
+    const s = await loadStore();
+    s.init(url(""), caps, NAMES);
+    s.loadSnapshot(snap());
+    s.exitSnapshot();
+    expect(s.snapshotView).toBeNull();
+    expect(s.result?.hits).toHaveLength(2);
+    expect(mocks.toast.info).not.toHaveBeenCalled();
+  });
+
+  it("a new search clears the banner with a toast", async () => {
+    const s = await loadStore();
+    s.init(url(""), caps, NAMES);
+    s.loadSnapshot(snap());
+    mocks.post.mockResolvedValue({
+      data: { hits: [], page: 1, page_size: 10, total: 0, mode: "lexical" },
+      response: new Response(null, { status: 200 }),
+    });
+    await s.search(1);
+    expect(s.snapshotView).toBeNull();
+    expect(mocks.post).toHaveBeenCalled();
+    expect(mocks.toast.info).toHaveBeenCalledWith(
+      "You are no longer viewing the snapshot.",
+    );
   });
 });
