@@ -10,6 +10,7 @@
   import * as Dialog from "$lib/components/ui/dialog/index.js";
   import * as DropdownMenu from "$lib/components/ui/dropdown-menu/index.js";
   import type { UserPublic } from "$lib/api/schema";
+  import ModelsPanel from "$lib/components/manage/ModelsPanel.svelte";
   import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
   import { toast } from "svelte-sonner";
 
@@ -18,8 +19,15 @@
   let passwordUser = $state<UserPublic | null>(null);
   let deleteUser = $state<UserPublic | null>(null);
   let forms: Record<string, HTMLFormElement> = {};
+  let tab = $state("users");
 
   const pending = $derived(data.users.filter((u) => !u.is_authorized).length);
+  /** Visible, non-embedding models whose capabilities were never tested (C23). */
+  const unverifiedModels = $derived(
+    (data.models?.models ?? []).filter(
+      (m) => m.visible !== false && !m.embedding && m.unverified,
+    ).length,
+  );
 
   /** Shows the action result as a toast and refreshes the table. */
   const notify: SubmitFunction = () => {
@@ -68,11 +76,17 @@
   <h1 class="text-base font-semibold">Manage</h1>
   <!-- D11: the Feedback tab moved to /data (D8–D10), which shows rated
        content linked to its item instead of a detached list. -->
-  <Tabs.Root value="users">
+  <Tabs.Root bind:value={tab}>
     <Tabs.List>
       <Tabs.Trigger value="users">
         Users {#if pending}<Badge variant="secondary" class="ml-1.5"
             >{pending} pending</Badge
+          >{/if}
+      </Tabs.Trigger>
+      <Tabs.Trigger value="models">
+        Models {#if unverifiedModels > 0}<Badge
+            variant="secondary"
+            class="ml-1.5">{unverifiedModels} unverified</Badge
           >{/if}
       </Tabs.Trigger>
     </Tabs.List>
@@ -183,6 +197,13 @@
           </Table.Body>
         </Table.Root>
       </div>
+    </Tabs.Content>
+
+    <Tabs.Content value="models" class="mt-3">
+      <!-- C23/C24: the model subset selector — visibility, display names,
+           capabilities/context limits and the capability check, all written
+           to the catalog overlay (models.json). -->
+      <ModelsPanel models={data.models} modelsError={data.modelsError} />
     </Tabs.Content>
   </Tabs.Root>
 </div>
