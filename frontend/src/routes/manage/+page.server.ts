@@ -1,6 +1,6 @@
 import { error, fail, redirect } from "@sveltejs/kit";
 import type { Actions, PageServerLoad, RequestEvent } from "./$types";
-import type { Feedback, UserPublic } from "$lib/api/schema";
+import type { UserPublic } from "$lib/api/schema";
 import { errorDetail } from "$lib/api/errors";
 import { gatewayFetch } from "$lib/server/gateway";
 
@@ -10,25 +10,23 @@ function guard(locals: App.Locals) {
     error(403, "Administrators only.");
 }
 
+// D11: the Feedback tab is gone for good — rated content lives on /data now
+// (the admin tables, D8–D10). The GET /v1/admin/feedback endpoint stays; D10
+// consumes it with ?target_type=search.
 export const load: PageServerLoad = async ({ locals, getClientAddress }) => {
   guard(locals);
-  const init = { token: locals.token, clientAddress: getClientAddress() };
-  const [usersResponse, feedbackResponse] = await Promise.all([
-    gatewayFetch("/v1/admin/users", init),
-    gatewayFetch("/v1/admin/feedback", init),
-  ]);
+  const usersResponse = await gatewayFetch("/v1/admin/users", {
+    token: locals.token,
+    clientAddress: getClientAddress(),
+  });
   const users = await usersResponse.json().catch(() => null);
   if (!usersResponse.ok)
     error(
       usersResponse.status,
       errorDetail(users, "Could not load the users."),
     );
-  const feedback = feedbackResponse.ok
-    ? ((await feedbackResponse.json().catch(() => [])) as Feedback[])
-    : [];
   return {
     users: users as UserPublic[],
-    feedback,
     me: locals.session.user!.id,
   };
 };

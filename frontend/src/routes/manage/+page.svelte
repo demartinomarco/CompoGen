@@ -11,8 +11,6 @@
   import * as DropdownMenu from "$lib/components/ui/dropdown-menu/index.js";
   import type { UserPublic } from "$lib/api/schema";
   import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
-  import ThumbsUpIcon from "@lucide/svelte/icons/thumbs-up";
-  import ThumbsDownIcon from "@lucide/svelte/icons/thumbs-down";
   import { toast } from "svelte-sonner";
 
   let { data } = $props();
@@ -68,6 +66,8 @@
   class="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-3 py-4 md:px-6"
 >
   <h1 class="text-base font-semibold">Manage</h1>
+  <!-- D11: the Feedback tab moved to /data (D8–D10), which shows rated
+       content linked to its item instead of a detached list. -->
   <Tabs.Root value="users">
     <Tabs.List>
       <Tabs.Trigger value="users">
@@ -75,9 +75,6 @@
             >{pending} pending</Badge
           >{/if}
       </Tabs.Trigger>
-      <Tabs.Trigger value="feedback"
-        >Feedback ({data.feedback.length})</Tabs.Trigger
-      >
     </Tabs.List>
 
     <Tabs.Content value="users" class="mt-3">
@@ -186,57 +183,6 @@
           </Table.Body>
         </Table.Root>
       </div>
-    </Tabs.Content>
-
-    <Tabs.Content value="feedback" class="mt-3">
-      {#if data.feedback.length === 0}
-        <p class="text-sm text-muted-foreground">No feedback yet.</p>
-      {:else}
-        <div class="overflow-x-auto rounded-lg border">
-          <Table.Root>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>Rating</Table.Head>
-                <Table.Head>Target</Table.Head>
-                <Table.Head>Comment</Table.Head>
-                <Table.Head class="hidden md:table-cell">User</Table.Head>
-                <Table.Head class="hidden md:table-cell">Date</Table.Head>
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {#each data.feedback as f (f.id)}
-                <Table.Row>
-                  <Table.Cell>
-                    {#if f.rating === "up"}<ThumbsUpIcon
-                        class="size-4 text-green-600"
-                      />{:else}<ThumbsDownIcon
-                        class="size-4 text-red-600"
-                      />{/if}
-                  </Table.Cell>
-                  <Table.Cell class="text-xs">
-                    {f.target_type} <span class="font-mono">{f.target_id}</span>
-                    {#if !f.linked}<Badge
-                        variant="outline"
-                        class="ml-1 text-[10px]">unsaved</Badge
-                      >{/if}
-                  </Table.Cell>
-                  <Table.Cell
-                    class="max-w-80 truncate text-sm"
-                    title={f.comment ?? ""}>{f.comment ?? "–"}</Table.Cell
-                  >
-                  <Table.Cell class="hidden font-mono text-xs md:table-cell">
-                    {data.users.find((u) => u.id === f.user_id)?.username ??
-                      f.user_id}
-                  </Table.Cell>
-                  <Table.Cell class="hidden text-xs md:table-cell"
-                    >{fmt(f.created_at)}</Table.Cell
-                  >
-                </Table.Row>
-              {/each}
-            </Table.Body>
-          </Table.Root>
-        </div>
-      {/if}
     </Tabs.Content>
   </Tabs.Root>
 </div>
