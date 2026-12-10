@@ -1,0 +1,174 @@
+<script lang="ts">
+  import { goto } from "$app/navigation";
+  import * as Table from "$lib/components/ui/table/index.js";
+  import { Button } from "$lib/components/ui/button/index.js";
+  import { Badge } from "$lib/components/ui/badge/index.js";
+  import PaginationBar from "./PaginationBar.svelte";
+  import { api, unwrap } from "$lib/api/client";
+  import { setEvaluationSnapshotHandoff } from "$lib/stores/handoff";
+  import {
+    adminEvaluationLabel,
+    evaluationFromSnapshot,
+    snapshotLabel,
+  } from "$lib/data/open";
+  import type {
+    AdminEvaluationSummary,
+    SavedEvaluation,
+  } from "$lib/api/schema";
+  import FolderOpenIcon from "@lucide/svelte/icons/folder-open";
+  import ThumbsDownIcon from "@lucide/svelte/icons/thumbs-down";
+  import ThumbsUpIcon from "@lucide/svelte/icons/thumbs-up";
+  import { toast } from "svelte-sonner";
+
+  /**
+   * D9: the admin's evaluations table — every user's saved evaluations plus
+   * rated-but-unsaved rows (source "feedback", badged "unsaved"). Open reopens
+   * a row in the Evaluate snapshot view (D2): saved rows through the admin
+   * full-record endpoint, feedback rows through their full-report snapshot.
+   * Feedback is a read-only mark (the owner's rating).
+   */
+  type Props = {
+    items: AdminEvaluationSummary[];
+    total: number;
+    page: number;
+    size: number;
+    /** Current user id — savedId is only handed out for one's own saved rows. */
+    me: string;
+    link: (params: Record<string, string | number>) => string;
+  };
+
+  let { items, total, page, size, me, link }: Props = $props();
+
+  async function open(row: AdminEvaluationSummary) {
+    try {
+      let evaluation: SavedEvaluation | null;
+      // savedId only for one's own saved rows: reopening someone else's item
+      // makes Save create an admin-owned copy and a like the admin's own
+      // feedback row (intended); feedback rows never have a saved row.
+      let savedId: string | null = null;
+      let label: string;
+      if (row.source === "saved") {
+        evaluation = unwrap(
+          await api.GET("/v1/admin/evaluations/{evaluation_id}", {
+            params: { path: { evaluation_id: row.id } },
+          }),
+        );
+        savedId = row.user_id === me ? row.id : null;
+        label = adminEvaluationLabel(row.username, row.created_at);
+      } else {
+        evaluation = evaluationFromSnapshot(row);
+        label = snapshotLabel(row.username, row.created_at);
+      }
+      if (!evaluation) {
+        toast.error("This row has no usable snapshot.");
+        return;
+      }
+      setEvaluationSnapshotHandoff({ evaluation, savedId, label });
+      await goto("/evaluate?from=data");
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+</script>
+
+{#if items.length === 0}
+  <p class="text-sm text-muted-foreground">
+    Nothing saved or rated by anyone yet.
+  </p>
+{:else}
+  <div class="overflow-x-auto rounded-lg border">
+    <Table.Root>
+      <Table.Header>
+        <Table.Row>
+          <Table.Head>Date</Table.Head>
+          <Table.Head>Metrics</Table.Head>
+          <Table.Head>User</Table.Head>
+          <Table.Head class="hidden lg:table-cell">Reference</Table.Head>
+          <Table.Head>Feedback</Table.Head>
+          <Table.Head class="text-right">Actions</Table.Head>
+        </Table.Row>
+      </Table.Header>
+      <Table.Body>
+        {#each items as row (row.id)}
+          <Table.Row>
+            <Table.Cell class="text-xs"
+              >{new Date(row.created_at).toLocaleString()}</Table.Cell
+            >
+            <Table.Cell
+              class="max-w-64 truncate text-xs"
+              title={row.metrics?.join(", ")}
+              >{row.metrics?.join(", ") || "–"}</Table.Cell
+            >
+            <Table.Cell
+              class="max-w-32 truncate font-mono text-xs"
+              title={row.username}>{row.username}</Table.Cell
+            >
+            <Table.Cell
+              class="hidden max-w-40 truncate font-mono text-xs lg:table-cell"
+            >
+              {#if row.reference_item_id}
+                <span title={row.reference_diagram_id ?? undefined}>
+                  {row.reference_item_id}{row.reference_diagram_id
+                    ? `/${row.reference_diagram_id}`
+                    : ""}
+                </span>
+              {:else if row.has_reference_text}
+                <span class="text-muted-foreground">pasted text</span>
+              {:else}
+                –
+              {/if}
+            </Table.Cell>
+            <Table.Cell>
+              {#if row.rating === "up"}
+                <ThumbsUpIcon
+                  class="size-4 text-green-600"
+                  aria-label="Liked by the owner"
+                />
+              {:else if row.rating === "down"}
+                <ThumbsDownIcon
+                  class="size-4 text-red-600"
+                  aria-label="Disliked by the owner"
+                />
+              {:else}
+                <span
+                  class="inline-flex gap-1 opacity-30"
+                  aria-label="Not rated"
+                >
+                  <ThumbsUpIcon class="size-4" /><ThumbsDownIcon
+                    class="size-4"
+                  />
+                </span>
+              {/if}
+            </Table.Cell>
+            <Table.Cell class="text-right whitespace-nowrap">
+              {#if row.source === "feedback"}
+                <Badge
+                  variant="secondary"
+                  class="mr-1.5 align-middle text-[10px]">unsaved</Badge
+                >
+              {/if}
+              <Button
+                size="sm"
+                variant="ghost"
+                class="h-8 gap-1"
+                onclick={() => open(row)}
+              >
+                <FolderOpenIcon class="size-4" /><span class="hidden sm:inline"
+                  >Open</span
+                >
+              </Button>
+            </Table.Cell>
+          </Table.Row>
+        {/each}
+      </Table.Body>
+    </Table.Root>
+  </div>
+  <PaginationBar
+    {page}
+    {size}
+    {total}
+    pageParam="evPage"
+    {link}
+    label="All evaluations pagination"
+  />
+{/if}

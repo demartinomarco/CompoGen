@@ -11,6 +11,7 @@
   import FeedbackButton from "$lib/components/feedback/FeedbackButton.svelte";
   import PaginationBar from "$lib/components/data/PaginationBar.svelte";
   import AdminGenerationsTable from "$lib/components/data/AdminGenerationsTable.svelte";
+  import AdminEvaluationsTable from "$lib/components/data/AdminEvaluationsTable.svelte";
   import { api, unwrap } from "$lib/api/client";
   import {
     setEvaluateHandoff,
@@ -376,14 +377,27 @@
   {/if}
 
   <div class="mt-4 flex items-baseline justify-between">
-    <h1 class="text-base font-semibold">My saved evaluations</h1>
+    <h1 class="text-base font-semibold">
+      {data.isAdmin ? "All saved evaluations" : "My saved evaluations"}
+    </h1>
     {#if !data.pending}<span class="text-xs text-muted-foreground"
-        >{data.evaluationsTotal} saved</span
+        >{data.isAdmin ? data.adminEvaluationsTotal : data.evaluationsTotal} saved</span
       >{/if}
   </div>
 
   {#if !data.pending}
-    {#if data.evaluations.length === 0}
+    {#if data.isAdmin}
+      <!-- D9: the admin's union table — everyone's saved evaluations plus
+           rated-but-unsaved feedback rows (Open reopens them in /evaluate). -->
+      <AdminEvaluationsTable
+        items={data.adminEvaluations ?? []}
+        total={data.adminEvaluationsTotal}
+        page={data.evPage}
+        size={data.size}
+        me={data.session.user?.id ?? ""}
+        {link}
+      />
+    {:else if data.evaluations.length === 0}
       <p class="text-sm text-muted-foreground">
         Nothing saved yet. Evaluate a diagram and press <strong>Save</strong>.
       </p>

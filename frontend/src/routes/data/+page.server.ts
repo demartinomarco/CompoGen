@@ -1,6 +1,7 @@
 import { error, redirect } from "@sveltejs/kit";
 import type { PageServerLoad } from "./$types";
 import type {
+  AdminEvaluationSummary,
   AdminGenerationSummary,
   EvaluationSummary,
   GenerationSummary,
@@ -42,18 +43,26 @@ export const load: PageServerLoad = async ({
       evPage,
       adminItems: null as AdminGenerationSummary[] | null,
       adminTotal: 0,
+      adminEvaluations: null as AdminEvaluationSummary[] | null,
+      adminEvaluationsTotal: 0,
     };
   }
   const init = { token: locals.token, clientAddress: getClientAddress() };
   if (isAdmin) {
+    // D8/D9: the admin's union tables — everyone's saved items plus rated but
+    // unsaved feedback rows, both paginated (generations on `page`,
+    // evaluations on `evPage`, one shared size).
     const adminQuery = new URLSearchParams({
       page: String(page),
       page_size: String(size),
     });
-    const [adminResponse, evaluationsResponse] = await Promise.all([
+    const evAdminQuery = new URLSearchParams({
+      page: String(evPage),
+      page_size: String(size),
+    });
+    const [adminResponse, evAdminResponse] = await Promise.all([
       gatewayFetch(`/v1/admin/generations?${adminQuery}`, init),
-      // Until D9 the evaluations section stays the owner's list.
-      gatewayFetch(`/v1/evaluations?page=${evPage}&page_size=${size}`, init),
+      gatewayFetch(`/v1/admin/evaluations?${evAdminQuery}`, init),
     ]);
     const adminBody = await adminResponse.json().catch(() => null);
     if (!adminResponse.ok)
@@ -65,15 +74,15 @@ export const load: PageServerLoad = async ({
     const adminTotal = Number(
       adminResponse.headers.get("x-total-count") ?? adminItems.length,
     );
-    const evaluationsBody = await evaluationsResponse.json().catch(() => null);
-    if (!evaluationsResponse.ok)
+    const evAdminBody = await evAdminResponse.json().catch(() => null);
+    if (!evAdminResponse.ok)
       error(
-        evaluationsResponse.status,
-        errorDetail(evaluationsBody, "Could not load your evaluations."),
+        evAdminResponse.status,
+        errorDetail(evAdminBody, "Could not load the saved evaluations."),
       );
-    const evaluations = evaluationsBody as EvaluationSummary[];
-    const evaluationsTotal = Number(
-      evaluationsResponse.headers.get("x-total-count") ?? evaluations.length,
+    const adminEvaluations = evAdminBody as AdminEvaluationSummary[];
+    const adminEvaluationsTotal = Number(
+      evAdminResponse.headers.get("x-total-count") ?? adminEvaluations.length,
     );
     return {
       pending: false,
@@ -84,11 +93,13 @@ export const load: PageServerLoad = async ({
       order,
       page,
       size,
-      evaluations,
-      evaluationsTotal,
+      evaluations: [] as EvaluationSummary[],
+      evaluationsTotal: 0,
       evPage,
       adminItems,
       adminTotal,
+      adminEvaluations,
+      adminEvaluationsTotal,
     };
   }
   const query = new URLSearchParams({
@@ -132,5 +143,7 @@ export const load: PageServerLoad = async ({
     evPage,
     adminItems: null as AdminGenerationSummary[] | null,
     adminTotal: 0,
+    adminEvaluations: null as AdminEvaluationSummary[] | null,
+    adminEvaluationsTotal: 0,
   };
 };

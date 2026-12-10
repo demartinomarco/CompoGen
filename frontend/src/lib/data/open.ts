@@ -116,7 +116,7 @@ export function snapshotSpecification(snapshot: unknown): string | null {
 export function evaluationFromSnapshot(row: {
   id: string;
   created_at: string;
-  snapshot: unknown;
+  snapshot?: unknown;
 }): SavedEvaluation | null {
   const report = row.snapshot as EvaluationReport | null;
   if (!report || typeof report !== "object" || !report.request) return null;
