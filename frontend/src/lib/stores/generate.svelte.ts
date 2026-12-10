@@ -29,7 +29,10 @@ import {
   streamGeneration,
   type GenerationState,
 } from "$lib/generation/stream";
-import { setEvaluateHandoff } from "$lib/stores/handoff";
+import {
+  setEvaluateHandoff,
+  type GenerateSnapshotHandoff,
+} from "$lib/stores/handoff";
 import { authDialog } from "$lib/stores/auth-dialog.svelte";
 import { api, unwrap } from "$lib/api/client";
 import { deepEqual } from "$lib/utils";
@@ -48,6 +51,15 @@ const AUTO_DELAY_MS = 2500;
 const AUTO_MIN_LENGTH = 40;
 
 type SourceItem = { id: string; title: string } | null;
+
+/** D1: the page shows a saved generation as a finished result ("snapshot view").
+ *  The loaded spec/config are kept for the deviation check: any edit drops the
+ *  banner (the content stays, but it is no longer the snapshot). */
+type SnapshotView = {
+  label: string;
+  loadedSpec: string;
+  loadedConfig: GenerationConfig | null;
+};
 
 class GenerateState {
   /** From GET /v1/capabilities (null while the backend is unavailable). */
@@ -83,6 +95,8 @@ class GenerateState {
   saveOpen = $state(false);
   savedId = $state<string | null>(null);
   diagramView = $state<"code" | "image" | "graph">("image");
+  /** D1: set while the page shows a saved generation as a finished result. */
+  snapshotView = $state<SnapshotView | null>(null);
 
   gen = $state<GenerationState>(createGenerationState());
   /** Incremented on every generate() call; components key per-run state on it (G10). */
@@ -134,6 +148,19 @@ class GenerateState {
           ...(s.gen as GenerationState),
         };
       if (typeof s.panelOpen === "boolean") this.panelOpen = s.panelOpen;
+      // D1: a snapshot view survives the reload — its config rides along and wins
+      // over localStorage (init() skips the saved config while the view is up),
+      // so the deviation check still matches after the reload.
+      const sv = s.snapshotView as Record<string, unknown> | null | undefined;
+      if (
+        sv &&
+        typeof sv.label === "string" &&
+        typeof sv.loadedSpec === "string" &&
+        (sv.loadedConfig === null || typeof sv.loadedConfig === "object")
+      ) {
+        this.snapshotView = sv as unknown as SnapshotView;
+        this.config = this.snapshotView.loadedConfig;
+      }
     } catch {
       /* corrupt snapshot */
     }
@@ -148,6 +175,9 @@ class GenerateState {
     if (this.initialized) return;
     this.initialized = true;
     this.caps = caps;
+    // D1: while a snapshot view is up, its config (restored above) is the live one;
+    // seeding from localStorage would deviate from it and kill the banner on reload.
+    if (this.snapshotView) return;
     this.config = defaultGenerationConfig(caps);
     try {
       const saved = localStorage.getItem(CONFIG_KEY);
@@ -239,10 +269,79 @@ class GenerateState {
           // Only a completed result is snapshotted: a reload never
           // resurrects an interrupted stream (C1).
           gen: this.gen.done && this.gen.diagram ? this.gen : null,
+          // D1: the snapshot view (label + loaded values) survives the reload too.
+          snapshotView: this.snapshotView,
         }),
       );
     } catch {
       /* storage unavailable */
+    }
+  }
+
+  // -- Snapshot view (D1) ------------------------------------------------------------------
+
+  /**
+   * Reopens a saved generation as a finished result: the record becomes the current
+   * output and its config the current config, without running anything. Any in-flight
+   * stream is aborted; the banner ("Viewing snapshot: …") stays until the spec or the
+   * config deviates ({@link syncSnapshotView}), a new run starts, or {@link exitSnapshot}.
+   */
+  loadSnapshot(handoff: GenerateSnapshotHandoff) {
+    this.cancelAuto();
+    this.controller?.abort();
+    this.controller = null;
+    this.running = false;
+    const record = handoff.record;
+    this.specification = record.config?.specification ?? "";
+    // The record carries only the source item id; the title is not part of it.
+    this.sourceItem = null;
+    this.specCustom = false;
+    this.referenceDiagramId = null;
+    this.gen = {
+      ...createGenerationState(),
+      record,
+      steps: (record.trace ?? []) as GenerationState["steps"],
+      diagram: record.diagram ?? "",
+      output: record.raw_output ?? "",
+      adjustments: record.adjustments ?? [],
+      excludedItemIds: record.excluded_item_ids ?? [],
+      examples: record.examples ?? [],
+      tokenUsage: record.token_usage ?? null,
+      stopReason: record.stop_reason ?? null,
+      outputRule: record.output_rule ?? null,
+      config: record.config ?? null,
+      status: record.best_effort ? "Done (best-effort diagram)" : "Done",
+      done: true,
+    };
+    this.config = record.config
+      ? coerceConfig(normalizeConfig(record.config, this.caps), this.caps)
+          .config
+      : this.config;
+    this.savedId = handoff.savedId;
+    this.validatedSaved = null;
+    this.lastRequestKey = "";
+    this.snapshotView = {
+      label: handoff.label,
+      loadedSpec: this.specification,
+      loadedConfig: structuredClone(this.config),
+    };
+  }
+
+  /** Exit button: leaves the snapshot view; the loaded content stays. */
+  exitSnapshot() {
+    this.snapshotView = null;
+  }
+
+  /** Page effect: drops the banner as soon as the user edits the spec or config —
+   *  the content stays, but it is no longer "the snapshot". */
+  syncSnapshotView() {
+    if (!this.snapshotView) return;
+    const deviated =
+      this.specification !== this.snapshotView.loadedSpec ||
+      !deepEqual(this.config, this.snapshotView.loadedConfig);
+    if (deviated) {
+      this.snapshotView = null;
+      toast.info("You are no longer viewing the snapshot.");
     }
   }
 
@@ -268,6 +367,11 @@ class GenerateState {
     this.lastRequestKey = JSON.stringify(body);
     this.running = true;
     this.savedId = null;
+    // D1: a new run supersedes the snapshot view (the banner would be a lie).
+    if (this.snapshotView) {
+      this.snapshotView = null;
+      toast.info("You are no longer viewing the snapshot.");
+    }
     // A new run starts from a blank slate: the catch path can then never
     // merge a previous run's steps or diagram into the error state (G9).
     this.gen = createGenerationState();

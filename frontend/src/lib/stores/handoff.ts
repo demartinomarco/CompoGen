@@ -1,8 +1,10 @@
 /**
- * Hands state between pages (Generate → Evaluate, Data → Evaluate) through sessionStorage, so it
+ * Hands state between pages (Generate → Evaluate, Data → Evaluate) and snapshot views
+ * (Data/admin → Generate/Evaluate/Search, D1–D3) through sessionStorage, so it
  * survives the navigation and a reload but stays out of the URL (specs can be long).
  */
 import { browser } from "$app/environment";
+import type { GenerationRecord } from "$lib/api/schema";
 
 export type EvaluateHandoff = {
   specification: string;
@@ -32,6 +34,38 @@ export function takeEvaluateHandoff(): EvaluateHandoff | null {
   if (!raw) return null;
   try {
     return JSON.parse(raw) as EvaluateHandoff;
+  } catch {
+    return null;
+  }
+}
+
+const SNAPSHOT_KEY = "compogen.handoff.generate-snapshot";
+
+export type GenerateSnapshotHandoff = {
+  /** The full saved record: reopened as a finished result, without running anything. */
+  record: GenerationRecord;
+  /**
+   * The saved id when the item belongs to the current user (Save then shows "Saved" and
+   * feedback targets the saved row); `null` when an admin reopens someone else's item —
+   * saving would create an admin-owned copy, a like the admin's own feedback row.
+   */
+  savedId: string | null;
+  /** Banner label, e.g. "Saved generation 'Shop' by alice · 2026-12-01". */
+  label: string;
+};
+
+export function setGenerateSnapshotHandoff(value: GenerateSnapshotHandoff) {
+  if (browser) sessionStorage.setItem(SNAPSHOT_KEY, JSON.stringify(value));
+}
+
+/** Reads and clears the pending snapshot handoff (one-shot, like the evaluate one). */
+export function takeGenerateSnapshotHandoff(): GenerateSnapshotHandoff | null {
+  if (!browser) return null;
+  const raw = sessionStorage.getItem(SNAPSHOT_KEY);
+  sessionStorage.removeItem(SNAPSHOT_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as GenerateSnapshotHandoff;
   } catch {
     return null;
   }

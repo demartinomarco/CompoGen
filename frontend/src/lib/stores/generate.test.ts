@@ -5,7 +5,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import capabilitiesFixture from "$lib/server/mock/fixtures/capabilities.json";
-import type { CapabilitiesResponse, ItemDetail } from "$lib/api/schema";
+import { defaultGenerationConfig } from "$lib/config/constraints";
+import type {
+  CapabilitiesResponse,
+  GenerationRecord,
+  ItemDetail,
+} from "$lib/api/schema";
 import type { GenerationState } from "$lib/generation/stream";
 import { installStorages, type MemoryStorage } from "$lib/test/storage";
 
@@ -420,5 +425,119 @@ describe("generate store: save gating", () => {
 
     s.requestSave({ user: { username: "u" } as never, can_save: true });
     expect(s.saveOpen).toBe(true);
+  });
+});
+
+describe("generate store: snapshot view (D1)", () => {
+  const diagram = "@startuml\n[A] -- B\n@enduml";
+
+  function savedRecord(): GenerationRecord {
+    return {
+      id: "g-1",
+      created_at: "2026-12-01T10:00:00Z",
+      config: {
+        ...defaultGenerationConfig(caps),
+        specification: LONG_SPEC,
+      },
+      trace: [],
+      diagram,
+      raw_output: diagram,
+      best_effort: false,
+    } as unknown as GenerationRecord;
+  }
+
+  it("reopens a saved generation without running anything", async () => {
+    const s = await loadStore();
+    s.init(caps);
+    s.loadSnapshot({
+      record: savedRecord(),
+      savedId: "g-9",
+      label: "Saved generation 'x' by alice",
+    });
+    expect(s.specification).toBe(LONG_SPEC);
+    expect(s.gen.done).toBe(true);
+    expect(s.gen.diagram).toBe(diagram);
+    expect(s.gen.record?.id).toBe("g-1");
+    expect(s.running).toBe(false);
+    expect(s.savedId).toBe("g-9");
+    expect(s.snapshotView?.label).toBe("Saved generation 'x' by alice");
+    // The record's request config coerces to the workbench config (the spec lives
+    // in `specification`, not in the config object).
+    expect(s.config).not.toBeNull();
+    expect(s.config?.model.model).toBe(
+      defaultGenerationConfig(caps).model.model,
+    );
+    expect(mocks.streamGeneration).not.toHaveBeenCalled();
+  });
+
+  it("aborts an in-flight stream", async () => {
+    const s = await loadStore();
+    s.init(caps);
+    s.specification = LONG_SPEC;
+    mocks.streamGeneration.mockReturnValue(new Promise(() => {}));
+    void s.generate();
+    await vi.waitFor(() => expect(s.running).toBe(true));
+    s.loadSnapshot({ record: savedRecord(), savedId: null, label: "x" });
+    expect(s.running).toBe(false);
+    expect(s.gen.diagram).toBe(diagram);
+    expect(s.snapshotView).not.toBeNull();
+  });
+
+  it("keeps the banner across a reload (snapshotView + config ride along)", async () => {
+    const s = await loadStore();
+    s.init(caps);
+    s.loadSnapshot({ record: savedRecord(), savedId: "g-9", label: "keep me" });
+    s.snapshot();
+    const s2 = await loadStore();
+    s2.init(caps);
+    expect(s2.snapshotView?.label).toBe("keep me");
+    expect(s2.specification).toBe(LONG_SPEC);
+    expect(s2.gen.diagram).toBe(diagram);
+    s2.syncSnapshotView();
+    expect(s2.snapshotView?.label).toBe("keep me"); // no deviation after the reload
+  });
+
+  it("drops the banner with a toast when the spec deviates", async () => {
+    const s = await loadStore();
+    s.init(caps);
+    s.loadSnapshot({ record: savedRecord(), savedId: null, label: "x" });
+    s.specification = "something else";
+    s.syncSnapshotView();
+    expect(s.snapshotView).toBeNull();
+    expect(mocks.toast.info).toHaveBeenCalledWith(
+      "You are no longer viewing the snapshot.",
+    );
+  });
+
+  it("drops the banner when the config deviates", async () => {
+    const s = await loadStore();
+    s.init(caps);
+    s.loadSnapshot({ record: savedRecord(), savedId: null, label: "x" });
+    s.config!.model.model = "some-other-model"; // in-place mutation, like the form
+    s.syncSnapshotView();
+    expect(s.snapshotView).toBeNull();
+    expect(mocks.toast.info).toHaveBeenCalled();
+  });
+
+  it("exit clears the banner without a toast and keeps the content", async () => {
+    const s = await loadStore();
+    s.init(caps);
+    s.loadSnapshot({ record: savedRecord(), savedId: null, label: "x" });
+    s.exitSnapshot();
+    expect(s.snapshotView).toBeNull();
+    expect(s.gen.diagram).toBe(diagram);
+    expect(mocks.toast.info).not.toHaveBeenCalled();
+  });
+
+  it("a new run clears the banner with a toast", async () => {
+    const s = await loadStore();
+    s.init(caps);
+    s.loadSnapshot({ record: savedRecord(), savedId: "g-9", label: "x" });
+    await s.generate();
+    expect(s.snapshotView).toBeNull();
+    expect(s.savedId).toBeNull();
+    expect(mocks.toast.info).toHaveBeenCalledWith(
+      "You are no longer viewing the snapshot.",
+    );
   });
 });

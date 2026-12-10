@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { Button } from "$lib/components/ui/button/index.js";
   import { Textarea } from "$lib/components/ui/textarea/index.js";
   import { Switch } from "$lib/components/ui/switch/index.js";
@@ -18,6 +18,7 @@
   import ItemViewerDialog from "$lib/components/items/ItemViewerDialog.svelte";
   import { Separator } from "$lib/components/ui/separator/index.js";
   import { generateState } from "$lib/stores/generate.svelte";
+  import { takeGenerateSnapshotHandoff } from "$lib/stores/handoff";
   import { itemViewer } from "$lib/stores/item-viewer.svelte";
   import { getItem } from "$lib/api/client";
   import { toast } from "svelte-sonner";
@@ -35,6 +36,19 @@
   // One-shot: seeds the config from storage on the first mount; later mounts
   // (tab switches) keep the live state from the module-scoped store.
   untrack(() => generateState.init(data.capabilities));
+
+  // D1: a snapshot handoff (Data page "Open", admin review) reopens the saved
+  // generation as a finished result — after init(), so the record's config is
+  // coerced against the capabilities.
+  onMount(() => {
+    const handoff = takeGenerateSnapshotHandoff();
+    if (handoff) generateState.loadSnapshot(handoff);
+  });
+
+  // D1: the "viewing snapshot" banner dies as soon as the spec/config deviate.
+  $effect(() => {
+    generateState.syncSnapshotView();
+  });
 
   const violations = $derived(generateState.violations());
   const canGenerate = $derived(generateState.canGenerate());
@@ -236,6 +250,27 @@
         />
       </div>
     </div>
+
+    <!-- D1: snapshot view — the page shows a saved generation as a finished result.
+         The banner dies on any spec/config deviation or a new run (see the store). -->
+    {#if generateState.snapshotView}
+      <div
+        class="flex items-center gap-2 border-b bg-muted/40 px-3 py-1.5 text-xs md:px-5"
+        data-testid="snapshot-banner"
+      >
+        <span class="min-w-0 truncate"
+          >Viewing snapshot: {generateState.snapshotView.label}</span
+        >
+        <Button
+          size="sm"
+          variant="ghost"
+          class="ml-auto h-6 px-2 text-xs"
+          onclick={() => generateState.exitSnapshot()}
+        >
+          Exit
+        </Button>
+      </div>
+    {/if}
 
     {#if data.catalogErrors.length}
       <Alert.Root variant="destructive" class="m-3 w-auto">
