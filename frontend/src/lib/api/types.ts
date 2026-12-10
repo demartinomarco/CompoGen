@@ -45,7 +45,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The model catalog (generation and embedding models) */
+        /** The model catalog (generation and embedding models, visible ones only) */
         get: operations["models_v1_models_get"];
         put?: never;
         post?: never;
@@ -592,6 +592,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The full model catalog (hidden models included) with the catalog status and the last capability-check run */
+        get: operations["admin_models_v1_admin_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/models/probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The capability-check run started from the admin UI (404 when none ran in this process) */
+        get: operations["model_probe_status_v1_admin_models_probe_get"];
+        put?: never;
+        /** Start the automatic capability check for the active (visible) models; one run at a time */
+        post: operations["start_model_probe_v1_admin_models_probe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/models/{model_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Adjust one catalog model (visibility, display name, group, capabilities, context size, notes); written to models.json. Hidden models stay resolvable for saved configs. */
+        patch: operations["update_model_v1_admin_models__model_id__patch"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -725,6 +777,18 @@ export interface components {
             snapshot?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /**
+         * AdminModelsResponse
+         * @description Response of ``GET /v1/admin/models``: the full catalog (hidden models included).
+         */
+        AdminModelsResponse: {
+            /** Models */
+            models: components["schemas"]["ModelCapabilities"][];
+            /** @description Where the model list came from (endpoint discovery or static overlay). */
+            status?: components["schemas"]["CatalogStatus"] | null;
+            /** @description The last (or running) capability-check run of this gateway process. */
+            probe?: components["schemas"]["ProbeRunStatus"] | null;
         };
         /**
          * AgentMetricInfo
@@ -962,6 +1026,13 @@ export interface components {
              * @description Discovered ids hidden as non-text models.
              */
             excluded_models?: string[];
+            /**
+             * Excluded Categories
+             * @description Group label per excluded id (same labels as the llama-swap UI), for the admin view.
+             */
+            excluded_categories?: {
+                [key: string]: string;
+            };
             /** Message */
             message?: string | null;
         };
@@ -1746,6 +1817,11 @@ export interface components {
             model_host: components["schemas"]["ModelHost"];
             /** Group */
             group: string;
+            /**
+             * Category
+             * @description Group label of the llama-swap UI (Chat/Audio/Embeddings/Rerank/Decisions), derived from the endpoint metadata; None when the endpoint publishes nothing to derive from.
+             */
+            category?: string | null;
             /** Name */
             name: string;
             /**
@@ -1789,6 +1865,22 @@ export interface components {
              */
             unverified: boolean;
             /**
+             * Visible
+             * @description Offered to users (``GET /v1/models`` and ``/v1/capabilities`` hide the rest, e.g. OCR or ASR models of the endpoint); the admin catalog keeps listing hidden models and saved configurations referencing them stay valid.
+             * @default true
+             */
+            visible: boolean;
+            /**
+             * Display Name
+             * @description Short label for the model pickers (falls back to ``name``); ``name`` stays the canonical full name everywhere else.
+             */
+            display_name?: string | null;
+            /**
+             * Quantization
+             * @description Quantization of the served weights (e.g. ``Q4_K_XL``, ``BF16``); operator information for the model info page, not used for routing or capability checks.
+             */
+            quantization?: string | null;
+            /**
              * Thinking Off Alias
              * @description llama-swap alias of the same model with thinking disabled (e.g. :instant).
              */
@@ -1809,6 +1901,28 @@ export interface components {
          */
         ModelLocation: "local" | "remote";
         /**
+         * ModelProbeRequest
+         * @description Body of ``POST /v1/admin/models/probe`` (all fields optional).
+         *
+         *     Without ``models``, the check runs on the *active* (visible) llama.cpp models: ``all`` re-probes
+         *     every one of them, the default probes only the ones whose capabilities are not verified yet —
+         *     the automatic check the startup probe (``COMPOGEN_MODEL_PROBE``) runs, on demand. ``models``
+         *     forces exactly the given ids (unknown ids are reported as skipped).
+         */
+        ModelProbeRequest: {
+            /**
+             * All
+             * @description Re-probe every active model, verified ones included.
+             * @default false
+             */
+            all: boolean;
+            /**
+             * Models
+             * @description Probe exactly these model ids (forced), instead of the active ones.
+             */
+            models?: string[] | null;
+        };
+        /**
          * ModelRef
          * @description Reference to a catalog model (``resources/models.json``).
          */
@@ -1827,6 +1941,52 @@ export interface components {
          * @enum {string}
          */
         ModelRole: "generation" | "judge" | "embedding";
+        /**
+         * ModelUpdate
+         * @description Admin changes to one catalog model (``PATCH /v1/admin/models/{model_id}``).
+         *
+         *     Only the keys present in the request change; a ``null`` value removes the field from the overlay
+         *     entry again (the catalog default applies). The keys mirror
+         *     :data:`~uml_generator.domains.capabilities.MODEL_ADMIN_FIELDS` — ``model``, ``model_host`` and
+         *     ``embedding`` are facts of the model, not preferences, and are not editable here.
+         */
+        ModelUpdate: {
+            /**
+             * Visible
+             * @description Offer the model in the user-facing pickers (false hides it; saved configurations referencing it stay valid).
+             */
+            visible?: boolean | null;
+            /**
+             * Display Name
+             * @description Short label for the pickers (falls back to ``name``).
+             */
+            display_name?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Group */
+            group?: string | null;
+            /**
+             * Quantization
+             * @description Quantization of the served weights (e.g. Q4_K_XL); informational.
+             */
+            quantization?: string | null;
+            /** Supports System Prompt */
+            supports_system_prompt?: boolean | null;
+            /** Supports Thinking */
+            supports_thinking?: boolean | null;
+            /** Supports Tools */
+            supports_tools?: boolean | null;
+            /** Supports Gcd */
+            supports_gcd?: boolean | null;
+            /** Prompt Formats */
+            prompt_formats?: components["schemas"]["PromptFormat"][] | null;
+            /** Context Size */
+            context_size?: number | null;
+            /** Notes */
+            notes?: string | null;
+            /** Thinking Off Alias */
+            thinking_off_alias?: string | null;
+        };
         /**
          * OutputStep
          * @description Intermediate model output (e.g. a draft diagram between tool calls).
@@ -1851,6 +2011,73 @@ export interface components {
             current_password?: string | null;
             /** New Password */
             new_password: string;
+        };
+        /**
+         * ProbeResultInfo
+         * @description One probed model of a capability-check run.
+         */
+        ProbeResultInfo: {
+            /** Model */
+            model: string;
+            /**
+             * Status
+             * @description ProbeStatus value: verified, load_failed, unreachable, not_chat.
+             */
+            status: string;
+            /** Error */
+            error?: string | null;
+        };
+        /**
+         * ProbeRunStatus
+         * @description State of the capability-check run started from the admin UI (``GET /v1/admin/models/probe``).
+         *
+         *     The run state lives in the gateway process only: a restart forgets the last run (the results
+         *     themselves are persisted in ``models.json``).
+         */
+        ProbeRunStatus: {
+            /**
+             * State
+             * @description 'running' or 'finished'.
+             */
+            state: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Finished At */
+            finished_at?: string | null;
+            /**
+             * Note
+             * @description Why nothing was probed (e.g. all verified).
+             */
+            note?: string | null;
+            /**
+             * Error
+             * @description Run-level failure (discovery, write, crash).
+             */
+            error?: string | null;
+            /** Results */
+            results?: components["schemas"]["ProbeResultInfo"][];
+            /**
+             * Skipped
+             * @description (model, reason) of the models not probed.
+             */
+            skipped?: [
+                string,
+                string
+            ][];
+            /**
+             * Excluded
+             * @description Ids added to discovery.exclude_patterns (not_chat results).
+             */
+            excluded?: string[];
+            /**
+             * Written
+             * @description The results were written to models.json.
+             * @default false
+             */
+            written: boolean;
         };
         /**
          * PromptFormat
@@ -4325,6 +4552,213 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_models_v1_admin_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminModelsResponse"];
+                };
+            };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    model_probe_status_v1_admin_models_probe_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProbeRunStatus"];
+                };
+            };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    start_model_probe_v1_admin_models_probe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelProbeRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProbeRunStatus"];
+                };
+            };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description A run is already active. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_model_v1_admin_models__model_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelCapabilities"];
+                };
+            };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not found (or owned by another user). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description A capability check is running. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The update is invalid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
         };

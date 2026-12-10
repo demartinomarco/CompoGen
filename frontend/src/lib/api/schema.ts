@@ -8,6 +8,12 @@ type S = components["schemas"];
 
 export type CapabilitiesResponse = S["CapabilitiesResponse"];
 export type ModelCapabilities = S["ModelCapabilities"];
+export type CatalogStatus = S["CatalogStatus"];
+export type AdminModelsResponse = S["AdminModelsResponse"];
+export type ModelUpdate = S["ModelUpdate"];
+export type ModelProbeRequest = S["ModelProbeRequest"];
+export type ProbeRunStatus = S["ProbeRunStatus"];
+export type ProbeResultInfo = S["ProbeResultInfo"];
 export type ConstraintRule = S["ConstraintRule"];
 export type Limits = S["Limits"];
 export type SearchModesRule = S["SearchModesRule"];

@@ -3,7 +3,7 @@
  * M5 gateway contract the BFF relies on — auth/session lifecycle, the
  * authorization matrix, saved generations, admin safeguards, the leak filter.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultGenerationConfig } from "$lib/config/constraints";
 import { handleMock } from "./index";
 import { capabilities, items } from "./data";
@@ -40,8 +40,14 @@ async function login(username: string, password = username) {
   return (await response.json()).token as string;
 }
 
+/** Pristine catalog models: the admin routes (and the simulated probe) mutate them in place. */
+const PRISTINE_MODELS = structuredClone(capabilities.models);
+
 beforeEach(() => {
   delete (globalThis as Record<symbol, unknown>)[STATE_KEY];
+  capabilities.models.forEach((model, index) =>
+    Object.assign(model, structuredClone(PRISTINE_MODELS[index])),
+  );
 });
 
 describe("mock gateway: catalog", () => {
@@ -879,5 +885,172 @@ describe("mock gateway: admin feedback export (D10)", () => {
         })
       ).status,
     ).toBe(403);
+  });
+});
+
+describe("mock gateway: admin model catalog", () => {
+  it("probe status is 404 before any run", async () => {
+    const admin = await login("admin");
+    expect(
+      (await req("GET", "/v1/admin/models/probe", { token: admin })).status,
+    ).toBe(404);
+  });
+
+  it("lists the full catalog for admins and hides the hidden models from users", async () => {
+    const admin = await login("admin");
+    const user = await login("user");
+
+    // The demo fixture hides one model (cohere-asr-mock, visible: false).
+    const hidden = capabilities.models.find(
+      (m) => m.model === "cohere-asr-mock",
+    )!;
+    expect(hidden.visible).toBe(false);
+
+    const adminModels = (await (
+      await req("GET", "/v1/admin/models", { token: admin })
+    ).json()) as {
+      models: Array<{ model: string }>;
+      status: unknown;
+      probe: null;
+    };
+    expect(adminModels.models.map((m) => m.model)).toContain("cohere-asr-mock");
+    expect(adminModels.status).toBeTruthy();
+    expect(adminModels.probe).toBeNull();
+
+    const userPlane = await (await req("GET", "/v1/models")).json();
+    expect(userPlane.map((m: { model: string }) => m.model)).not.toContain(
+      "cohere-asr-mock",
+    );
+    const caps = (await (await req("GET", "/v1/capabilities")).json()) as {
+      models: Array<{ model: string }>;
+    };
+    expect(caps.models.map((m) => m.model)).not.toContain("cohere-asr-mock");
+
+    // Non-admins stay out of the admin plane.
+    expect((await req("GET", "/v1/admin/models", { token: user })).status).toBe(
+      403,
+    );
+    expect((await req("GET", "/v1/admin/models")).status).toBe(401);
+  });
+
+  it("patches visibility, display name and capabilities", async () => {
+    const admin = await login("admin");
+    const user = await login("user");
+
+    const response = await req("PATCH", "/v1/admin/models/gemma-3-4b-pt", {
+      token: admin,
+      body: { visible: false, display_name: "Gemma PT", supports_tools: false },
+    });
+    expect(response.status).toBe(200);
+    const patched = (await response.json()) as {
+      visible: boolean;
+      display_name: string;
+      supports_tools: boolean;
+    };
+    expect(patched.visible).toBe(false);
+    expect(patched.display_name).toBe("Gemma PT");
+    expect(patched.supports_tools).toBe(false);
+
+    // The user plane drops it right away; the admin plane keeps it (with the new fields).
+    const userPlane = await (await req("GET", "/v1/models")).json();
+    expect(userPlane.map((m: { model: string }) => m.model)).not.toContain(
+      "gemma-3-4b-pt",
+    );
+    const adminModels = (await (
+      await req("GET", "/v1/admin/models", { token: admin })
+    ).json()) as { models: Array<Record<string, unknown>> };
+    const listed = adminModels.models.find((m) => m.model === "gemma-3-4b-pt")!;
+    expect(listed.visible).toBe(false);
+    expect(listed.display_name).toBe("Gemma PT");
+
+    // A null resets the nullable field again.
+    const reset = await req("PATCH", "/v1/admin/models/gemma-3-4b-pt", {
+      token: admin,
+      body: { display_name: null },
+    });
+    expect(
+      ((await reset.json()) as { display_name: null }).display_name,
+    ).toBeNull();
+
+    expect(
+      (await req("PATCH", "/v1/admin/models/nope", { token: admin, body: {} }))
+        .status,
+    ).toBe(404);
+    expect(
+      (
+        await req("PATCH", "/v1/admin/models/gemma-3-4b-pt", {
+          token: user,
+          body: { visible: false },
+        })
+      ).status,
+    ).toBe(403);
+  });
+
+  it("simulates the capability check: one run at a time, edits refused while it runs", async () => {
+    vi.useFakeTimers();
+    try {
+      const admin = await login("admin");
+      const started = await req("POST", "/v1/admin/models/probe", {
+        token: admin,
+        body: {},
+      });
+      expect(started.status).toBe(202);
+      const running = (await started.json()) as { state: string };
+      expect(running.state).toBe("running");
+
+      // A second run and any model edit are refused while it runs.
+      expect(
+        (
+          await req("POST", "/v1/admin/models/probe", {
+            token: admin,
+            body: {},
+          })
+        ).status,
+      ).toBe(409);
+      expect(
+        (
+          await req("PATCH", "/v1/admin/models/qwen3.5-9b", {
+            token: admin,
+            body: { visible: false },
+          })
+        ).status,
+      ).toBe(409);
+
+      vi.advanceTimersByTime(2000);
+      const done = (await (
+        await req("GET", "/v1/admin/models/probe", { token: admin })
+      ).json()) as {
+        state: string;
+        written: boolean;
+        results: Array<{ model: string; status: string }>;
+        finished_at: string | null;
+      };
+      expect(done.state).toBe("finished");
+      expect(done.finished_at).toBeTruthy();
+      expect(done.written).toBe(true);
+      // The default run targets the visible, unverified llama.cpp models only.
+      expect(done.results.length).toBeGreaterThan(0);
+      for (const result of done.results) {
+        const model = capabilities.models.find(
+          (m) => m.model === result.model,
+        )!;
+        expect(model.model_host).toBe("llamacpp");
+        expect(model.visible).not.toBe(false);
+        expect(model.unverified).toBe(false); // the simulated write-back verified it
+        expect(result.status).toBe("verified");
+      }
+
+      // After the run, edits work again.
+      expect(
+        (
+          await req("PATCH", "/v1/admin/models/qwen3.5-9b", {
+            token: admin,
+            body: { visible: false },
+          })
+        ).status,
+      ).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

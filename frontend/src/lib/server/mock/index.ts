@@ -20,7 +20,10 @@ import type {
   GenerationSummary,
   LoginResponse,
   MetricId,
+  ModelUpdate,
   PasswordChange,
+  ProbeResultInfo,
+  ProbeRunStatus,
   SavedEvaluation,
   SearchQuery,
   SearchRequest,
@@ -113,11 +116,17 @@ function effectiveAdmins(): MockUser[] {
 route("GET", "/health", () =>
   json({ status: "ok", service: "api (mock)", version: "mock" }),
 );
-route("GET", "/v1/capabilities", () => json(capabilities));
+// C23: the user plane serves the visible models only (mirrors the gateway's user_facing);
+// the admin plane (GET /v1/admin/models) lists everything.
+const visibleModels = () =>
+  capabilities.models.filter((m) => m.visible !== false);
+route("GET", "/v1/capabilities", () =>
+  json({ ...capabilities, models: visibleModels() }),
+);
 route("GET", "/v1/models", ({ url }) => {
   const role = url.searchParams.get("role");
   return json(
-    capabilities.models.filter((m) =>
+    visibleModels().filter((m) =>
       role === "embedding" ? m.embedding : role ? !m.embedding : true,
     ),
   );
@@ -739,6 +748,152 @@ route("GET", "/v1/admin/evaluations/{id}", (ctx) => {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { user_id, ...rest } = e;
   return json(rest);
+});
+
+// --- admin: model catalog (C23/C24) ----------------------------------------------------------------
+// The admin plane lists the full catalog (hidden models included); updates mutate the in-memory
+// models (the real gateway writes models.json). The capability check is simulated: a run "finishes"
+// MOCK_PROBE_MS after it started and verifies its targets, mirroring the probe write-back.
+
+const MOCK_PROBE_MS = 1500;
+
+type MockProbeRun = {
+  targets: string[];
+  startedAt: number;
+  finishedAt: number | null;
+  finished: boolean;
+  note: string | null;
+  error: string | null;
+  results: ProbeResultInfo[];
+  skipped: [string, string][];
+  excluded: string[];
+  written: boolean;
+};
+
+let probeRun: MockProbeRun | null = null;
+
+/** The models a run would check: the visible llama.cpp ones (the API hosts cost money). */
+function probeTargets(all: boolean, models: string[] | null): string[] {
+  if (models) return models;
+  const active = capabilities.models.filter(
+    (m) => m.visible !== false && m.model_host === "llamacpp",
+  );
+  return (all ? active : active.filter((m) => m.unverified)).map(
+    (m) => m.model,
+  );
+}
+
+/** The run state as the API serves it; finalizes a due run (verifying its targets) on the way. */
+function probeApiState(): ProbeRunStatus | null {
+  const run = probeRun;
+  if (!run) return null;
+  if (!run.finished && Date.now() - run.startedAt >= MOCK_PROBE_MS) {
+    run.finished = true;
+    run.finishedAt = Date.now();
+    for (const id of run.targets) {
+      const model = capabilities.models.find((m) => m.model === id);
+      if (model) {
+        model.unverified = false;
+        run.results.push({ model: id, status: "verified", error: null });
+      }
+    }
+    run.written = run.results.length > 0;
+  }
+  return {
+    state: run.finished ? "finished" : "running",
+    started_at: new Date(run.startedAt).toISOString(),
+    finished_at: run.finishedAt ? new Date(run.finishedAt).toISOString() : null,
+    note: run.note,
+    error: run.error,
+    results: run.results,
+    skipped: run.skipped,
+    excluded: run.excluded,
+    written: run.written,
+  };
+}
+
+route("GET", "/v1/admin/models", (ctx) => {
+  const denied = requireAdmin(ctx);
+  if (denied) return denied;
+  return json({
+    models: capabilities.models,
+    status: capabilities.catalog_status ?? null,
+    probe: probeApiState(),
+  });
+});
+
+route("POST", "/v1/admin/models/probe", async (ctx) => {
+  const denied = requireAdmin(ctx);
+  if (denied) return denied;
+  if (probeApiState()?.state === "running")
+    return conflict("A capability check is already running.");
+  const payload = await body<{ all?: boolean; models?: string[] }>(ctx);
+  const targets = probeTargets(Boolean(payload.all), payload.models ?? null);
+  probeRun = {
+    targets,
+    startedAt: Date.now(),
+    finishedAt: null,
+    finished: false,
+    note: targets.length
+      ? null
+      : payload.all
+        ? "No active llama.cpp model to check."
+        : "Nothing to check: every active model is verified.",
+    error: null,
+    results: [],
+    skipped: [],
+    excluded: [],
+    written: false,
+  };
+  return json(probeApiState(), 202);
+});
+
+route("GET", "/v1/admin/models/probe", (ctx) => {
+  const denied = requireAdmin(ctx);
+  if (denied) return denied;
+  const state = probeApiState();
+  if (!state) return notFound();
+  return json(state);
+});
+
+route("PATCH", "/v1/admin/models/{id}", async (ctx) => {
+  const denied = requireAdmin(ctx);
+  if (denied) return denied;
+  if (probeApiState()?.state === "running")
+    return conflict(
+      "A capability check is running and rewrites the catalog file; wait for it to finish before editing models.",
+    );
+  const model = capabilities.models.find((m) => m.model === ctx.params[0]);
+  if (!model) return notFound();
+  const update = await body<ModelUpdate>(ctx);
+  // Only the keys present in the request change; a null resets the nullable fields again
+  // (the real gateway removes the overlay key; `group` is required and stays).
+  if (update.visible != null) model.visible = update.visible;
+  if ("display_name" in update)
+    model.display_name = update.display_name ?? null;
+  if (update.name) model.name = update.name;
+  if (update.group) model.group = update.group;
+  if (update.supports_system_prompt != null)
+    model.supports_system_prompt = update.supports_system_prompt;
+  if (update.supports_thinking != null)
+    model.supports_thinking = update.supports_thinking;
+  if (update.supports_tools != null)
+    model.supports_tools = update.supports_tools;
+  if (update.supports_gcd != null) model.supports_gcd = update.supports_gcd;
+  if (update.prompt_formats != null) {
+    if (!update.prompt_formats.length && !model.embedding)
+      return json(
+        { detail: "prompt_formats must not be empty for a generation model." },
+        422,
+      );
+    model.prompt_formats = update.prompt_formats;
+  }
+  if ("context_size" in update)
+    model.context_size = update.context_size ?? null;
+  if ("notes" in update) model.notes = update.notes ?? null;
+  if ("thinking_off_alias" in update)
+    model.thinking_off_alias = update.thinking_off_alias ?? null;
+  return json(model);
 });
 
 export async function handleMock(request: Request): Promise<Response> {
