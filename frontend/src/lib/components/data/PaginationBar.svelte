@@ -78,10 +78,16 @@
   aria-label={label}
 >
   <Select.Root type="single" value={String(size)} onValueChange={changeSize}>
-    <Select.Trigger size="sm" class="h-8 w-24" aria-label="Rows per page">
+    <!-- Styled like the outline icon buttons next to it (same h-8, rounded-lg
+         and border/hover colours); the list itself sizes to its options
+         (anchorWidth=false) so "50 / page" stays on one line. -->
+    <Select.Trigger
+      class="w-28 border-border bg-background hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground"
+      aria-label="Rows per page"
+    >
       {size} / page
     </Select.Trigger>
-    <Select.Content>
+    <Select.Content anchorWidth={false}>
       {#each [10, 20, 50] as n (n)}
         <Select.Item value={String(n)} label={`${n} / page`}>
           {n} / page

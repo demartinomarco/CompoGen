@@ -256,7 +256,11 @@
     </p>
   {:else}
     <div class="overflow-x-auto rounded-lg border">
-      <Table.Root>
+      <!-- table-fixed + a wide min-width: the trailing Feedback/Actions
+           columns then sit at the same x as in the evaluations table below
+           (their position depends only on the table width and the two fixed
+           trailing widths), and the wrapper scrolls instead of squeezing. -->
+      <Table.Root class="table-fixed min-w-[71rem]">
         <Table.Header>
           <Table.Row>
             <Table.Head>
@@ -268,9 +272,11 @@
                 Title {@render sortIcon("title")}
               </a>
             </Table.Head>
-            <Table.Head class="hidden md:table-cell">Model</Table.Head>
-            <Table.Head class="hidden lg:table-cell">Source item</Table.Head>
-            <Table.Head>
+            <Table.Head class="hidden w-40 md:table-cell">Model</Table.Head>
+            <Table.Head class="hidden w-44 lg:table-cell">
+              Source item
+            </Table.Head>
+            <Table.Head class="w-44">
               <a
                 href={sortLink("date")}
                 class="inline-flex items-center gap-1"
@@ -279,22 +285,22 @@
                 Date {@render sortIcon("date")}
               </a>
             </Table.Head>
-            <Table.Head>Feedback</Table.Head>
-            <Table.Head class="text-right">Actions</Table.Head>
+            <Table.Head class="w-20">Feedback</Table.Head>
+            <Table.Head class="w-96 text-right">Actions</Table.Head>
           </Table.Row>
         </Table.Header>
         <Table.Body>
           {#each data.items as item (item.id)}
             <Table.Row>
-              <Table.Cell
-                class="max-w-64 truncate font-medium"
-                title={item.name}>{item.name}</Table.Cell
+              <Table.Cell class="truncate font-medium" title={item.name}
+                >{item.name}</Table.Cell
               >
-              <Table.Cell class="hidden font-mono text-xs md:table-cell"
+              <Table.Cell
+                class="hidden truncate font-mono text-xs md:table-cell"
                 >{item.model}</Table.Cell
               >
               <Table.Cell
-                class="hidden max-w-48 truncate font-mono text-xs lg:table-cell"
+                class="hidden truncate font-mono text-xs lg:table-cell"
                 title={item.source_item_id ?? undefined}
                 >{item.source_item_id ?? "–"}</Table.Cell
               >
@@ -314,6 +320,7 @@
                   size="sm"
                   variant="ghost"
                   class="h-8 gap-1"
+                  aria-label="Open {item.name}"
                   onclick={() => openGeneration(item)}
                 >
                   <FolderOpenIcon class="size-4" /><span
@@ -324,6 +331,7 @@
                   size="sm"
                   variant="ghost"
                   class="h-8 gap-1"
+                  aria-label="Preview {item.name}"
                   onclick={() => view(item)}
                 >
                   <EyeIcon class="size-4" /><span class="hidden sm:inline"
@@ -334,6 +342,7 @@
                   size="sm"
                   variant="ghost"
                   class="h-8 gap-1"
+                  aria-label="Evaluate {item.name}"
                   onclick={() => evaluate(item)}
                 >
                   <ScaleIcon class="size-4" /><span class="hidden sm:inline"
@@ -404,14 +413,20 @@
       </p>
     {:else}
       <div class="overflow-x-auto rounded-lg border">
-        <Table.Root>
+        <!-- Same table-fixed skeleton as the generations table above: the
+             Feedback column lines up with it (identical trailing widths and
+             min-width). Metrics stays visible at every width — the table
+             scrolls anyway, and it is the flexible column here. -->
+        <Table.Root class="table-fixed min-w-[71rem]">
           <Table.Header>
             <Table.Row>
-              <Table.Head>Date</Table.Head>
-              <Table.Head class="hidden md:table-cell">Metrics</Table.Head>
-              <Table.Head class="hidden lg:table-cell">Source item</Table.Head>
-              <Table.Head>Feedback</Table.Head>
-              <Table.Head class="text-right">Actions</Table.Head>
+              <Table.Head class="w-44">Date</Table.Head>
+              <Table.Head>Metrics</Table.Head>
+              <Table.Head class="hidden w-44 lg:table-cell">
+                Source item
+              </Table.Head>
+              <Table.Head class="w-20">Feedback</Table.Head>
+              <Table.Head class="w-96 text-right">Actions</Table.Head>
             </Table.Row>
           </Table.Header>
           <Table.Body>
@@ -421,12 +436,12 @@
                   >{new Date(item.created_at).toLocaleString()}</Table.Cell
                 >
                 <Table.Cell
-                  class="hidden max-w-64 truncate text-xs md:table-cell"
+                  class="truncate text-xs"
                   title={item.metrics?.join(", ")}
                   >{item.metrics?.join(", ") || "–"}</Table.Cell
                 >
                 <Table.Cell
-                  class="hidden max-w-48 truncate font-mono text-xs lg:table-cell"
+                  class="hidden truncate font-mono text-xs lg:table-cell"
                   title={item.source_item_id ?? undefined}
                   >{item.source_item_id ?? "–"}</Table.Cell
                 >
@@ -443,6 +458,9 @@
                     size="sm"
                     variant="ghost"
                     class="h-8 gap-1"
+                    aria-label="Open evaluation from {new Date(
+                      item.created_at,
+                    ).toLocaleString()}"
                     onclick={() => openEvaluation(item)}
                   >
                     <FolderOpenIcon class="size-4" /><span
@@ -453,6 +471,9 @@
                     size="sm"
                     variant="ghost"
                     class="h-8 gap-1"
+                    aria-label="Preview evaluation from {new Date(
+                      item.created_at,
+                    ).toLocaleString()}"
                     onclick={() => viewEvaluation(item)}
                   >
                     <EyeIcon class="size-4" /><span class="hidden sm:inline"

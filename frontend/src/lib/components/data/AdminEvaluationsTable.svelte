@@ -77,15 +77,17 @@
   </p>
 {:else}
   <div class="overflow-x-auto rounded-lg border">
-    <Table.Root>
+    <!-- Shared admin skeleton as AdminGenerationsTable (table-fixed): the
+         feedback mark lines up with the generations and searches tables. -->
+    <Table.Root class="table-fixed min-w-[45rem]">
       <Table.Header>
         <Table.Row>
-          <Table.Head>Date</Table.Head>
+          <Table.Head class="w-44">Date</Table.Head>
           <Table.Head>Metrics</Table.Head>
-          <Table.Head>User</Table.Head>
-          <Table.Head class="hidden lg:table-cell">Reference</Table.Head>
-          <Table.Head>Feedback</Table.Head>
-          <Table.Head class="text-right">Actions</Table.Head>
+          <Table.Head class="w-24">User</Table.Head>
+          <Table.Head class="hidden w-40 lg:table-cell">Reference</Table.Head>
+          <Table.Head class="w-20">Feedback</Table.Head>
+          <Table.Head class="w-28 text-right">Actions</Table.Head>
         </Table.Row>
       </Table.Header>
       <Table.Body>
@@ -94,18 +96,22 @@
             <Table.Cell class="text-xs"
               >{new Date(row.created_at).toLocaleString()}</Table.Cell
             >
-            <Table.Cell
-              class="max-w-64 truncate text-xs"
-              title={row.metrics?.join(", ")}
-              >{row.metrics?.join(", ") || "–"}</Table.Cell
+            <Table.Cell>
+              <span class="flex min-w-0 items-center gap-1.5">
+                <span class="truncate text-xs" title={row.metrics?.join(", ")}
+                  >{row.metrics?.join(", ") || "–"}</span
+                >
+                {#if row.source === "feedback"}
+                  <Badge variant="secondary" class="shrink-0 text-[10px]"
+                    >unsaved</Badge
+                  >
+                {/if}
+              </span>
+            </Table.Cell>
+            <Table.Cell class="truncate font-mono text-xs" title={row.username}
+              >{row.username}</Table.Cell
             >
-            <Table.Cell
-              class="max-w-32 truncate font-mono text-xs"
-              title={row.username}>{row.username}</Table.Cell
-            >
-            <Table.Cell
-              class="hidden max-w-40 truncate font-mono text-xs lg:table-cell"
-            >
+            <Table.Cell class="hidden truncate font-mono text-xs lg:table-cell">
               {#if row.reference_item_id}
                 <span title={row.reference_diagram_id ?? undefined}>
                   {row.reference_item_id}{row.reference_diagram_id
@@ -119,38 +125,35 @@
               {/if}
             </Table.Cell>
             <Table.Cell>
-              {#if row.rating === "up"}
-                <ThumbsUpIcon
-                  class="size-4 text-green-600"
-                  aria-label="Liked by the owner"
-                />
-              {:else if row.rating === "down"}
-                <ThumbsDownIcon
-                  class="size-4 text-red-600"
-                  aria-label="Disliked by the owner"
-                />
-              {:else}
-                <span
-                  class="inline-flex gap-1 opacity-30"
-                  aria-label="Not rated"
-                >
-                  <ThumbsUpIcon class="size-4" /><ThumbsDownIcon
-                    class="size-4"
+              <span class="inline-flex items-center gap-1">
+                {#if row.rating === "up"}
+                  <ThumbsUpIcon
+                    class="size-4 text-green-600"
+                    aria-label="Liked by the owner"
                   />
-                </span>
-              {/if}
+                {:else if row.rating === "down"}
+                  <ThumbsDownIcon
+                    class="size-4 text-red-600"
+                    aria-label="Disliked by the owner"
+                  />
+                {:else}
+                  <span
+                    class="inline-flex items-center gap-1 opacity-30"
+                    aria-label="Not rated"
+                  >
+                    <ThumbsUpIcon class="size-4" /><ThumbsDownIcon
+                      class="size-4"
+                    />
+                  </span>
+                {/if}
+              </span>
             </Table.Cell>
             <Table.Cell class="text-right whitespace-nowrap">
-              {#if row.source === "feedback"}
-                <Badge
-                  variant="secondary"
-                  class="mr-1.5 align-middle text-[10px]">unsaved</Badge
-                >
-              {/if}
               <Button
                 size="sm"
                 variant="ghost"
                 class="h-8 gap-1"
+                aria-label="Open evaluation by {row.username}"
                 onclick={() => open(row)}
               >
                 <FolderOpenIcon class="size-4" /><span class="hidden sm:inline"

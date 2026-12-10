@@ -39,7 +39,7 @@
     ),
   );
 
-  // D3: a snapshot handoff (Data page "View", admin review) reopens a rated
+  // D3: a snapshot handoff (Data page "Open", admin review) reopens a rated
   // search with its original results page — nothing is re-run.
   onMount(() => {
     const snapshot = takeSearchSnapshotHandoff();

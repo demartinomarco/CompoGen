@@ -14,9 +14,18 @@
     portalProps,
     children,
     preventScroll = true,
+    /**
+     * Pin the list to the trigger's width (default, C10): long option labels
+     * then truncate instead of widening the popover past the trigger. Set it
+     * to `false` for compact popovers whose options are short (the /data
+     * page-size select): the list then sizes to its content, so items stay on
+     * one line and no bare popover background shows beside a narrow list.
+     */
+    anchorWidth = true,
     ...restProps
   }: WithoutChild<SelectPrimitive.ContentProps> & {
     portalProps?: WithoutChildrenOrChild<ComponentProps<typeof SelectPortal>>;
+    anchorWidth?: boolean;
   } = $props();
 </script>
 
@@ -37,7 +46,9 @@
       class={cn(
         // C10: fixed to the anchor width (not just a min) so long option
         // labels cannot widen the list past the trigger; rows truncate.
-        "h-(--bits-select-anchor-height) w-(--bits-select-anchor-width) scroll-my-1",
+        // `anchorWidth={false}` lets the list size to its content instead.
+        "h-(--bits-select-anchor-height) scroll-my-1",
+        anchorWidth ? "w-(--bits-select-anchor-width)" : "w-auto",
       )}
     >
       {@render children?.()}

@@ -10,7 +10,7 @@
     searchSnapshotFromFeedback,
     type SearchFeedbackRow,
   } from "$lib/data/open";
-  import EyeIcon from "@lucide/svelte/icons/eye";
+  import FolderOpenIcon from "@lucide/svelte/icons/folder-open";
   import ThumbsDownIcon from "@lucide/svelte/icons/thumbs-down";
   import ThumbsUpIcon from "@lucide/svelte/icons/thumbs-up";
   import { toast } from "svelte-sonner";
@@ -18,8 +18,9 @@
   /**
    * D10: the admin's rated-searches table — search results are never saved, a
    * rated search exists only as a feedback row (GET /v1/admin/feedback with
-   * target_type=search). View reopens the search in the /search snapshot view
-   * (D3) from the row's S3 snapshot (settings + input + the results page).
+   * target_type=search). Open reopens the search in the /search snapshot view
+   * (D3) from the row's S3 snapshot (settings + input + the results page) —
+   * the same navigate-and-load action name as the other tables' Open.
    * Feedback is a read-only mark (the rater's rating).
    */
   type Props = {
@@ -32,7 +33,7 @@
 
   let { items, total, page, size, link }: Props = $props();
 
-  function view(row: SearchFeedbackRow) {
+  function open(row: SearchFeedbackRow) {
     const snapshot = searchSnapshotFromFeedback(row.snapshot);
     if (!snapshot) {
       toast.error("This row has no usable snapshot.");
@@ -45,7 +46,7 @@
     void goto("/search");
   }
 
-  /** The S3 snapshot's settings, for the compact badges. */
+  /** The S3 snapshot's settings, for the compact settings cell. */
   function settings(row: SearchFeedbackRow): string[] {
     const s = row.snapshot as {
       target?: unknown;
@@ -66,89 +67,114 @@
     );
     return out;
   }
+
+  /** The rated hit's rank/score, for the query cell's muted suffix. */
+  function rankScore(row: SearchFeedbackRow): string | null {
+    const s = row.snapshot as { rank?: number; score?: number } | null;
+    if (s?.rank == null && s?.score == null) return null;
+    const rank = s?.rank != null ? `#${s.rank}` : "–";
+    return s?.score != null ? `${rank} · ${s.score.toFixed(3)}` : rank;
+  }
 </script>
 
 {#if items.length === 0}
   <p class="text-sm text-muted-foreground">Nobody rated a search yet.</p>
 {:else}
   <div class="overflow-x-auto rounded-lg border">
-    <Table.Root>
+    <!-- Shared admin skeleton as AdminGenerationsTable (table-fixed): the
+         rating mark lines up with the generations and evaluations tables.
+         The rated hit's rank/score rides along in the query cell so the
+         column set matches the other two tables at every width. -->
+    <Table.Root class="table-fixed min-w-[45rem]">
       <Table.Header>
         <Table.Row>
-          <Table.Head>Date</Table.Head>
-          <Table.Head>Rating</Table.Head>
-          <Table.Head>User</Table.Head>
+          <Table.Head class="w-44">Date</Table.Head>
           <Table.Head>Query</Table.Head>
-          <Table.Head class="hidden md:table-cell">Settings</Table.Head>
-          <Table.Head class="hidden lg:table-cell">Rank / score</Table.Head>
-          <Table.Head class="text-right">Actions</Table.Head>
+          <Table.Head class="w-24">User</Table.Head>
+          <Table.Head class="hidden w-40 lg:table-cell">Settings</Table.Head>
+          <Table.Head class="w-20">Rating</Table.Head>
+          <Table.Head class="w-28 text-right">Actions</Table.Head>
         </Table.Row>
       </Table.Header>
       <Table.Body>
         {#each items as row (row.id)}
-          {@const snap = row.snapshot as {
-            query?: string;
-            rank?: number;
-            score?: number;
-          } | null}
+          {@const snap = row.snapshot as { query?: string } | null}
+          {@const rs = rankScore(row)}
           <Table.Row>
             <Table.Cell class="text-xs"
               >{new Date(row.created_at).toLocaleString()}</Table.Cell
             >
-            <Table.Cell>
-              {#if row.rating === "up"}
-                <ThumbsUpIcon
-                  class="size-4 text-green-600"
-                  aria-label="Rated up"
-                />
-              {:else if row.rating === "down"}
-                <ThumbsDownIcon
-                  class="size-4 text-red-600"
-                  aria-label="Rated down"
-                />
-              {:else}
-                <span
-                  class="inline-flex gap-1 opacity-30"
-                  aria-label="No rating"
+            <Table.Cell title={snap?.query ?? undefined}>
+              <span class="flex min-w-0 items-center gap-1.5">
+                <span class="truncate text-xs"
+                  >{snap?.query?.slice(0, 120) || "–"}</span
                 >
-                  <ThumbsUpIcon class="size-4" /><ThumbsDownIcon
-                    class="size-4"
-                  />
-                </span>
-              {/if}
-            </Table.Cell>
-            <Table.Cell
-              class="max-w-32 truncate font-mono text-xs"
-              title={row.username}>{row.username}</Table.Cell
-            >
-            <Table.Cell
-              class="max-w-64 truncate text-xs"
-              title={snap?.query ?? undefined}
-              >{snap?.query?.slice(0, 120) || "–"}</Table.Cell
-            >
-            <Table.Cell class="hidden md:table-cell">
-              <span class="flex flex-wrap gap-1">
-                {#each settings(row) as s (s)}
-                  <Badge variant="outline" class="text-[10px]">{s}</Badge>
-                {/each}
+                {#if rs}
+                  <span
+                    class="shrink-0 font-mono text-[10px] text-muted-foreground"
+                    >{rs}</span
+                  >
+                {/if}
               </span>
             </Table.Cell>
-            <Table.Cell
-              class="hidden font-mono text-xs whitespace-nowrap lg:table-cell"
+            <Table.Cell class="truncate font-mono text-xs" title={row.username}
+              >{row.username}</Table.Cell
             >
-              {snap?.rank != null ? `#${snap.rank}` : "–"}{snap?.score != null
-                ? ` · ${snap.score.toFixed(3)}`
-                : ""}
+            <Table.Cell class="hidden lg:table-cell">
+              <!-- One truncated badge + a "+N" chip (full list in the title):
+                   the column is a fixed 40, so several badges would clip
+                   mid-character — the ellipsis is the graceful cut. -->
+              {@const badges = settings(row)}
+              <span
+                class="flex items-center gap-1 overflow-hidden"
+                title={badges.join(", ")}
+              >
+                <Badge
+                  variant="outline"
+                  class="max-w-28 shrink-0 truncate text-[10px]"
+                  >{badges[0]}</Badge
+                >
+                {#if badges.length > 1}
+                  <Badge variant="outline" class="shrink-0 text-[10px]"
+                    >+{badges.length - 1}</Badge
+                  >
+                {/if}
+              </span>
+            </Table.Cell>
+            <Table.Cell>
+              <span class="inline-flex items-center gap-1">
+                {#if row.rating === "up"}
+                  <ThumbsUpIcon
+                    class="size-4 text-green-600"
+                    aria-label="Rated up"
+                  />
+                {:else if row.rating === "down"}
+                  <ThumbsDownIcon
+                    class="size-4 text-red-600"
+                    aria-label="Rated down"
+                  />
+                {:else}
+                  <span
+                    class="inline-flex items-center gap-1 opacity-30"
+                    aria-label="No rating"
+                  >
+                    <ThumbsUpIcon class="size-4" /><ThumbsDownIcon
+                      class="size-4"
+                    />
+                  </span>
+                {/if}
+              </span>
             </Table.Cell>
             <Table.Cell class="text-right whitespace-nowrap">
               <Button
                 size="sm"
                 variant="ghost"
                 class="h-8 gap-1"
-                onclick={() => view(row)}
+                aria-label="Open rated search by {row.username}"
+                onclick={() => open(row)}
               >
-                <EyeIcon class="size-4" /><span class="hidden sm:inline"
-                  >View</span
+                <FolderOpenIcon class="size-4" /><span class="hidden sm:inline"
+                  >Open</span
                 >
               </Button>
             </Table.Cell>
