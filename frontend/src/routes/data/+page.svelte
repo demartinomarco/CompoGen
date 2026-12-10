@@ -11,7 +11,12 @@
   import FeedbackButton from "$lib/components/feedback/FeedbackButton.svelte";
   import PaginationBar from "$lib/components/data/PaginationBar.svelte";
   import { api, unwrap } from "$lib/api/client";
-  import { setEvaluateHandoff } from "$lib/stores/handoff";
+  import {
+    setEvaluateHandoff,
+    setEvaluationSnapshotHandoff,
+    setGenerateSnapshotHandoff,
+  } from "$lib/stores/handoff";
+  import { ownEvaluationLabel, ownGenerationLabel } from "$lib/data/open";
   import type {
     EvaluationSummary,
     GenerationRecord,
@@ -22,6 +27,7 @@
   import ArrowUpIcon from "@lucide/svelte/icons/arrow-up";
   import ArrowDownIcon from "@lucide/svelte/icons/arrow-down";
   import EyeIcon from "@lucide/svelte/icons/eye";
+  import FolderOpenIcon from "@lucide/svelte/icons/folder-open";
   import ScaleIcon from "@lucide/svelte/icons/scale";
   import PencilIcon from "@lucide/svelte/icons/pencil";
   import Trash2Icon from "@lucide/svelte/icons/trash-2";
@@ -65,6 +71,40 @@
         params: { path: { generation_id: id } },
       }),
     );
+  }
+
+  // D7: reopen a saved item in its workbench as a snapshot view (D1/D2) —
+  // the handoff carries everything, so the target page runs nothing.
+  async function openGeneration(item: GenerationSummary) {
+    try {
+      const record = await loadRecord(item.id);
+      setGenerateSnapshotHandoff({
+        record,
+        savedId: item.id,
+        label: ownGenerationLabel(item.name),
+      });
+      await goto("/generate?from=data");
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
+  async function openEvaluation(item: EvaluationSummary) {
+    try {
+      const evaluation = unwrap(
+        await api.GET("/v1/evaluations/{evaluation_id}", {
+          params: { path: { evaluation_id: item.id } },
+        }),
+      );
+      setEvaluationSnapshotHandoff({
+        evaluation,
+        savedId: item.id,
+        label: ownEvaluationLabel(item.created_at),
+      });
+      await goto("/evaluate?from=data");
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
   }
 
   async function view(item: GenerationSummary) {
@@ -258,10 +298,20 @@
                   size="sm"
                   variant="ghost"
                   class="h-8 gap-1"
+                  onclick={() => openGeneration(item)}
+                >
+                  <FolderOpenIcon class="size-4" /><span
+                    class="hidden sm:inline">Open</span
+                  >
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  class="h-8 gap-1"
                   onclick={() => view(item)}
                 >
                   <EyeIcon class="size-4" /><span class="hidden sm:inline"
-                    >View</span
+                    >Preview</span
                   >
                 </Button>
                 <Button
@@ -364,10 +414,20 @@
                     size="sm"
                     variant="ghost"
                     class="h-8 gap-1"
+                    onclick={() => openEvaluation(item)}
+                  >
+                    <FolderOpenIcon class="size-4" /><span
+                      class="hidden sm:inline">Open</span
+                    >
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    class="h-8 gap-1"
                     onclick={() => viewEvaluation(item)}
                   >
                     <EyeIcon class="size-4" /><span class="hidden sm:inline"
-                      >View</span
+                      >Preview</span
                     >
                   </Button>
                   <Button
