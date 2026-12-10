@@ -26,6 +26,14 @@
         : "",
   );
 
+  // Remove the cold-start placeholder from app.html once the app has mounted.
+  // It is only revealed for the client-only routes (/generate, /evaluate are
+  // ssr=false, so the layout itself is not SSR'd there either — a layout-side
+  // skeleton could never reach the initial HTML). See app.html.
+  $effect(() => {
+    document.getElementById("cold-start")?.remove();
+  });
+
   // Route guards redirect here with ?login=1 (see data/manage +page.server.ts).
   $effect(() => {
     if (page.url.searchParams.get("login") === "1" && !data.session.user) {

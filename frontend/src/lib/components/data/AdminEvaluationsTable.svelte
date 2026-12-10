@@ -4,6 +4,7 @@
   import { Button } from "$lib/components/ui/button/index.js";
   import { Badge } from "$lib/components/ui/badge/index.js";
   import PaginationBar from "./PaginationBar.svelte";
+  import TableScrollWrapper from "./TableScrollWrapper.svelte";
   import { api, unwrap } from "$lib/api/client";
   import { setEvaluationSnapshotHandoff } from "$lib/stores/handoff";
   import {
@@ -76,7 +77,7 @@
     Nothing saved or rated by anyone yet.
   </p>
 {:else}
-  <div class="overflow-x-auto rounded-lg border">
+  <TableScrollWrapper label="All saved evaluations">
     <!-- Shared admin skeleton as AdminGenerationsTable (table-fixed): the
          feedback mark lines up with the generations and searches tables. -->
     <Table.Root class="table-fixed min-w-[45rem]">
@@ -87,7 +88,9 @@
           <Table.Head class="w-24">User</Table.Head>
           <Table.Head class="hidden w-40 lg:table-cell">Reference</Table.Head>
           <Table.Head class="w-20">Feedback</Table.Head>
-          <Table.Head class="w-28 text-right">Actions</Table.Head>
+          <!-- pr-[18px]: 8px cell padding + 10px sm-button padding, so the
+               header text lines up with the Open button's label edge. -->
+          <Table.Head class="w-28 text-right pr-[18px]">Actions</Table.Head>
         </Table.Row>
       </Table.Header>
       <Table.Body>
@@ -98,12 +101,15 @@
             >
             <Table.Cell>
               <span class="flex min-w-0 items-center gap-1.5">
-                <span class="truncate text-xs" title={row.metrics?.join(", ")}
+                <span
+                  class="min-w-0 truncate text-xs"
+                  title={row.metrics?.join(", ")}
                   >{row.metrics?.join(", ") || "–"}</span
                 >
                 {#if row.source === "feedback"}
-                  <Badge variant="secondary" class="shrink-0 text-[10px]"
-                    >unsaved</Badge
+                  <Badge
+                    variant="secondary"
+                    class="ml-auto shrink-0 text-[10px]">unsaved</Badge
                   >
                 {/if}
               </span>
@@ -165,7 +171,7 @@
         {/each}
       </Table.Body>
     </Table.Root>
-  </div>
+  </TableScrollWrapper>
   <PaginationBar
     {page}
     {size}

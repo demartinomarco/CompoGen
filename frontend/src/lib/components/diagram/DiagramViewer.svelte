@@ -40,15 +40,24 @@
   class="flex h-full min-h-0 flex-col gap-0 {className}"
 >
   <!-- C12: single-row header — the workbench pages moved their titles outside
-       the card; nowrap keeps the toolbar on one line inside the card. -->
+       the card; nowrap keeps the toolbar on one line inside the card. At
+       phone widths the tabs tightens (px-2) and the title drops a step so the
+       card name ("Generated"/"Reference") survives 320px instead of
+       truncating to a single letter. -->
   <div class="flex flex-nowrap items-center gap-2 border-b px-2 py-1.5">
-    {#if title}<span class="mr-1 min-w-0 truncate text-sm font-medium"
+    {#if title}<span
+        class="mr-1 min-w-0 truncate text-xs font-medium sm:text-sm"
         >{title}</span
       >{/if}
     <Tabs.List class="h-8">
-      <Tabs.Trigger value="code" class="px-3 text-xs">Code</Tabs.Trigger>
-      <Tabs.Trigger value="image" class="px-3 text-xs">Image</Tabs.Trigger>
-      <Tabs.Trigger value="graph" class="px-3 text-xs">Graph</Tabs.Trigger>
+      <Tabs.Trigger value="code" class="px-2 text-xs sm:px-3">Code</Tabs.Trigger
+      >
+      <Tabs.Trigger value="image" class="px-2 text-xs sm:px-3"
+        >Image</Tabs.Trigger
+      >
+      <Tabs.Trigger value="graph" class="px-2 text-xs sm:px-3"
+        >Graph</Tabs.Trigger
+      >
     </Tabs.List>
     <div class="ml-auto flex items-center gap-1">
       {@render actions?.()}

@@ -37,8 +37,11 @@
 
 <div class="flex items-center gap-1">
   <Select.Root type="single" bind:value={dataset}>
+    <!-- w-24 below sm: at 280px (Fold cover) the demo row (select + separator
+         + icon button + items combobox) has only ~256px of min-content budget;
+         w-28 pushed it 19px past the viewport. -->
     <Select.Trigger
-      class="h-8 w-28 @4xl/toolbar:w-36"
+      class="h-8 w-24 sm:w-28 @4xl/toolbar:w-36"
       aria-label="Dataset for the random example"
     >
       <span class="truncate">

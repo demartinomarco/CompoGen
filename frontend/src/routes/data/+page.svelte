@@ -10,6 +10,7 @@
   import MetricReport from "$lib/components/evaluation/MetricReport.svelte";
   import FeedbackButton from "$lib/components/feedback/FeedbackButton.svelte";
   import PaginationBar from "$lib/components/data/PaginationBar.svelte";
+  import TableScrollWrapper from "$lib/components/data/TableScrollWrapper.svelte";
   import AdminGenerationsTable from "$lib/components/data/AdminGenerationsTable.svelte";
   import AdminEvaluationsTable from "$lib/components/data/AdminEvaluationsTable.svelte";
   import AdminSearchTable from "$lib/components/data/AdminSearchTable.svelte";
@@ -255,12 +256,17 @@
       Nothing saved yet. Generate a diagram and press <strong>Save</strong>.
     </p>
   {:else}
-    <div class="overflow-x-auto rounded-lg border">
-      <!-- table-fixed + a wide min-width: the trailing Feedback/Actions
+    <TableScrollWrapper label="Saved generations">
+      <!-- table-fixed + stepped min-width: the trailing Feedback/Actions
            columns then sit at the same x as in the evaluations table below
            (their position depends only on the table width and the two fixed
-           trailing widths), and the wrapper scrolls instead of squeezing. -->
-      <Table.Root class="table-fixed min-w-[71rem]">
+           trailing widths), and the wrapper scrolls instead of squeezing.
+           The min-width steps track the columns that appear at md (Model)
+           and lg (Source item) so the flexible column keeps ~10rem of room
+           at every width instead of forcing a 71rem table on phones. -->
+      <Table.Root
+        class="table-fixed min-w-[50rem] md:min-w-[60rem] lg:min-w-[71rem]"
+      >
         <Table.Header>
           <Table.Row>
             <Table.Head>
@@ -286,7 +292,9 @@
               </a>
             </Table.Head>
             <Table.Head class="w-20">Feedback</Table.Head>
-            <Table.Head class="w-96 text-right">Actions</Table.Head>
+                        <!-- pr-[18px]: 8px cell padding + 10px sm-button padding, so the
+                 header text lines up with the Open button's label edge. -->
+            <Table.Head class="w-96 text-right pr-[18px]">Actions</Table.Head>
           </Table.Row>
         </Table.Header>
         <Table.Body>
@@ -375,7 +383,7 @@
           {/each}
         </Table.Body>
       </Table.Root>
-    </div>
+    </TableScrollWrapper>
     <PaginationBar
       page={data.page}
       size={data.size}
@@ -412,12 +420,14 @@
         Nothing saved yet. Evaluate a diagram and press <strong>Save</strong>.
       </p>
     {:else}
-      <div class="overflow-x-auto rounded-lg border">
+      <TableScrollWrapper label="Saved evaluations">
         <!-- Same table-fixed skeleton as the generations table above: the
              Feedback column lines up with it (identical trailing widths and
              min-width). Metrics stays visible at every width — the table
              scrolls anyway, and it is the flexible column here. -->
-        <Table.Root class="table-fixed min-w-[71rem]">
+        <Table.Root
+          class="table-fixed min-w-[50rem] md:min-w-[60rem] lg:min-w-[71rem]"
+        >
           <Table.Header>
             <Table.Row>
               <Table.Head class="w-44">Date</Table.Head>
@@ -426,7 +436,9 @@
                 Source item
               </Table.Head>
               <Table.Head class="w-20">Feedback</Table.Head>
-              <Table.Head class="w-96 text-right">Actions</Table.Head>
+                          <!-- pr-[18px]: 8px cell padding + 10px sm-button padding, so the
+                 header text lines up with the Open button's label edge. -->
+            <Table.Head class="w-96 text-right pr-[18px]">Actions</Table.Head>
             </Table.Row>
           </Table.Header>
           <Table.Body>
@@ -496,7 +508,7 @@
             {/each}
           </Table.Body>
         </Table.Root>
-      </div>
+      </TableScrollWrapper>
       <PaginationBar
         page={data.evPage}
         size={data.size}

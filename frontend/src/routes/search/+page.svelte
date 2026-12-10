@@ -98,7 +98,7 @@
   <div class="flex min-w-0 flex-1 flex-col">
     <!-- Toolbar -->
     <div
-      class="flex flex-wrap items-center gap-2 border-b px-3 py-2 md:px-5 lg:h-12 lg:py-0"
+      class="flex flex-wrap items-center gap-2 border-b px-3 py-2 md:px-5 lg:min-h-12 lg:py-0"
     >
       <h1 class="text-base font-semibold">Search</h1>
       <div class="ml-auto flex items-center gap-2">

@@ -142,10 +142,12 @@
   onOpenChangeComplete={handleOpenChangeComplete}
 >
   <div class="flex min-w-0 flex-1 items-center gap-1">
-    <!-- R2-b: shrinks with the toolbar (down to 6rem) instead of keeping a
-         fixed width, so it never runs under the run actions when the
-         settings panel narrows the column. -->
-    <div class="relative min-w-24 flex-1 sm:max-w-52">
+    <!-- R2-b: shrinks with the toolbar instead of keeping a fixed width, so it
+         never runs under the run actions when the settings panel narrows the
+         column. Floor is 5rem below sm (the 280px Fold-cover row only has
+         ~256px for select + separator + button + this field) and 6rem from sm
+         up, where the toolbar has room again. -->
+    <div class="relative min-w-20 flex-1 sm:min-w-24 sm:max-w-52">
       <Combobox.Input
         bind:ref={inputRef}
         class="border-input placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 dark:bg-input/30 h-8 w-full rounded-lg border bg-transparent pr-7 pl-2.5 text-sm outline-none transition-colors focus-visible:ring-3"

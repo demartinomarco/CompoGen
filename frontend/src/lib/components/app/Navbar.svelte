@@ -172,7 +172,11 @@
             {#snippet child({ props })}
               <Button {...props} variant="ghost" class="gap-2 px-2">
                 <CircleUserIcon class="size-5" />
-                <span class="hidden max-w-32 truncate text-sm sm:inline"
+                <!-- lg:inline, not sm: at md (768-1023) the full desktop nav plus
+                     the external-link cluster leaves no room for the name — the
+                     username pushed the right cluster ~7px past the viewport
+                     (horizontal page scroll, clipped avatar). Icon-only until lg. -->
+                <span class="hidden max-w-32 truncate text-sm lg:inline"
                   >{user.username}</span
                 >
               </Button>

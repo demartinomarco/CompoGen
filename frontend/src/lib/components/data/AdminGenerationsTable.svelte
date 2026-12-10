@@ -4,6 +4,7 @@
   import { Button } from "$lib/components/ui/button/index.js";
   import { Badge } from "$lib/components/ui/badge/index.js";
   import PaginationBar from "./PaginationBar.svelte";
+  import TableScrollWrapper from "./TableScrollWrapper.svelte";
   import { api, unwrap } from "$lib/api/client";
   import { setGenerateSnapshotHandoff } from "$lib/stores/handoff";
   import {
@@ -78,11 +79,12 @@
     Nothing saved or rated by anyone yet.
   </p>
 {:else}
-  <div class="overflow-x-auto rounded-lg border">
+  <TableScrollWrapper label="All saved generations">
     <!-- Shared admin skeleton (table-fixed + fixed column widths): Date ·
          content · User · extra (lg+) · Feedback · Actions — so the feedback
          mark sits at the same x in all three admin tables. min-w keeps the
-         name column readable while the wrapper scrolls on narrow screens. -->
+         name column readable while the wrapper scrolls on narrow screens
+         (the wrapper shows edge fades + chevrons while it scrolls). -->
     <Table.Root class="table-fixed min-w-[45rem]">
       <Table.Header>
         <Table.Row>
@@ -91,7 +93,9 @@
           <Table.Head class="w-24">User</Table.Head>
           <Table.Head class="hidden w-40 lg:table-cell">Model</Table.Head>
           <Table.Head class="w-20">Feedback</Table.Head>
-          <Table.Head class="w-28 text-right">Actions</Table.Head>
+          <!-- pr-[18px]: 8px cell padding + 10px sm-button padding, so the
+               header text lines up with the Open button's label edge. -->
+          <Table.Head class="w-28 text-right pr-[18px]">Actions</Table.Head>
         </Table.Row>
       </Table.Header>
       <Table.Body>
@@ -107,13 +111,14 @@
             <Table.Cell>
               <span class="flex min-w-0 items-center gap-1.5">
                 <span
-                  class="truncate font-medium"
+                  class="min-w-0 truncate font-medium"
                   title={row.name ?? spec ?? undefined}
                   >{row.name ?? spec ?? "–"}</span
                 >
                 {#if row.source === "feedback"}
-                  <Badge variant="secondary" class="shrink-0 text-[10px]"
-                    >unsaved</Badge
+                  <Badge
+                    variant="secondary"
+                    class="ml-auto shrink-0 text-[10px]">unsaved</Badge
                   >
                 {/if}
               </span>
@@ -166,7 +171,7 @@
         {/each}
       </Table.Body>
     </Table.Root>
-  </div>
+  </TableScrollWrapper>
   <PaginationBar
     {page}
     {size}

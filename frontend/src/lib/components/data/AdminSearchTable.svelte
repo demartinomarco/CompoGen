@@ -4,6 +4,7 @@
   import { Button } from "$lib/components/ui/button/index.js";
   import { Badge } from "$lib/components/ui/badge/index.js";
   import PaginationBar from "./PaginationBar.svelte";
+  import TableScrollWrapper from "./TableScrollWrapper.svelte";
   import { setSearchSnapshotHandoff } from "$lib/stores/handoff";
   import {
     searchFeedbackLabel,
@@ -80,7 +81,7 @@
 {#if items.length === 0}
   <p class="text-sm text-muted-foreground">Nobody rated a search yet.</p>
 {:else}
-  <div class="overflow-x-auto rounded-lg border">
+  <TableScrollWrapper label="Rated searches">
     <!-- Shared admin skeleton as AdminGenerationsTable (table-fixed): the
          rating mark lines up with the generations and evaluations tables.
          The rated hit's rank/score rides along in the query cell so the
@@ -93,7 +94,9 @@
           <Table.Head class="w-24">User</Table.Head>
           <Table.Head class="hidden w-40 lg:table-cell">Settings</Table.Head>
           <Table.Head class="w-20">Rating</Table.Head>
-          <Table.Head class="w-28 text-right">Actions</Table.Head>
+          <!-- pr-[18px]: 8px cell padding + 10px sm-button padding, so the
+               header text lines up with the Open button's label edge. -->
+          <Table.Head class="w-28 text-right pr-[18px]">Actions</Table.Head>
         </Table.Row>
       </Table.Header>
       <Table.Body>
@@ -182,7 +185,7 @@
         {/each}
       </Table.Body>
     </Table.Root>
-  </div>
+  </TableScrollWrapper>
   <PaginationBar
     {page}
     {size}
