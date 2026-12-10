@@ -274,7 +274,9 @@ class EvaluateState {
       loadedSpec: this.specification,
       loadedCandidate: this.candidate,
       loadedReference: this.reference,
-      loadedConfig: structuredClone(this.config),
+      // $state.snapshot, not structuredClone: `this.config` is a reactive proxy
+      // whose Chrome structuredClone throws DataCloneError on (Node tolerates it).
+      loadedConfig: $state.snapshot(this.config),
     };
   }
 
