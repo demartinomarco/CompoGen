@@ -1,6 +1,6 @@
 <script lang="ts">
   import "./layout.css";
-  import favicon from "$lib/assets/favicon.svg";
+  import favicon from "$lib/assets/favicon.png";
   import { ModeWatcher } from "mode-watcher";
   import { page } from "$app/state";
   import { Toaster } from "$lib/components/ui/sonner/index.js";
@@ -35,7 +35,7 @@
 </script>
 
 <svelte:head>
-  <link rel="icon" href={favicon} />
+  <link rel="icon" type="image/png" href={favicon} />
   <title>CompoGen</title>
 </svelte:head>
 <ModeWatcher />
