@@ -135,6 +135,30 @@ class GenerationListQuery(ContractModel):
     page_size: int = Field(default=20, ge=1, le=100)
 
 
+class AdminGenerationSummary(ContractModel):
+    """One row of ``GET /v1/admin/generations``: a saved generation, or a rated-but-unsaved one.
+
+    ``source`` tells them apart: ``"saved"`` rows point at a generation of any user (the admin reopens
+    the full record via ``GET /v1/admin/generations/{id}``); ``"feedback"`` rows are likes/dislikes that
+    were never saved — or whose saved row was deleted — and the ``snapshot`` is all there is of them.
+    ``rating`` is the user's own rating, or None when they saved without giving feedback (both thumbs
+    stay neutral on the Data page).
+    """
+
+    source: Literal["saved", "feedback"]
+    id: str = Field(description="Saved generation id, or the feedback row id for unsaved rows.")
+    name: str | None = Field(default=None, description="Saved name; null for unsaved feedback rows.")
+    created_at: datetime
+    model: str | None = None
+    source_item_id: str | None = None
+    user_id: str
+    username: str
+    rating: FeedbackRating | None = Field(default=None, description="The user's rating, if they gave one.")
+    snapshot: dict[str, Any] | None = Field(
+        default=None, description="Feedback snapshot; only set for unsaved ('feedback') rows."
+    )
+
+
 class EvaluationSave(ContractModel):
     """Save an evaluation report (``POST /v1/evaluations``), standalone or linked to a saved generation."""
 

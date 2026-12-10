@@ -535,3 +535,165 @@ describe("mock gateway: admin safeguards", () => {
     ).not.toBeNull();
   });
 });
+
+describe("mock gateway: admin saved data (D4)", () => {
+  async function saveGeneration(token: string, name: string, recId: string) {
+    const response = await req("POST", "/v1/generations", {
+      token,
+      body: {
+        name,
+        record: {
+          id: recId,
+          config: { specification: `spec of ${name}`, model: { model: "m" } },
+          diagram: "@startuml\n[A] -- B\n@enduml",
+        },
+      },
+    });
+    expect(response.status).toBe(201);
+    return (await response.json()) as { id: string };
+  }
+
+  it("unions every user's saved generations with rated-but-unsaved feedback", async () => {
+    const admin = await login("admin");
+    const user = await login("user");
+    // A second, later-authorized user proves the listing is cross-user.
+    await req("POST", "/v1/auth/register", {
+      body: { username: "carol", password: "longenough" },
+    });
+    const me = await req("GET", "/v1/admin/users", { token: admin });
+    const carolId = (
+      (await me.json()) as Array<{ id: string; username: string }>
+    ).find((u) => u.username === "carol")!.id;
+    await req("PATCH", `/v1/admin/users/${carolId}`, {
+      token: admin,
+      body: { is_authorized: true },
+    });
+    const carol = await login("carol", "longenough");
+
+    const rated = await saveGeneration(user, "rated", "rec-rated");
+    await req("POST", "/v1/feedback", {
+      token: user,
+      body: {
+        target_type: "generation",
+        target_id: rated.id,
+        rating: "up",
+      },
+    });
+    await saveGeneration(user, "unrated", "rec-unrated");
+    const carols = await saveGeneration(carol, "carol's", "rec-carol");
+    await req("POST", "/v1/feedback", {
+      token: carol,
+      body: {
+        target_type: "generation",
+        target_id: carols.id,
+        rating: "down",
+      },
+    });
+    await req("POST", "/v1/feedback", {
+      token: user,
+      body: {
+        target_type: "generation",
+        target_id: "never-saved",
+        rating: "down",
+        snapshot: {
+          config: { specification: "ghost" },
+          diagram: "@startuml\n@enduml",
+        },
+      },
+    });
+
+    const response = await req("GET", "/v1/admin/generations", {
+      token: admin,
+    });
+    expect(response.status).toBe(200);
+    // The 4 rows created here plus the 2 demo generations seeded for the demo user.
+    expect(response.headers.get("x-total-count")).toBe("6");
+    const rows = (await response.json()) as Array<{
+      source: string;
+      id: string;
+      name: string | null;
+      username: string;
+      rating: string | null;
+      snapshot: unknown;
+    }>;
+    const byName = new Map(rows.map((r) => [r.name ?? r.id, r]));
+    expect(byName.get("rated")).toMatchObject({
+      source: "saved",
+      username: "user",
+      rating: "up",
+      snapshot: null,
+    });
+    // Saved without feedback: both thumbs stay neutral.
+    expect(byName.get("unrated")).toMatchObject({
+      source: "saved",
+      rating: null,
+    });
+    expect(byName.get("carol's")).toMatchObject({
+      source: "saved",
+      username: "carol",
+      rating: "down",
+    });
+    const unsaved = rows.filter((r) => r.source === "feedback");
+    expect(unsaved).toHaveLength(1);
+    expect(unsaved[0].username).toBe("user");
+    expect(unsaved[0].rating).toBe("down");
+    expect(unsaved[0].snapshot).toMatchObject({
+      config: { specification: "ghost" },
+    });
+  });
+
+  it("is admin-only and reopens any user's record in full", async () => {
+    expect((await req("GET", "/v1/admin/generations")).status).toBe(401);
+    const user = await login("user");
+    expect(
+      (await req("GET", "/v1/admin/generations", { token: user })).status,
+    ).toBe(403);
+    const saved = await saveGeneration(user, "openable", "rec-open");
+    const admin = await login("admin");
+    const full = await req("GET", `/v1/admin/generations/${saved.id}`, {
+      token: admin,
+    });
+    expect(full.status).toBe(200);
+    const record = (await full.json()) as {
+      config: { specification: string };
+      diagram: string;
+    };
+    expect(record.config.specification).toBe("spec of openable");
+    expect(record.diagram).toContain("@startuml");
+    expect(
+      (await req("GET", "/v1/admin/generations/missing", { token: admin }))
+        .status,
+    ).toBe(404);
+    expect(
+      (await req("GET", `/v1/admin/generations/${saved.id}`, { token: user }))
+        .status,
+    ).toBe(403);
+  });
+
+  it("keeps feedback of a deleted generation visible as unsaved (FK SET NULL mirror)", async () => {
+    const user = await login("user");
+    const admin = await login("admin");
+    const saved = await saveGeneration(user, "doomed", "rec-doomed");
+    await req("POST", "/v1/feedback", {
+      token: user,
+      body: { target_type: "generation", target_id: saved.id, rating: "up" },
+    });
+    expect(
+      (await req("DELETE", `/v1/generations/${saved.id}`, { token: user }))
+        .status,
+    ).toBe(204);
+    const rows = (await (
+      await req("GET", "/v1/admin/generations", { token: admin })
+    ).json()) as Array<{
+      source: string;
+      rating: string | null;
+      snapshot: { config: { specification: string } } | null;
+    }>;
+    // The seeded demo rows stay saved; the deleted generation survives only as
+    // its unsaved feedback row (the real gateway's FK is ON DELETE SET NULL).
+    const unsaved = rows.filter((r) => r.source === "feedback");
+    expect(unsaved).toHaveLength(1);
+    expect(unsaved[0].rating).toBe("up");
+    expect(unsaved[0].snapshot?.config.specification).toBe("spec of doomed");
+  });
+});

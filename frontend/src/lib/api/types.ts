@@ -524,6 +524,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/generations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All users' saved generations plus rated-but-unsaved ones (newest first; total count in X-Total-Count) */
+        get: operations["list_admin_generations_v1_admin_generations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/generations/{generation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Any user's saved generation, in full (admin review) */
+        get: operations["get_admin_generation_v1_admin_generations__generation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -549,6 +583,55 @@ export interface components {
             new?: unknown;
             /** Message */
             message: string;
+        };
+        /**
+         * AdminGenerationSummary
+         * @description One row of ``GET /v1/admin/generations``: a saved generation, or a rated-but-unsaved one.
+         *
+         *     ``source`` tells them apart: ``"saved"`` rows point at a generation of any user (the admin reopens
+         *     the full record via ``GET /v1/admin/generations/{id}``); ``"feedback"`` rows are likes/dislikes that
+         *     were never saved — or whose saved row was deleted — and the ``snapshot`` is all there is of them.
+         *     ``rating`` is the user's own rating, or None when they saved without giving feedback (both thumbs
+         *     stay neutral on the Data page).
+         */
+        AdminGenerationSummary: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "saved" | "feedback";
+            /**
+             * Id
+             * @description Saved generation id, or the feedback row id for unsaved rows.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Saved name; null for unsaved feedback rows.
+             */
+            name?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Model */
+            model?: string | null;
+            /** Source Item Id */
+            source_item_id?: string | null;
+            /** User Id */
+            user_id: string;
+            /** Username */
+            username: string;
+            /** @description The user's rating, if they gave one. */
+            rating?: components["schemas"]["FeedbackRating"] | null;
+            /**
+             * Snapshot
+             * @description Feedback snapshot; only set for unsaved ('feedback') rows.
+             */
+            snapshot?: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * AgentMetricInfo
@@ -3918,6 +4001,114 @@ export interface operations {
             };
             /** @description Not authorized (pending user or not an admin). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_admin_generations_v1_admin_generations_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminGenerationSummary"][];
+                };
+            };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_admin_generation_v1_admin_generations__generation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                generation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationRecord"];
+                };
+            };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not found (or owned by another user). */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -208,3 +208,84 @@ def test_admin_feedback_export_and_datasets(client, alice) -> None:
                                       "snapshot": {}}, headers=alice)
     assert len(client.get("/v1/admin/feedback", headers=admin_headers(client)).json()) == 1
     assert client.get("/v1/datasets").json() == []  # not seeded in this database
+
+
+def test_admin_generations_union_saved_and_rated_unsaved(client, alice, bob) -> None:
+    from m5_support import admin_headers
+
+    admin = admin_headers(client)
+    # alice saves one generation and rates it; bob saves one and rates it negatively;
+    # alice also rates an unsaved target (snapshot only) -> three admin rows.
+    a_saved = save(client, alice, "Alice's shop")
+    b_saved = save(client, bob, "Bob's shop")
+    assert client.post("/v1/feedback", json={"target_type": "generation", "target_id": a_saved["id"],
+                                             "rating": "up"}, headers=alice).status_code == 201
+    assert client.post("/v1/feedback", json={"target_type": "generation", "target_id": b_saved["id"],
+                                             "rating": "down"}, headers=bob).status_code == 201
+    assert client.post("/v1/feedback", json={"target_type": "generation", "target_id": "never-saved",
+                                             "rating": "up",
+                                             "snapshot": {"config": {"specification": "x"},
+                                                          "diagram": "@startuml\n@enduml"}},
+                       headers=alice).status_code == 201
+
+    response = client.get("/v1/admin/generations", headers=admin)
+    assert response.status_code == 200
+    rows = response.json()
+    assert response.headers["X-Total-Count"] == "3"
+    by_id = {r["id"]: r for r in rows}
+    assert by_id[a_saved["id"]]["source"] == "saved"
+    assert by_id[a_saved["id"]]["username"] == "alice"
+    assert by_id[a_saved["id"]]["rating"] == "up"
+    assert by_id[b_saved["id"]]["rating"] == "down"
+    assert by_id[b_saved["id"]]["username"] == "bob"
+    unsaved = [r for r in rows if r["source"] == "feedback"]
+    assert len(unsaved) == 1
+    assert unsaved[0]["username"] == "alice" and unsaved[0]["rating"] == "up"
+    assert unsaved[0]["snapshot"]["config"]["specification"] == "x"
+    # Saved rows carry no snapshot (the full record endpoint serves them).
+    assert by_id[a_saved["id"]]["snapshot"] is None
+
+
+def test_admin_generations_saved_without_feedback_is_unmarked(client, alice) -> None:
+    from m5_support import admin_headers
+
+    saved = save(client, alice, "No feedback")
+    rows = client.get("/v1/admin/generations", headers=admin_headers(client)).json()
+    row = next(r for r in rows if r["id"] == saved["id"])
+    assert row["rating"] is None  # both thumbs stay neutral
+
+
+def test_admin_generations_pagination_and_scoping(client, alice, bob) -> None:
+    from m5_support import admin_headers
+
+    for i in range(3):
+        save(client, alice, f"g{i}")
+    admin = admin_headers(client)
+    page1 = client.get("/v1/admin/generations?page=1&page_size=2", headers=admin)
+    page2 = client.get("/v1/admin/generations?page=2&page_size=2", headers=admin)
+    assert page1.headers["X-Total-Count"] == "3"
+    assert len(page1.json()) == 2 and len(page2.json()) == 1
+    ids = {r["id"] for r in page1.json() + page2.json()}
+    assert len(ids) == 3
+    # Non-admins are forbidden; anonymous users get 401.
+    assert client.get("/v1/admin/generations", headers=alice).status_code == 403
+    assert client.get("/v1/admin/generations", headers=bob).status_code == 403
+    assert client.get("/v1/admin/generations").status_code == 401
+
+
+def test_admin_generation_get_reopens_any_user_record(client, alice, bob) -> None:
+    from m5_support import admin_headers
+
+    saved = save(client, bob, "Bob's secret shop")  # another user's generation
+    admin = admin_headers(client)
+    full = client.get(f"/v1/admin/generations/{saved['id']}", headers=admin)
+    assert full.status_code == 200
+    from uml_generator.domains.contracts.generation import GenerationRecord
+
+    expected = GenerationRecord.model_validate(record()).model_dump(mode="json", exclude={"id", "created_at"})
+    actual = GenerationRecord.model_validate(full.json()).model_dump(mode="json", exclude={"id", "created_at"})
+    assert actual == expected
+    # The owner-scoped route stays scoped: bob cannot see alice's, and vice versa.
+    assert client.get(f"/v1/generations/{saved['id']}", headers=alice).status_code == 404
+    assert client.get("/v1/admin/generations/missing", headers=admin).status_code == 404
+    assert client.get(f"/v1/admin/generations/{saved['id']}", headers=alice).status_code == 403

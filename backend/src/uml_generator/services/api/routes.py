@@ -17,6 +17,7 @@ from uml_generator.domains.contracts.evaluation import (
     MetricsCatalog,
 )
 from uml_generator.domains.contracts.feedback import (
+    AdminGenerationSummary,
     Credentials,
     DatasetInfo,
     EvaluationListQuery,
@@ -53,7 +54,7 @@ from uml_generator.domains.contracts.search import (
     search_path,
 )
 from uml_generator.gateway import data, security, users
-from uml_generator.gateway.models import AuthSession, User
+from uml_generator.gateway.models import AuthSession, GenerationRow, User
 from uml_generator.services.api.deps import (
     Admin,
     GatewayDep,
@@ -466,3 +467,27 @@ def list_all_feedback(_principal: Admin, gateway: GatewayDep, response: Response
         rows, total = data.list_feedback(db, None, page, page_size)
         response.headers["X-Total-Count"] = str(total)
         return [data.to_feedback(r) for r in rows]
+
+
+@router.get("/v1/admin/generations", response_model=list[AdminGenerationSummary], responses=_ADMIN,
+            tags=["admin"],
+            summary="All users' saved generations plus rated-but-unsaved ones (newest first; "
+                    "total count in X-Total-Count)")
+def list_admin_generations(_principal: Admin, gateway: GatewayDep, response: Response,
+                           page: Annotated[int, Query(ge=1)] = 1,
+                           page_size: Annotated[int, Query(ge=1, le=100)] = 20) -> list[AdminGenerationSummary]:
+    with gateway.session() as db:
+        rows, total = data.list_admin_generations(db, page, page_size)
+        response.headers["X-Total-Count"] = str(total)
+        return [data.to_admin_generation_summary(r) for r in rows]
+
+
+@router.get("/v1/admin/generations/{generation_id}", response_model=GenerationRecord,
+            responses={**_ADMIN, **_E404}, tags=["admin"],
+            summary="Any user's saved generation, in full (admin review)")
+def get_admin_generation(generation_id: str, _principal: Admin, gateway: GatewayDep) -> GenerationRecord:
+    with gateway.session() as db:
+        row = db.get(GenerationRow, generation_id)
+        if row is None:
+            raise HTTPException(404, "Generation not found.")
+        return data.to_record(row)

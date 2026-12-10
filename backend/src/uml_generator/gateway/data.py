@@ -6,12 +6,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, cast, func, literal, select, union_all
 from sqlalchemy.orm import Session
 
 from uml_generator.domains.capabilities import ModelCatalog
 from uml_generator.domains.contracts.evaluation import EvaluationReport
 from uml_generator.domains.contracts.feedback import (
+    AdminGenerationSummary,
     DatasetInfo,
     DatasetItemInfo,
     EvaluationListQuery,
@@ -30,6 +31,8 @@ from uml_generator.gateway.models import (
     EvaluationRow,
     FeedbackRow,
     GenerationRow,
+    JSONType,
+    User,
 )
 
 
@@ -164,6 +167,72 @@ def list_generations(db: Session, user_id: str, query: GenerationListQuery) -> t
     rows = db.scalars(base.order_by(*order).offset((query.page - 1) * query.page_size)
                       .limit(query.page_size)).all()
     return list(rows), total
+
+
+def list_admin_generations(db: Session, page: int, page_size: int) -> tuple[list[Any], int]:
+    """Everything saved **or rated**, across all users, newest first (admin listing).
+
+    A union of two sources: every user's saved generations (with the owner's rating via LEFT JOIN —
+    one row, never two, thanks to the feedback dedup/adoption) plus generation feedback that is not
+    linked to any saved row (rated but never saved, or whose saved row was deleted: the FK is
+    SET NULL). The snapshot column is only meaningful for the unsaved rows; saved ones reopen
+    through ``GET /v1/admin/generations/{id}``.
+    """
+    saved = (
+        select(
+            literal("saved").label("source"),
+            GenerationRow.id.label("id"),
+            GenerationRow.created_at.label("created_at"),
+            GenerationRow.name.label("name"),
+            GenerationRow.model_id.label("model"),
+            GenerationRow.source_item_id.label("source_item_id"),
+            GenerationRow.user_id.label("user_id"),
+            User.username.label("username"),
+            FeedbackRow.rating.label("rating"),
+            # Cast so the union column keeps the JSON type: otherwise the NullType member
+            # coerces it and SQLite hands the snapshot back as an undecoded string.
+            cast(literal(None), JSONType).label("snapshot"),
+        )
+        .join(User, User.id == GenerationRow.user_id)
+        .outerjoin(
+            FeedbackRow,
+            and_(FeedbackRow.generation_id == GenerationRow.id,
+                 FeedbackRow.target_type == FeedbackTargetType.GENERATION.value),
+        )
+    )
+    unsaved = (
+        select(
+            literal("feedback").label("source"),
+            FeedbackRow.id.label("id"),
+            FeedbackRow.created_at.label("created_at"),
+            literal(None).label("name"),
+            literal(None).label("model"),
+            literal(None).label("source_item_id"),
+            FeedbackRow.user_id.label("user_id"),
+            User.username.label("username"),
+            FeedbackRow.rating.label("rating"),
+            FeedbackRow.snapshot.label("snapshot"),
+        )
+        .join(User, User.id == FeedbackRow.user_id)
+        .where(FeedbackRow.target_type == FeedbackTargetType.GENERATION.value,
+               FeedbackRow.generation_id.is_(None))
+    )
+    sub = union_all(saved, unsaved).subquery()
+    total = db.scalar(select(func.count()).select_from(sub)) or 0
+    rows = db.execute(
+        select(sub).order_by(sub.c.created_at.desc(), sub.c.id.desc())
+        .offset((page - 1) * page_size).limit(page_size)
+    ).all()
+    return list(rows), total
+
+
+def to_admin_generation_summary(row: Any) -> AdminGenerationSummary:
+    return AdminGenerationSummary(
+        source=row.source, id=row.id, name=row.name, created_at=row.created_at,
+        model=row.model, source_item_id=row.source_item_id, user_id=row.user_id,
+        username=row.username, rating=row.rating,
+        snapshot=row.snapshot if row.source == "feedback" else None,
+    )
 
 
 # --- evaluations ------------------------------------------------------------------------------------

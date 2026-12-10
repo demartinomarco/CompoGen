@@ -19,6 +19,7 @@ export type GenerationRequest = S["GenerationRequest"];
 export type GenerationRecord = S["GenerationRecord"];
 export type GenerationSave = S["GenerationSave"];
 export type GenerationSummary = S["GenerationSummary"];
+export type AdminGenerationSummary = S["AdminGenerationSummary"];
 export type PromptingConfig = S["PromptingConfig"];
 export type AgenticSettings = S["AgenticSettings"];
 export type DecodingConfig = S["DecodingConfig"];

@@ -6,6 +6,7 @@
  * Demo accounts: admin/admin (admin), user/user (authorized), pending/pending (not yet authorized).
  */
 import type {
+  AdminGenerationSummary,
   Credentials,
   EvaluationRequest,
   EvaluationSave,
@@ -251,8 +252,32 @@ route("PATCH", "/v1/generations/{id}", async (ctx) => {
 route("DELETE", "/v1/generations/{id}", (ctx) => {
   const denied = requireSaver(ctx);
   if (denied) return denied;
-  if (!ownSaved(ctx)) return notFound();
-  mockState().saved.delete(ctx.params[0]);
+  const state = mockState();
+  const saved = ownSaved(ctx);
+  if (!saved) return notFound();
+  // Mirror the gateway's FK (ON DELETE SET NULL): feedback linked to the deleted row
+  // becomes unsaved, its snapshot backfilled from the record — the like stays visible
+  // in the admin union instead of vanishing with the saved row.
+  const record = state.records.get(saved.recordId);
+  for (const f of state.feedback) {
+    if (
+      f.user_id === saved.userId &&
+      f.target_type === "generation" &&
+      f.linked &&
+      f.target_id === ctx.params[0]
+    ) {
+      f.linked = false;
+      f.snapshot ??= record
+        ? {
+            id: record.id,
+            config: record.config,
+            diagram: record.diagram,
+            best_effort: record.best_effort,
+          }
+        : null;
+    }
+  }
+  state.saved.delete(ctx.params[0]);
   return noContent();
 });
 
@@ -559,6 +584,65 @@ route(
   "/v1/admin/feedback",
   (ctx) => requireAdmin(ctx) ?? json(mockState().feedback),
 );
+
+// Everything saved **or rated**, across all users (D4): the union of the saved rows
+// (with the owner's rating) and the generation feedback that is not linked to any
+// saved row. Mirrors `gateway/data.py::list_admin_generations`.
+route("GET", "/v1/admin/generations", (ctx) => {
+  const denied = requireAdmin(ctx);
+  if (denied) return denied;
+  const state = mockState();
+  const rows: AdminGenerationSummary[] = [];
+  for (const [id, saved] of state.saved) {
+    const owner = state.users.find((u) => u.id === saved.userId);
+    const rating =
+      state.feedback.find(
+        (f) =>
+          f.user_id === saved.userId &&
+          f.target_type === "generation" &&
+          f.linked &&
+          f.target_id === id,
+      )?.rating ?? null;
+    rows.push({
+      source: "saved",
+      id,
+      name: saved.name,
+      created_at: saved.createdAt,
+      model: summary(id)?.model || null,
+      source_item_id: summary(id)?.source_item_id ?? null,
+      user_id: saved.userId,
+      username: owner?.username ?? "?",
+      rating,
+      snapshot: null,
+    });
+  }
+  for (const f of state.feedback) {
+    if (f.target_type !== "generation" || f.linked) continue;
+    const owner = state.users.find((u) => u.id === f.user_id);
+    rows.push({
+      source: "feedback",
+      id: f.id,
+      name: null,
+      created_at: f.created_at,
+      model: null,
+      source_item_id: null,
+      user_id: f.user_id,
+      username: owner?.username ?? "?",
+      rating: f.rating,
+      snapshot: f.snapshot,
+    });
+  }
+  rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return paginate(rows, ctx.url);
+});
+
+route("GET", "/v1/admin/generations/{id}", (ctx) => {
+  const denied = requireAdmin(ctx);
+  if (denied) return denied;
+  const saved = mockState().saved.get(ctx.params[0]);
+  const record = saved && mockState().records.get(saved.recordId);
+  return record ? json(record) : notFound();
+});
 
 export async function handleMock(request: Request): Promise<Response> {
   const url = new URL(request.url);
