@@ -14,6 +14,7 @@ from uml_generator.domains import capabilities
 from uml_generator.domains.capabilities import (
     CatalogProvider,
     CatalogSource,
+    ModelCapabilities,
     ModelRole,
     ModelsFileError,
     build_catalog,
@@ -24,7 +25,7 @@ from uml_generator.domains.capabilities import (
     parse_overlay,
 )
 from uml_generator.domains.constraints import resolve_and_validate
-from uml_generator.domains.contracts.common import CalibrationStatus
+from uml_generator.domains.contracts.common import CalibrationStatus, ModelLocation
 from uml_generator.domains.contracts.generation import GenerationRequest
 from uml_generator.domains.models import ModelHost, PromptFormat
 
@@ -48,6 +49,15 @@ LIVE_LIKE = [
     {"id": "qwen3.5-9b", "name": "Qwen3.5 9B (Q8_0)", "context_length": 262144},
     {"id": "qwen3.8-flash-next", "name": "Qwen3.8 Flash Next", "context_length": 262144},
     {"id": "some-new-embed-model", "name": "New embedder"},
+    # Purpose labels without id patterns that match them (the test overlay excludes only
+    # *asr*/*tts*/*ocr*/clef-*): the reranker flag excludes when no output modality is declared;
+    # the last two declare text output and must stay catalogued despite their extra labels.
+    {"id": "some-new-reranker-8b", "architecture": {"input_modalities": ["text"]},
+     "capabilities": {"reranker": True}},
+    {"id": "page-reader", "architecture": {"input_modalities": ["text", "image"],
+     "output_modalities": ["text"]}, "meta": {"llamaswap": {"category": "ocr"}}},
+    {"id": "some-new-listener", "architecture": {"input_modalities": ["text", "audio"],
+     "output_modalities": ["text"]}, "capabilities": {"audio_transcriptions": True}},
 ]
 
 
@@ -160,11 +170,25 @@ def test_discovery_classifies_the_endpoint_models() -> None:
     catalog = build_catalog(parse_overlay(overlay_dict()), LIVE_LIKE, environ={})
     models = models_by_id(catalog)
 
-    # exclusion: by pattern (ocr, asr, tts, clef) and by endpoint metadata (audio in / audio out)
+    # exclusion: by pattern (ocr, asr, tts, clef) and by endpoint metadata (audio in / audio out,
+    # purpose labels when no output modality is declared) — the labels exclude regardless of id,
+    # but never override a declared text output
     assert set(catalog.status.excluded_models) == {
         "clef-flash", "glm-ocr", "granite-speech-2b", "omnivoice", "qwen3-asr", "qwen3-tts",
+        "some-new-reranker-8b",
+    }
+    # class labels follow the llama-swap UI: only audio OUTPUT (or the speech flag) is Audio,
+    # audio->text transcribers and text->text OCR stay Chat; decisions and rerank are their own
+    assert catalog.status.excluded_categories == {
+        "clef-flash": "Decisions", "glm-ocr": "Chat", "granite-speech-2b": "Chat",
+        "omnivoice": "Audio", "qwen3-asr": "Chat", "qwen3-tts": "Audio",
+        "some-new-reranker-8b": "Rerank",
     }
     assert catalog.status.source == CatalogSource.ENDPOINT and catalog.status.endpoint_reachable
+    # labels never exclude a model that declares text output (multimodal chat that can
+    # transcribe audio is still chat); the llama-swap UI group labels are carried along
+    assert models["page-reader"].category == "Chat" and models["some-new-listener"].category == "Chat"
+    assert models["qwen3.5-9b"].category == "Chat" and models["embeddinggemma-2"].category == "Embeddings"
 
     # exact overlay match
     qwen = models["qwen3.5-9b"]
@@ -535,3 +559,128 @@ def test_generation_service_fills_the_default_agentic_embedding_model() -> None:
     assert seen[0] is plain
     assert seen[1].agentic.embedding_model == "embeddinggemma-2"
     assert seen[2].agentic.embedding_model == "x"
+
+
+# --- visibility and display names (admin model management) -----------------------------------------------
+
+
+def test_visible_and_display_name_come_from_the_overlay() -> None:
+    raw = overlay_dict(models=[
+        {"model": "qwen3.5-9b", "group": "qwen", "name": "Qwen 3.5 9B", "visible": False,
+         "display_name": "Qwen (main)"},
+        {"model": "gemma4-31b-it", "group": "gemma", "name": "Gemma 4 31B"},
+    ])
+    catalog = build_catalog(parse_overlay(raw), None, environ={})
+    by_id = models_by_id(catalog)
+    assert by_id["qwen3.5-9b"].visible is False
+    assert by_id["qwen3.5-9b"].display_name == "Qwen (main)"
+    # Defaults: shown, no separate display label.
+    assert by_id["gemma4-31b-it"].visible is True
+    assert by_id["gemma4-31b-it"].display_name is None
+
+
+def test_family_entries_can_set_visibility_and_display_name() -> None:
+    raw = overlay_dict(families=[
+        {"pattern": "qwen3.8-*", "group": "qwen", "visible": False, "display_name": "Hidden Qwen"},
+    ])
+    catalog = build_catalog(parse_overlay(raw), [{"id": "qwen3.8-flash-next", "name": "Qwen3.8 Flash Next"}],
+                            environ={})
+    (model,) = catalog.models
+    assert model.visible is False and model.display_name == "Hidden Qwen"
+
+
+def test_visible_models_and_user_facing_filter_hidden_entries() -> None:
+    raw = overlay_dict(models=[
+        {"model": "qwen3.5-9b", "group": "qwen", "name": "Qwen 3.5 9B"},
+        {"model": "gemma4-31b-it", "group": "gemma", "name": "Gemma 4 31B", "visible": False},
+    ])
+    catalog = build_catalog(parse_overlay(raw), None, environ={})
+    assert [m.model for m in catalog.visible_models()] == ["qwen3.5-9b"]
+    shown = capabilities.user_facing(catalog)
+    assert [m.model for m in shown.models] == ["qwen3.5-9b"]
+    # The admin plane keeps the full catalog; rules/defaults of the user-facing copy are untouched.
+    assert len(catalog.models) == 2 and shown.defaults == catalog.defaults
+
+
+def test_hidden_models_stay_resolvable_for_saved_configs() -> None:
+    raw = overlay_dict(models=[
+        {"model": "qwen3.5-9b", "group": "qwen", "name": "Qwen 3.5 9B", "visible": False},
+    ])
+    catalog = build_catalog(parse_overlay(raw), None, environ={})
+    request = GenerationRequest(specification="An online shop.",
+                                model={"host": "llamacpp", "model": "qwen3.5-9b"})
+    resolved, issues = resolve_and_validate(request, catalog)
+    assert not [i for i in issues if i.rule == "model_known"], issues
+    assert resolved.model.model == "qwen3.5-9b"
+
+
+def test_update_overlay_model_patches_an_existing_entry(tmp_path: Path) -> None:
+    path = write_overlay(tmp_path)
+    before = path.read_text(encoding="utf-8")
+    entry = capabilities.update_overlay_model(
+        path, "qwen3.5-9b", {"visible": False, "display_name": "Qwen (main)", "context_size": None},
+    )
+    assert entry.visible is False and entry.display_name == "Qwen (main)" and entry.context_size is None
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    stored = next(m for m in raw["models"] if m["model"] == "qwen3.5-9b")
+    assert stored["visible"] is False and stored["display_name"] == "Qwen (main)"
+    assert "context_size" not in stored  # None removes the key (the catalog default applies again)
+    # Untouched parts of the document survive (other entries, families, discovery, comments).
+    assert raw["families"] and raw["discovery"]["exclude_patterns"] and raw["defaults"]
+    assert path.read_text(encoding="utf-8") != before
+    # The updated file loads and the catalog reflects the change.
+    catalog = build_catalog(capabilities.load_overlay(path), None, environ={})
+    assert models_by_id(catalog)["qwen3.5-9b"].visible is False
+
+
+def test_update_overlay_model_creates_a_seeded_entry(tmp_path: Path) -> None:
+    path = write_overlay(tmp_path)
+    current = ModelCapabilities(location=ModelLocation.LOCAL, model_host=ModelHost.LLAMACPP,
+                                group="qwen", name="Qwen3.8 Flash Next", model="qwen3.8-flash-next",
+                                context_size=262144)
+    entry = capabilities.update_overlay_model(
+        path, "qwen3.8-flash-next", {"display_name": "Flash"},
+        defaults=capabilities.overlay_defaults(current),
+    )
+    assert entry.display_name == "Flash" and entry.context_size == 262144 and entry.group == "qwen"
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    assert any(m["model"] == "qwen3.8-flash-next" for m in raw["models"])
+    # A minimal entry without defaults still validates (group/name derived from the id).
+    entry = capabilities.update_overlay_model(path, "brand-new-model", {"visible": False})
+    assert entry.group == "brand" and entry.name == "brand-new-model" and entry.visible is False
+
+
+def test_update_overlay_model_rejects_bad_updates_without_writing(tmp_path: Path) -> None:
+    path = write_overlay(tmp_path)
+    before = path.read_text(encoding="utf-8")
+    with pytest.raises(capabilities.OverlayUpdateError, match="Unknown model fields"):
+        capabilities.update_overlay_model(path, "qwen3.5-9b", {"embedding": True})
+    # An empty prompt_formats list is invalid for a generation model: the file stays untouched.
+    with pytest.raises(capabilities.OverlayUpdateError, match="qwen3.5-9b"):
+        capabilities.update_overlay_model(path, "qwen3.5-9b", {"prompt_formats": []})
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_model_update_contract_matches_the_admin_fields() -> None:
+    from uml_generator.domains.contracts.catalog import ModelUpdate
+
+    assert set(ModelUpdate.model_fields) == set(capabilities.MODEL_ADMIN_FIELDS)
+
+
+def test_overlay_defaults_round_trip_through_the_overlay(tmp_path: Path) -> None:
+    # Seeding a new exact entry from a catalog model (here: one only a family pattern describes)
+    # must reproduce the same resolved capabilities after the write.
+    raw = overlay_dict(families=[
+        {"pattern": "qwen3.8-*", "group": "qwen", "supports_thinking": True, "supports_tools": True,
+         "prompt_formats": ["chat"], "context_size": 262144, "visible": False, "display_name": "Qwen x"},
+    ])
+    path = tmp_path / "models.json"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    discovered = [{"id": "qwen3.8-flash-next", "name": "Qwen3.8 Flash Next"}]
+    source = models_by_id(build_catalog(parse_overlay(raw), discovered, environ={}))["qwen3.8-flash-next"]
+    assert source.unverified  # a family-resolved model is not verified until probed
+    capabilities.update_overlay_model(path, "qwen3.8-flash-next", {},
+                                      defaults=capabilities.overlay_defaults(source))
+    again = models_by_id(build_catalog(capabilities.load_overlay(path), discovered, environ={}))
+    copy = again["qwen3.8-flash-next"]
+    assert copy.model_dump(exclude={"available"}) == source.model_dump(exclude={"available"})

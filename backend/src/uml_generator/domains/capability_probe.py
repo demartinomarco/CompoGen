@@ -52,7 +52,7 @@ from pathlib import Path
 from typing import Any
 
 from uml_generator.domains import capabilities
-from uml_generator.domains.capabilities import ModelCapabilities, ModelCatalog
+from uml_generator.domains.capabilities import ModelCapabilities, ModelCatalog, write_overlay
 from uml_generator.domains.models import ModelHost
 from uml_generator.env import (
     LLAMA_CPP_API_KEY_VARIABLE,
@@ -622,47 +622,8 @@ def apply_results(
     return new, excluded
 
 
-_OVERLAY_WIDTH = 80
-"""Prettier's default print width. The overlay is prettier-formatted and the writer below keeps
-that style, so probe updates produce minimal diffs (short scalar arrays stay inline)."""
-
-
-def _dumps(value: Any, indent: int = 0, col: int = 0) -> str:
-    """JSON text in the overlay's prettier style: 2-space indent, scalar arrays inline while they
-    fit the width, one element per line otherwise. Byte-equivalent to ``prettier --parser json``
-    for the overlay's shapes (verified against it)."""
-    pad = " " * indent
-    if isinstance(value, Mapping):
-        if not value:
-            return "{}"
-        items = []
-        for key, item in value.items():
-            key_json = json.dumps(str(key), ensure_ascii=False)
-            items.append(f"{pad}  {key_json}: {_dumps(item, indent + 2, indent + 2 + len(key_json) + 2)}")
-        return "{\n" + ",\n".join(items) + "\n" + pad + "}"
-    if isinstance(value, (list, tuple)):
-        if not value:
-            return "[]"
-        if all(isinstance(item, (str, int, float, bool)) or item is None for item in value):
-            inline = json.dumps(list(value), ensure_ascii=False)
-            if col + len(inline) <= _OVERLAY_WIDTH:
-                return inline
-        items = [f"{pad}  {_dumps(item, indent + 2, indent + 2)}" for item in value]
-        return "[\n" + ",\n".join(items) + "\n" + pad + "]"
-    return json.dumps(value, ensure_ascii=False)
-
-
-def write_overlay(path: Path, raw: Mapping[str, Any]) -> None:
-    """Write the overlay atomically (temp file + rename) in its prettier style.
-
-    A symlink is followed: the repository ships ``resources/models.json`` as a link to the packaged
-    file, and renaming over the link itself would replace it with a regular file.
-    """
-    if path.is_symlink():
-        path = path.resolve()
-    tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}")
-    tmp.write_text(_dumps(raw) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+# The overlay writer (``write_overlay``, prettier style, atomic) lives in ``capabilities`` — the
+# overlay's owning module — and is re-imported above; the admin model management uses it too.
 
 
 # --------------------------------------------------------------------------------------------------

@@ -13,7 +13,7 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from m5_support import VALID_REQUEST, make_client
-from uml_generator.domains.capabilities import ModelRole, get_catalog
+from uml_generator.domains.capabilities import ModelRole, get_catalog, user_facing
 from uml_generator.domains.constraints import RULES, Limits, capabilities_response
 from uml_generator.domains.contracts.agent import AGENT_TOOL_IDS
 from uml_generator.domains.contracts.evaluation import MetricId
@@ -30,7 +30,9 @@ def body(tmp_path) -> dict[str, Any]:
 
 
 def test_endpoint_serves_the_backend_definition(body) -> None:
-    assert body == capabilities_response(get_catalog()).model_dump(mode="json")
+    # The endpoint serves the user-facing catalog (hidden models removed, C23); the shipped overlay
+    # hides nothing, so this equals the full catalog today.
+    assert body == capabilities_response(user_facing(get_catalog())).model_dump(mode="json")
 
 
 # --- rules ----------------------------------------------------------------------------------------------

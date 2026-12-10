@@ -6,8 +6,23 @@ from typing import Annotated, Any, Callable
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from pydantic import ValidationError
 
-from uml_generator.domains.capabilities import ModelCapabilities, ModelCatalog
+from uml_generator.domains.capabilities import (
+    ModelCapabilities,
+    ModelCatalog,
+    OverlayUpdateError,
+    default_models_path,
+    overlay_defaults,
+    overlay_entry_capabilities,
+    update_overlay_model,
+    user_facing,
+)
 from uml_generator.domains.constraints import CapabilitiesResponse, capabilities_response, validate_or_raise
+from uml_generator.domains.contracts.catalog import (
+    AdminModelsResponse,
+    ModelProbeRequest,
+    ModelUpdate,
+    ProbeRunStatus,
+)
 from uml_generator.domains.contracts.common import ErrorDetail
 from uml_generator.domains.contracts.evaluation import (
     EvaluationReport,
@@ -57,6 +72,7 @@ from uml_generator.domains.contracts.search import (
 )
 from uml_generator.gateway import data, security, users
 from uml_generator.gateway.models import AuthSession, EvaluationRow, GenerationRow, User
+from uml_generator.services.api import probe_runs
 from uml_generator.services.api.deps import (
     Admin,
     GatewayDep,
@@ -99,18 +115,21 @@ def _uid(principal: Any) -> str:
 @router.get("/v1/capabilities", response_model=CapabilitiesResponse, tags=["capabilities"],
             summary="Models with capability flags, constraint rules, limits and search modes")
 def capabilities(catalog: CatalogDep) -> CapabilitiesResponse:
-    return capabilities_response(catalog)
+    # C23: hidden models (OCR/ASR/experimental) are not offered to users; the admin plane
+    # (GET /v1/admin/models) and saved configurations keep using the full catalog.
+    return capabilities_response(user_facing(catalog))
 
 
 @router.get("/v1/models", response_model=list[ModelCapabilities], tags=["capabilities"],
-            summary="The model catalog (generation and embedding models)")
+            summary="The model catalog (generation and embedding models, visible ones only)")
 def models(catalog: CatalogDep,
            role: Annotated[str | None, Query(pattern="^(generation|embedding)$")] = None) -> list[ModelCapabilities]:
+    visible = catalog.visible_models()
     if role == "generation":
-        return catalog.generation_models()
+        return [m for m in visible if m.can_generate]
     if role == "embedding":
-        return catalog.embedding_models()
-    return catalog.models
+        return [m for m in visible if m.embedding]
+    return visible
 
 
 @router.get("/v1/datasets", response_model=list[DatasetInfo], tags=["items"],
@@ -518,3 +537,61 @@ def get_admin_evaluation(evaluation_id: str, _principal: Admin, gateway: Gateway
         if row is None:
             raise HTTPException(404, "Evaluation not found.")
         return data.to_saved_evaluation(row)
+
+
+# --- admin: model catalog (C23/C24 — visibility, display names, capabilities, capability check) -------
+# The probe routes are registered before any parameterized /v1/admin/models/{model_id} route so that
+# "probe" is never captured as a model id.
+
+@router.get("/v1/admin/models", response_model=AdminModelsResponse, responses=_ADMIN, tags=["admin"],
+            summary="The full model catalog (hidden models included) with the catalog status and the "
+                    "last capability-check run")
+def admin_models(_principal: Admin, catalog: CatalogDep) -> AdminModelsResponse:
+    return AdminModelsResponse(models=catalog.models, status=catalog.status, probe=probe_runs.status())
+
+
+@router.post("/v1/admin/models/probe", response_model=ProbeRunStatus, status_code=202,
+             responses={**_ADMIN, 409: {"model": ErrorDetail, "description": "A run is already active."}},
+             tags=["admin"],
+             summary="Start the automatic capability check for the active (visible) models; one run at a time")
+def start_model_probe(body: ModelProbeRequest | None, _principal: Admin) -> ProbeRunStatus:
+    request = body or ModelProbeRequest()
+    status = probe_runs.start(all_active=request.all, models=request.models)
+    if status is None:
+        raise HTTPException(409, "A capability check is already running.")
+    return status
+
+
+@router.get("/v1/admin/models/probe", response_model=ProbeRunStatus, responses=_ADMIN, tags=["admin"],
+            summary="The capability-check run started from the admin UI (404 when none ran in this process)")
+def model_probe_status(_principal: Admin) -> ProbeRunStatus:
+    status = probe_runs.status()
+    if status is None:
+        raise HTTPException(404, "No capability check has run in this process.")
+    return status
+
+
+@router.patch("/v1/admin/models/{model_id}", response_model=ModelCapabilities,
+              responses={**_ADMIN, **_E404,
+                         409: {"model": ErrorDetail, "description": "A capability check is running."},
+                         422: {"model": ErrorDetail, "description": "The update is invalid."}},
+              tags=["admin"],
+              summary="Adjust one catalog model (visibility, display name, group, capabilities, context "
+                      "size, notes); written to models.json. Hidden models stay resolvable for saved configs.")
+def update_model(model_id: str, body: ModelUpdate, _principal: Admin, catalog: CatalogDep) -> ModelCapabilities:
+    current = next((m for m in catalog.models if m.model == model_id), None)
+    if current is None:
+        raise HTTPException(404, f"Model {model_id!r} is not in the catalog.")
+    if probe_runs.is_running():
+        raise HTTPException(409, "A capability check is running and rewrites the catalog file; "
+                                 "wait for it to finish before editing models.")
+    updates = body.model_dump(mode="json", exclude_unset=True)
+    try:
+        entry = update_overlay_model(
+            default_models_path(), model_id, updates, defaults=overlay_defaults(current),
+        )
+    except OverlayUpdateError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    # The catalog cache refreshes on the next read (the file's mtime changed); report the resolved
+    # model now, carrying the availability the running endpoint gave it.
+    return overlay_entry_capabilities(entry, available=current.available)

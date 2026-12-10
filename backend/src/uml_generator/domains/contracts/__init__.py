@@ -3,6 +3,11 @@
 Submodules: ``common``, ``generation``, ``evaluation``, ``search``, ``feedback`` (gateway DTOs) and
 ``issues`` (constraint adjustments/violations). Capabilities and the constraint resolver live in
 ``uml_generator.domains.capabilities`` and ``uml_generator.domains.constraints``.
+
+``catalog`` (the admin model management DTOs) is deliberately *not* re-exported here: it imports
+``domains.capabilities``, which itself imports ``contracts.common``/``contracts.evaluation`` — an
+eager re-export would make every ``contracts`` import circular. Import it directly
+(``from uml_generator.domains.contracts.catalog import ...``).
 """
 from uml_generator.domains.contracts.common import (
     CalibrationBackend,

@@ -21,6 +21,13 @@ Defaults (``generation``, ``judge``, ``embedding``) come from the env (``DEFAULT
 served is replaced by the first available compatible model, and ``DefaultModel.fallback`` / ``message``
 say so.
 
+Overlay entries may also carry ``visible`` (default true: false hides the model from the user-facing
+``/v1/models`` and ``/v1/capabilities`` — e.g. an experimental model — while saved configurations keep
+resolving it) and ``display_name`` (the picker's short label; ``name`` stays canonical). The admin plane
+(``GET/PATCH /v1/admin/models`` of the gateway) lists the full catalog and writes these fields (and the
+capability flags, context size and notes) back into the overlay via ``update_overlay_model``; the
+capability probe (``capability_probe``) can be started on demand from there too.
+
 Capability defaults for overlay entries that omit a field:
 
 - ``prompt_formats``: ``["text"]`` for pre-trained models (id ending in ``-pt`` or containing ``-pt-``),
@@ -34,6 +41,7 @@ This module never imports inference code; HTTP goes through ``requests``.
 """
 from __future__ import annotations
 
+import copy
 import fnmatch
 import json
 import logging
@@ -101,6 +109,11 @@ class ModelCapabilities(ContractModel):
     location: ModelLocation
     model_host: ModelHost
     group: str = Field(min_length=1)
+    category: str | None = Field(
+        default=None,
+        description="Group label of the llama-swap UI (Chat/Audio/Embeddings/Rerank/Decisions), derived "
+        "from the endpoint metadata; None when the endpoint publishes nothing to derive from.",
+    )
     name: str = Field(min_length=1)
     model: str = Field(min_length=1, description="Model id sent to the endpoint (llama-swap routes on it).")
 
@@ -121,6 +134,22 @@ class ModelCapabilities(ContractModel):
         default=False,
         description="Capability flags were not tested against the endpoint (conservative defaults for "
         "unknown models, or values taken from the endpoint metadata).",
+    )
+    visible: bool = Field(
+        default=True,
+        description="Offered to users (``GET /v1/models`` and ``/v1/capabilities`` hide the rest, e.g. OCR "
+        "or ASR models of the endpoint); the admin catalog keeps listing hidden models and saved "
+        "configurations referencing them stay valid.",
+    )
+    display_name: str | None = Field(
+        default=None,
+        description="Short label for the model pickers (falls back to ``name``); ``name`` stays the "
+        "canonical full name everywhere else.",
+    )
+    quantization: str | None = Field(
+        default=None,
+        description="Quantization of the served weights (e.g. ``Q4_K_XL``, ``BF16``); operator "
+        "information for the model info page, not used for routing or capability checks.",
     )
     thinking_off_alias: str | None = Field(
         default=None, description="llama-swap alias of the same model with thinking disabled (e.g. :instant)."
@@ -220,6 +249,10 @@ class CatalogStatus(ContractModel):
     fetched_at: datetime | None = None
     ttl_seconds: float = DEFAULT_TTL_SECONDS
     excluded_models: list[str] = Field(default_factory=list, description="Discovered ids hidden as non-text models.")
+    excluded_categories: dict[str, str] = Field(
+        default_factory=dict,
+        description="Group label per excluded id (same labels as the llama-swap UI), for the admin view.",
+    )
     message: str | None = None
 
 
@@ -240,6 +273,11 @@ class ModelCatalog(ContractModel):
 
     def embedding_models(self) -> list[ModelCapabilities]:
         return [m for m in self.models if m.embedding]
+
+    def visible_models(self) -> list[ModelCapabilities]:
+        """The models users may pick: ``visible`` ones only. Hidden models stay in the catalog (the admin
+        plane lists them and saved configurations keep resolving them); see ``user_facing``."""
+        return [m for m in self.models if m.visible]
 
     def default(self, role: ModelRole | str) -> DefaultModel | None:
         if self.defaults is None:
@@ -268,6 +306,9 @@ class _OverlayEntry(ContractModel):
     context_size: StrictInt | None = Field(default=None, ge=1)
     embedding: StrictBool | None = None
     unverified: StrictBool | None = None
+    visible: StrictBool | None = None
+    display_name: str | None = Field(default=None, min_length=1)
+    quantization: str | None = Field(default=None, min_length=1)
     thinking_off_alias: str | None = None
     notes: str | None = None
 
@@ -342,6 +383,19 @@ def _glob(value: str, pattern: str) -> bool:
     return fnmatch.fnmatchcase(value.lower(), pattern.lower())
 
 
+def packaged_models_path() -> Path:
+    """The overlay copy bundled with the ``uml_generator`` package (``uml_generator/data/models.json``).
+
+    Works for non-editable installs; the seed tool (``uml_generator.tools.seed_model_catalog``) copies
+    it to a writable ``$COMPOGEN_MODELS_PATH`` on first start-up.
+    """
+    package, name = _PACKAGE_DATA
+    try:
+        return Path(str(resources.files(package).joinpath(name)))
+    except (ModuleNotFoundError, TypeError):  # pragma: no cover - broken install
+        return Path(__file__).resolve().parents[1] / "data" / name
+
+
 def default_models_path() -> Path:
     """Path of the overlay file.
 
@@ -355,11 +409,7 @@ def default_models_path() -> Path:
     cwd_path = Path.cwd() / _DEFAULT_RELATIVE_PATH
     if cwd_path.is_file() and not _is_unresolved_symlink_stub(cwd_path):
         return cwd_path
-    package, name = _PACKAGE_DATA
-    try:
-        return Path(str(resources.files(package).joinpath(name)))
-    except (ModuleNotFoundError, TypeError):  # pragma: no cover - broken install
-        return Path(__file__).resolve().parents[1] / "data" / name
+    return packaged_models_path()
 
 
 def _is_unresolved_symlink_stub(path: Path) -> bool:
@@ -401,6 +451,178 @@ def load_overlay(path: Path | str | None = None) -> ModelOverlay:
 
 
 # --------------------------------------------------------------------------------------------------
+# Writing the overlay (probe write-back and the admin model management share this writer)
+# --------------------------------------------------------------------------------------------------
+
+
+_OVERLAY_WIDTH = 80
+"""Prettier's default print width. The overlay is prettier-formatted and the writer below keeps
+that style, so updates produce minimal diffs (short scalar arrays stay inline)."""
+
+
+def _dumps(value: Any, indent: int = 0, col: int = 0) -> str:
+    """JSON text in the overlay's prettier style: 2-space indent, scalar arrays inline while they
+    fit the width, one element per line otherwise. Byte-equivalent to ``prettier --parser json``
+    for the overlay's shapes (verified against it)."""
+    pad = " " * indent
+    if isinstance(value, Mapping):
+        if not value:
+            return "{}"
+        items = []
+        for key, item in value.items():
+            key_json = json.dumps(str(key), ensure_ascii=False)
+            items.append(f"{pad}  {key_json}: {_dumps(item, indent + 2, indent + 2 + len(key_json) + 2)}")
+        return "{\n" + ",\n".join(items) + "\n" + pad + "}"
+    if isinstance(value, (list, tuple)):
+        if not value:
+            return "[]"
+        if all(isinstance(item, (str, int, float, bool)) or item is None for item in value):
+            inline = json.dumps(list(value), ensure_ascii=False)
+            if col + len(inline) <= _OVERLAY_WIDTH:
+                return inline
+        items = [f"{pad}  {_dumps(item, indent + 2, indent + 2)}" for item in value]
+        return "[\n" + ",\n".join(items) + "\n" + pad + "]"
+    return json.dumps(value, ensure_ascii=False)
+
+
+def write_overlay(path: Path, raw: Mapping[str, Any]) -> None:
+    """Write the overlay atomically (temp file + rename) in its prettier style.
+
+    A symlink is followed: the repository ships ``resources/models.json`` as a link to the packaged
+    file, and renaming over the link itself would replace it with a regular file.
+    """
+    if path.is_symlink():
+        path = path.resolve()
+    tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}")
+    tmp.write_text(_dumps(raw) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+# --------------------------------------------------------------------------------------------------
+# Updating the overlay (admin model management: visibility, display names, capabilities)
+# --------------------------------------------------------------------------------------------------
+
+
+class OverlayUpdateError(ValueError):
+    """An admin update would make the overlay invalid (the admin route reports it as 422)."""
+
+
+#: The overlay fields the admin model updates may change (mirrors the ``ModelUpdate`` contract;
+#: ``model``/``model_host``/``embedding`` are facts of the model, not preferences, and stay put).
+MODEL_ADMIN_FIELDS = frozenset({
+    "visible", "display_name", "quantization", "name", "group",
+    "supports_system_prompt", "supports_thinking", "supports_tools", "supports_gcd",
+    "prompt_formats", "context_size", "notes", "thinking_off_alias",
+})
+
+
+def overlay_defaults(model: ModelCapabilities) -> dict[str, Any]:
+    """The overlay entry a catalog model resolves to today (the seed for a new exact entry when an
+    admin edits a discovered model that only a family pattern or the defaults describe)."""
+    fields: dict[str, Any] = {
+        "model_host": model.model_host,
+        "group": model.group,
+        "name": model.name,
+        "visible": model.visible,
+        "display_name": model.display_name,
+        "supports_system_prompt": model.supports_system_prompt,
+        "supports_thinking": model.supports_thinking,
+        "supports_tools": model.supports_tools,
+        "supports_gcd": model.supports_gcd,
+        "prompt_formats": list(model.prompt_formats or []),
+        "context_size": model.context_size,
+        "unverified": model.unverified,
+        "thinking_off_alias": model.thinking_off_alias,
+        "quantization": model.quantization,
+        "notes": model.notes,
+    }
+    if model.embedding:
+        fields["embedding"] = True
+    return {key: value for key, value in fields.items() if value is not None}
+
+
+def update_overlay_model(
+    path: Path | str,
+    model_id: str,
+    updates: Mapping[str, Any],
+    *,
+    defaults: Mapping[str, Any] | None = None,
+) -> OverlayModel:
+    """Apply ``updates`` to the exact overlay entry of ``model_id`` and write the file (atomically).
+
+    A ``None`` value removes the key from the entry (the catalog default applies again); unknown keys
+    are rejected. When the model has no exact entry yet (a discovered model described only by a family
+    pattern or the defaults), one is created, seeded with ``defaults`` (see ``overlay_defaults``) so
+    the resolved capabilities do not shift under the admin. The whole overlay is re-validated before
+    writing; a merged entry that does not validate is rejected without touching the file.
+
+    Returns:
+        The validated overlay entry after the update.
+
+    Raises:
+        ModelsFileError: The overlay file is missing or unreadable.
+        OverlayUpdateError: An update key is unknown or the merged overlay is invalid.
+    """
+    path = Path(path)
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise ModelsFileError(f"Model catalog file not found: {path}. Set {MODELS_PATH_ENV}.") from exc
+    except json.JSONDecodeError as exc:
+        raise ModelsFileError(f"Invalid model catalog file {path}: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise ModelsFileError(f"Invalid model catalog file {path}: expected a JSON object.")
+
+    unknown = set(updates) - MODEL_ADMIN_FIELDS
+    if unknown:
+        raise OverlayUpdateError(f"Unknown model fields: {', '.join(sorted(unknown))}.")
+
+    new = copy.deepcopy(raw)
+    models = new.get("models")
+    if not isinstance(models, list):
+        models = new["models"] = []
+    # Match by id: ids are unique across hosts in practice, the first exact match wins.
+    entry = next(
+        (item for item in models if isinstance(item, dict) and item.get("model") == model_id),
+        None,
+    )
+    if entry is None:
+        entry = {"model": model_id}
+        if defaults:
+            entry.update({key: value for key, value in defaults.items() if key != "model"})
+        entry.setdefault("group", _derive_group(model_id))
+        entry.setdefault("name", model_id)
+        models.append(entry)
+    for key, value in updates.items():
+        if value is None:
+            entry.pop(key, None)
+        else:
+            entry[key] = value
+
+    try:
+        overlay = ModelOverlay.model_validate(new)
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        field = ".".join(str(part) for part in first.get("loc", ()))
+        raise OverlayUpdateError(f"Invalid update for {model_id!r}: {first.get('msg')} ({field}).") from exc
+    write_overlay(path, new)
+    updated = next(item for item in overlay.models if item.model == model_id)
+    return updated
+
+
+def overlay_entry_capabilities(entry: OverlayModel, **extra: Any) -> ModelCapabilities:
+    """The catalog model an exact overlay entry resolves to (``available`` and friends via ``extra``)."""
+    return _from_overlay(entry, entry.model, **extra)
+
+
+def user_facing(catalog: ModelCatalog) -> ModelCatalog:
+    """The catalog as users see it: ``visible`` models only. The admin plane lists the full catalog and
+    saved configurations keep resolving hidden models (the generation plane validates against the
+    full catalog); hidden models are simply not offered in the pickers anymore."""
+    return catalog.model_copy(update={"models": catalog.visible_models()})
+
+
+# --------------------------------------------------------------------------------------------------
 # Building the catalog
 # --------------------------------------------------------------------------------------------------
 
@@ -436,6 +658,16 @@ def _endpoint_says_embedding(meta: Mapping[str, Any]) -> bool:
     return bool(_mapping(meta.get("capabilities")).get("embeddings"))
 
 
+# Purpose labels the endpoint publishes (llama-swap fills them per model): a model whose
+# metadata says so is not text chat, whatever its id is called — ids change between releases,
+# the labels ship with the model. ``exclude_patterns`` stay as the operator's override.
+# They only decide when the endpoint does not declare an output modality: a model that writes
+# text is a text model even with extra labels (a multimodal chat model can transcribe audio
+# without being an audio tool).
+_NON_TEXT_CAPABILITIES = frozenset({"audio_speech", "audio_transcriptions", "reranker"})
+_NON_TEXT_CATEGORIES = frozenset({"ocr", "asr", "tts", "stt", "transcribe", "align", "music"})
+
+
 def _endpoint_says_non_text(meta: Mapping[str, Any]) -> bool:
     """True when the endpoint metadata says the model neither reads nor writes text (audio, decisions, ...)."""
     architecture = _mapping(meta.get("architecture"))
@@ -443,21 +675,54 @@ def _endpoint_says_non_text(meta: Mapping[str, Any]) -> bool:
     outputs = architecture.get("output_modalities")
     if isinstance(inputs, list) and inputs and "text" not in inputs:
         return True
-    if isinstance(outputs, list) and outputs and "text" not in outputs and not _endpoint_says_embedding(meta):
+    if isinstance(outputs, list) and outputs:
+        return "text" not in outputs and not _endpoint_says_embedding(meta)
+    capabilities = _mapping(meta.get("capabilities"))
+    if any(capabilities.get(name) is True for name in _NON_TEXT_CAPABILITIES):
         return True
-    return False
+    category = _mapping(_mapping(meta.get("meta")).get("llamaswap")).get("category")
+    return isinstance(category, str) and category.lower() in _NON_TEXT_CATEGORIES
+
+
+def _swap_category(meta: Mapping[str, Any]) -> str:
+    """The class label of the llama-swap UI's Models list (Chat/Image/Video/Audio/Embeddings/
+    Rerank/Decisions), derived the same way the UI does — from the capability flags and modality
+    lists the endpoint already serves, never from the model id. The class names are not on the
+    wire, only their inputs; this mirrors the UI's ``modelClasses.ts`` (most-specific first: a
+    speech model also outputs text, omni chat models with audio input stay Chat, the explicit
+    embeddings flag wins over a text->text discovery result)."""
+    capabilities = _mapping(meta.get("capabilities"))
+    outputs = _mapping(meta.get("architecture")).get("output_modalities")
+    outputs = outputs if isinstance(outputs, list) else []
+    if "decisions" in outputs:
+        return "Decisions"
+    if capabilities.get("reranker") is True:
+        return "Rerank"
+    if capabilities.get("image_generation") is True or capabilities.get("image_to_image") is True:
+        return "Image"
+    if "image" in outputs:
+        return "Image"
+    if "video" in outputs:
+        return "Video"
+    if capabilities.get("audio_speech") is True or "audio" in outputs:
+        return "Audio"
+    if capabilities.get("embeddings") is True:
+        return "Embeddings"
+    return "Chat"
 
 
 def classify_discovered(
     overlay: ModelOverlay, discovered: list[Mapping[str, Any]]
-) -> tuple[list[ModelCapabilities], list[str]]:
+) -> tuple[list[ModelCapabilities], list[str], dict[str, str]]:
     """Turn the endpoint's ``/v1/models`` entries into catalog models.
 
     Returns:
-        ``(models, excluded_ids)``, in endpoint order.
+        ``(models, excluded_ids, excluded_categories)``, in endpoint order; the categories map
+        carries the llama-swap UI group label of each excluded id.
     """
     models: list[ModelCapabilities] = []
     excluded: list[str] = []
+    excluded_categories: dict[str, str] = {}
     seen: set[str] = set()
     for meta in discovered:
         model_id = meta.get("id")
@@ -471,11 +736,12 @@ def classify_discovered(
 
         exact = overlay.exact(ModelHost.LLAMACPP, model_id)
         if exact is not None:
-            models.append(_from_overlay(exact, model_id, **endpoint_fields))
+            models.append(_from_overlay(exact, model_id, category=_swap_category(meta), **endpoint_fields))
             continue
 
         if any(_glob(model_id, p) for p in overlay.discovery.exclude_patterns) or _endpoint_says_non_text(meta):
             excluded.append(model_id)
+            excluded_categories[model_id] = _swap_category(meta)
             continue
 
         display = meta.get("name") if isinstance(meta.get("name"), str) and meta.get("name") else model_id
@@ -485,7 +751,9 @@ def classify_discovered(
             or _endpoint_says_embedding(meta)
         )
         if family is not None:
-            fields: dict[str, Any] = {"name": display, "unverified": True, **endpoint_fields}
+            fields: dict[str, Any] = {
+                "name": display, "unverified": True, "category": _swap_category(meta), **endpoint_fields,
+            }
             if family.group is None:
                 fields["group"] = _derive_group(model_id)
             entry = family
@@ -503,6 +771,7 @@ def classify_discovered(
             location=ModelLocation.LOCAL,
             model_host=ModelHost.LLAMACPP,
             group=_derive_group(model_id),
+            category=_swap_category(meta),
             name=display,
             model=model_id,
             supports_system_prompt=not embedding,
@@ -514,7 +783,7 @@ def classify_discovered(
             unverified=True,
             **endpoint_fields,
         ))
-    return models, excluded
+    return models, excluded, excluded_categories
 
 
 _GENERATION_FIELDS = (
@@ -623,8 +892,9 @@ def build_catalog(
     """
     environ = os.environ if environ is None else environ
     excluded: list[str] = []
+    excluded_categories: dict[str, str] = {}
     if discovered is not None:
-        models, excluded = classify_discovered(overlay, discovered)
+        models, excluded, excluded_categories = classify_discovered(overlay, discovered)
         source = CatalogSource.ENDPOINT
     else:
         models = [
@@ -650,6 +920,7 @@ def build_catalog(
             fetched_at=datetime.now(timezone.utc),
             ttl_seconds=ttl_seconds,
             excluded_models=excluded,
+            excluded_categories=excluded_categories,
             message=message,
         ),
     )
