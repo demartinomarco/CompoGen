@@ -15,7 +15,10 @@ import {
   defaultEvaluationConfig,
   type EvaluationConfig,
 } from "$lib/components/config/EvaluationConfigForm.svelte";
-import type { EvaluateHandoff } from "$lib/stores/handoff";
+import type {
+  EvaluateHandoff,
+  EvaluationSnapshotHandoff,
+} from "$lib/stores/handoff";
 import { authDialog } from "$lib/stores/auth-dialog.svelte";
 import { deepEqual } from "$lib/utils";
 import type {
@@ -31,6 +34,17 @@ const SNAPSHOT_KEY = "compogen.evaluate.session.v1";
 
 /** Which expert diagram the reference text came from (null once edited). */
 type ReferenceOrigin = { itemId: string; diagramId: string; content: string };
+
+/** D2: the page shows a saved evaluation as a finished report ("snapshot view").
+ *  The loaded inputs are kept for the deviation check: any edit drops the
+ *  banner (the content stays, but it is no longer the snapshot). */
+type SnapshotView = {
+  label: string;
+  loadedSpec: string;
+  loadedCandidate: string;
+  loadedReference: string;
+  loadedConfig: EvaluationConfig;
+};
 
 class EvaluateState {
   specification = $state("");
@@ -60,6 +74,8 @@ class EvaluateState {
   error = $state("");
   savedEvaluationId = $state<string | null>(null);
   saving = $state(false);
+  /** D2: set while the page shows a saved evaluation as a finished report. */
+  snapshotView = $state<SnapshotView | null>(null);
 
   constructor() {
     if (!browser) return;
@@ -105,6 +121,21 @@ class EvaluateState {
         this.evaluatedKey = s.evaluatedKey;
       if (typeof s.savedEvaluationId === "string")
         this.savedEvaluationId = s.savedEvaluationId;
+      // D2: a snapshot view survives the reload — its config rides along and wins
+      // over the restored one, so the deviation check still matches afterwards.
+      const sv = s.snapshotView as Record<string, unknown> | null | undefined;
+      if (
+        sv &&
+        typeof sv.label === "string" &&
+        typeof sv.loadedSpec === "string" &&
+        typeof sv.loadedCandidate === "string" &&
+        typeof sv.loadedReference === "string" &&
+        sv.loadedConfig &&
+        typeof sv.loadedConfig === "object"
+      ) {
+        this.snapshotView = sv as unknown as SnapshotView;
+        this.config = this.snapshotView.loadedConfig;
+      }
     } catch {
       /* corrupt snapshot */
     }
@@ -170,10 +201,101 @@ class EvaluateState {
           report: this.running ? null : this.report,
           evaluatedKey: this.running ? "" : this.evaluatedKey,
           savedEvaluationId: this.savedEvaluationId,
+          // D2: the snapshot view (label + loaded values) survives the reload too.
+          snapshotView: this.snapshotView,
         }),
       );
     } catch {
       /* storage unavailable */
+    }
+  }
+
+  // -- Snapshot view (D2) ------------------------------------------------------------------
+
+  /**
+   * Reopens a saved evaluation as a finished report: inputs, config and the report
+   * itself are restored from the stored request, without running anything. Any id
+   * reference (source item / reference diagram) is resolved back to its item so the
+   * page shows the same text. The banner ("Viewing snapshot: …") stays until the
+   * inputs or the config deviate ({@link syncSnapshotView}), a new run starts, or
+   * {@link exitSnapshot}.
+   */
+  async loadSnapshot(handoff: EvaluationSnapshotHandoff) {
+    // Replace any previous view without the deviation toast.
+    this.snapshotView = null;
+    const req = handoff.evaluation.report.request;
+    this.specification = req.specification ?? "";
+    this.candidate = req.candidate ?? "";
+    this.generationId = handoff.evaluation.generation_id ?? null;
+    this.generationName = null;
+    this.report = handoff.evaluation.report;
+    this.error = "";
+    this.pendingMetrics = [];
+    this.savedEvaluationId = handoff.savedId;
+    // Config from the request that produced the report, so the page is coherent
+    // (no "inputs changed" badge) and the deviation check has a baseline.
+    this.config = {
+      ...defaultEvaluationConfig(),
+      metrics: req.metrics ?? null,
+      judge_model: req.judge_model ?? null,
+      embedding_model: req.embedding_model ?? null,
+      heuristics: req.heuristics === "all" ? "all" : "default",
+    };
+    // Reference + source item: resolve ids back to text where possible.
+    this.referenceOrigin = null;
+    this.reference = "";
+    this.showReference = false;
+    this.sourceItem = null;
+    const refItemId = req.reference?.item_id ?? null;
+    const itemId = refItemId ?? req.source_item_id ?? null;
+    if (itemId) {
+      try {
+        const item = await getItem(itemId);
+        this.sourceItem = item;
+        if (refItemId) {
+          const diagram =
+            item.diagrams.find(
+              (d) => d.diagram_id === req.reference?.diagram_id,
+            ) ?? item.diagrams[0];
+          if (diagram) this.setReferenceFromItem(item, diagram.diagram_id);
+        }
+      } catch {
+        this.sourceItem = null;
+      }
+    }
+    if (!this.showReference && req.reference?.text) {
+      this.reference = req.reference.text;
+      this.showReference = true;
+    }
+    // Staleness baseline: whatever request() now builds from the restored state.
+    this.evaluatedKey = JSON.stringify(this.request());
+    this.snapshotView = {
+      label: handoff.label,
+      loadedSpec: this.specification,
+      loadedCandidate: this.candidate,
+      loadedReference: this.reference,
+      loadedConfig: structuredClone(this.config),
+    };
+  }
+
+  /** Exit button: leaves the snapshot view; the loaded content stays. */
+  exitSnapshot() {
+    this.snapshotView = null;
+  }
+
+  /** Page effect: drops the banner as soon as the user edits an input or the
+   *  config — the content stays, but it is no longer "the snapshot". */
+  syncSnapshotView() {
+    if (!this.snapshotView) return;
+    const sv = this.snapshotView;
+    const deviated =
+      this.specification !== sv.loadedSpec ||
+      this.candidate !== sv.loadedCandidate ||
+      this.reference !== sv.loadedReference ||
+      !deepEqual(this.config, sv.loadedConfig);
+    if (deviated) {
+      this.snapshotView = null;
+      toast.info("You are no longer viewing the snapshot.");
     }
   }
 
@@ -255,6 +377,11 @@ class EvaluateState {
     this.savedEvaluationId = null;
     this.report = null;
     this.pendingMetrics = [];
+    // D2: a new run supersedes the snapshot view (the banner would be a lie).
+    if (this.snapshotView) {
+      this.snapshotView = null;
+      toast.info("You are no longer viewing the snapshot.");
+    }
     const body = $state.snapshot(this.request()) as EvaluationRequest;
     try {
       // E2: metrics appear as soon as each one is computed.

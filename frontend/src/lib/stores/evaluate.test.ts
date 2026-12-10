@@ -18,10 +18,14 @@ import { installStorages, type MemoryStorage } from "$lib/test/storage";
 const mocks = vi.hoisted(() => ({
   getItem: vi.fn(),
   toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() },
+  streamEvaluation: vi.fn(),
 }));
 
 vi.mock("$app/environment", () => ({ browser: true, dev: false }));
 vi.mock("svelte-sonner", () => ({ toast: mocks.toast }));
+vi.mock("$lib/evaluation/stream", () => ({
+  streamEvaluation: mocks.streamEvaluation,
+}));
 vi.mock("$lib/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$lib/api/client")>()),
   getItem: mocks.getItem,
@@ -64,6 +68,7 @@ beforeEach(() => {
   storage = installStorages();
   mocks.getItem.mockReset();
   mocks.toast.info.mockReset();
+  mocks.streamEvaluation.mockReset();
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -280,5 +285,150 @@ describe("evaluate store: demo pick and defaults", () => {
     await s.runEvaluation();
     expect(s.running).toBe(false);
     expect(s.report).toBeNull();
+  });
+});
+
+describe("evaluate store: snapshot view (D2)", () => {
+  const candidate = "@startuml\n[A] -- B\n@enduml";
+
+  function savedEval(overrides: Record<string, unknown> = {}) {
+    return {
+      evaluation: {
+        id: "e-1",
+        created_at: "2026-12-01T10:00:00Z",
+        generation_id: null,
+        report: {
+          id: "e-1",
+          request: {
+            candidate,
+            specification: "the spec",
+            source_item_id: "se2_exams_20200904",
+            reference: { item_id: "se2_exams_20200904", diagram_id: "v1_base" },
+            metrics: null,
+            judge_model: null,
+            embedding_model: null,
+            heuristics: "default",
+          },
+          results: [{ metric: "syntax" }],
+        },
+      },
+      savedId: "e-1",
+      label: "Saved evaluation by alice",
+      ...overrides,
+    } as never;
+  }
+
+  it("reopens a saved evaluation without running anything", async () => {
+    mocks.getItem.mockResolvedValue(twoDiagrams);
+    const s = await loadStore();
+    await s.loadSnapshot(savedEval());
+    expect(s.candidate).toBe(candidate);
+    expect(s.specification).toBe("the spec");
+    expect(s.report?.results).toHaveLength(1);
+    expect(s.savedEvaluationId).toBe("e-1");
+    expect(s.snapshotView?.label).toBe("Saved evaluation by alice");
+    // The id reference resolved to the item's diagram text.
+    expect(s.reference).toBe("@startuml\n[V1]\n@enduml");
+    expect(s.referenceOrigin).toMatchObject({
+      itemId: "se2_exams_20200904",
+      diagramId: "v1_base",
+    });
+    expect(mocks.streamEvaluation).not.toHaveBeenCalled();
+  });
+
+  it("is not stale right after loading (the report matches the restored request)", async () => {
+    mocks.getItem.mockResolvedValue(twoDiagrams);
+    const s = await loadStore();
+    await s.loadSnapshot(savedEval());
+    expect(JSON.stringify(s.request())).toBe(s.evaluatedKey);
+  });
+
+  it("loads a text reference without fetching an item", async () => {
+    const s = await loadStore();
+    await s.loadSnapshot(
+      savedEval({
+        evaluation: {
+          id: "e-2",
+          created_at: "2026-12-02T10:00:00Z",
+          report: {
+            id: "e-2",
+            request: {
+              candidate,
+              reference: { text: "@startuml\n[T]\n@enduml" },
+            },
+            results: [],
+          },
+        },
+      }),
+    );
+    expect(s.reference).toBe("@startuml\n[T]\n@enduml");
+    expect(s.showReference).toBe(true);
+    expect(mocks.getItem).not.toHaveBeenCalled();
+  });
+
+  it("an admin reopening someone else's item gets no savedId", async () => {
+    mocks.getItem.mockResolvedValue(twoDiagrams);
+    const s = await loadStore();
+    await s.loadSnapshot(savedEval({ savedId: null }));
+    expect(s.savedEvaluationId).toBeNull();
+    expect(s.report).not.toBeNull();
+  });
+
+  it("keeps the banner across a reload", async () => {
+    mocks.getItem.mockResolvedValue(twoDiagrams);
+    const s = await loadStore();
+    await s.loadSnapshot(savedEval());
+    s.snapshot();
+    const s2 = await loadStore();
+    expect(s2.snapshotView?.label).toBe("Saved evaluation by alice");
+    expect(s2.candidate).toBe(candidate);
+    expect(s2.report?.id).toBe("e-1");
+    s2.syncSnapshotView();
+    expect(s2.snapshotView?.label).toBe("Saved evaluation by alice");
+  });
+
+  it("drops the banner with a toast when an input deviates", async () => {
+    mocks.getItem.mockResolvedValue(twoDiagrams);
+    const s = await loadStore();
+    await s.loadSnapshot(savedEval());
+    s.candidate = "edited";
+    s.syncSnapshotView();
+    expect(s.snapshotView).toBeNull();
+    expect(mocks.toast.info).toHaveBeenCalledWith(
+      "You are no longer viewing the snapshot.",
+    );
+  });
+
+  it("drops the banner when the config deviates", async () => {
+    mocks.getItem.mockResolvedValue(twoDiagrams);
+    const s = await loadStore();
+    await s.loadSnapshot(savedEval());
+    s.config.judge_model = "other-judge";
+    s.syncSnapshotView();
+    expect(s.snapshotView).toBeNull();
+    expect(mocks.toast.info).toHaveBeenCalled();
+  });
+
+  it("exit clears the banner without a toast and keeps the report", async () => {
+    mocks.getItem.mockResolvedValue(twoDiagrams);
+    const s = await loadStore();
+    await s.loadSnapshot(savedEval());
+    s.exitSnapshot();
+    expect(s.snapshotView).toBeNull();
+    expect(s.report).not.toBeNull();
+    expect(mocks.toast.info).not.toHaveBeenCalled();
+  });
+
+  it("a new run clears the banner with a toast", async () => {
+    mocks.getItem.mockResolvedValue(twoDiagrams);
+    mocks.streamEvaluation.mockResolvedValue({ error: null, report: null });
+    const s = await loadStore();
+    await s.loadSnapshot(savedEval());
+    await s.runEvaluation();
+    expect(s.snapshotView).toBeNull();
+    expect(mocks.streamEvaluation).toHaveBeenCalled();
+    expect(mocks.toast.info).toHaveBeenCalledWith(
+      "You are no longer viewing the snapshot.",
+    );
   });
 });

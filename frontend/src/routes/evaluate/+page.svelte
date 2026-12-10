@@ -17,7 +17,10 @@
   import { Separator } from "$lib/components/ui/separator/index.js";
   import { evaluateState } from "$lib/stores/evaluate.svelte";
   import { getItem } from "$lib/api/client";
-  import { takeEvaluateHandoff } from "$lib/stores/handoff";
+  import {
+    takeEvaluateHandoff,
+    takeEvaluationSnapshotHandoff,
+  } from "$lib/stores/handoff";
   import { toast } from "svelte-sonner";
   import SlidersIcon from "@lucide/svelte/icons/sliders-horizontal";
   import RotateCcwIcon from "@lucide/svelte/icons/rotate-ccw";
@@ -30,6 +33,13 @@
   let { data } = $props();
 
   onMount(() => {
+    // D2: a snapshot handoff (Data page "Open", admin review) reopens the saved
+    // evaluation as a finished report — no auto-run, the report is already there.
+    const snapshot = takeEvaluationSnapshotHandoff();
+    if (snapshot) {
+      void evaluateState.loadSnapshot(snapshot);
+      return;
+    }
     const handoff = takeEvaluateHandoff();
     if (!handoff) return;
     // Auto-run once the handoff — and its reference diagram — is settled (E1);
@@ -78,6 +88,11 @@
   // Persist the non-streaming state to sessionStorage (tab-close clears it).
   $effect(() => {
     evaluateState.snapshot();
+  });
+
+  // D2: the "viewing snapshot" banner dies as soon as an input or the config deviates.
+  $effect(() => {
+    evaluateState.syncSnapshotView();
   });
 
   // A savedEvaluationId whose evaluation was deleted elsewhere (another tab or the Data
@@ -144,6 +159,27 @@
         />
       </div>
     </div>
+
+    <!-- D2: snapshot view — the page shows a saved evaluation as a finished report.
+         The banner dies on any input/config deviation or a new run (see the store). -->
+    {#if evaluateState.snapshotView}
+      <div
+        class="flex items-center gap-2 border-b bg-muted/40 px-3 py-1.5 text-xs md:px-5"
+        data-testid="snapshot-banner"
+      >
+        <span class="min-w-0 truncate"
+          >Viewing snapshot: {evaluateState.snapshotView.label}</span
+        >
+        <Button
+          size="sm"
+          variant="ghost"
+          class="ml-auto h-6 px-2 text-xs"
+          onclick={() => evaluateState.exitSnapshot()}
+        >
+          Exit
+        </Button>
+      </div>
+    {/if}
 
     {#if data.catalogErrors.length}
       <Alert.Root variant="destructive" class="m-3 w-auto">

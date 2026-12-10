@@ -4,7 +4,7 @@
  * survives the navigation and a reload but stays out of the URL (specs can be long).
  */
 import { browser } from "$app/environment";
-import type { GenerationRecord } from "$lib/api/schema";
+import type { GenerationRecord, SavedEvaluation } from "$lib/api/schema";
 
 export type EvaluateHandoff = {
   specification: string;
@@ -66,6 +66,38 @@ export function takeGenerateSnapshotHandoff(): GenerateSnapshotHandoff | null {
   if (!raw) return null;
   try {
     return JSON.parse(raw) as GenerateSnapshotHandoff;
+  } catch {
+    return null;
+  }
+}
+
+const EVAL_SNAPSHOT_KEY = "compogen.handoff.evaluate-snapshot";
+
+export type EvaluationSnapshotHandoff = {
+  /** The full saved evaluation: reopened as a finished report, without running anything. */
+  evaluation: SavedEvaluation;
+  /**
+   * The saved id when the item belongs to the current user (Save then shows "Saved" and
+   * feedback targets the saved row); `null` when an admin reopens someone else's item —
+   * saving would create an admin-owned copy, a like the admin's own feedback row.
+   */
+  savedId: string | null;
+  /** Banner label, e.g. "Saved evaluation by alice · 2026-12-01". */
+  label: string;
+};
+
+export function setEvaluationSnapshotHandoff(value: EvaluationSnapshotHandoff) {
+  if (browser) sessionStorage.setItem(EVAL_SNAPSHOT_KEY, JSON.stringify(value));
+}
+
+/** Reads and clears the pending evaluation snapshot handoff (one-shot). */
+export function takeEvaluationSnapshotHandoff(): EvaluationSnapshotHandoff | null {
+  if (!browser) return null;
+  const raw = sessionStorage.getItem(EVAL_SNAPSHOT_KEY);
+  sessionStorage.removeItem(EVAL_SNAPSHOT_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as EvaluationSnapshotHandoff;
   } catch {
     return null;
   }
