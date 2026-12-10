@@ -27,6 +27,12 @@ import type {
 } from "$lib/api/schema";
 
 const PAGE_SIZE = 10;
+/**
+ * Snippet cap for search-feedback snapshots (S3): the snapshot carries the whole
+ * results page, so each snippet is bounded to keep the feedback row small — the
+ * lesson of the oversized generation snapshot (commit 5b139c5).
+ */
+const SNIPPET_CAP = 500;
 /** Saved dataset filter (S1); unknown names invalidate the whole selection. */
 const CONFIG_KEY = "compogen.search.config.v1";
 const SNAPSHOT_KEY = "compogen.search.session.v1";
@@ -237,15 +243,36 @@ class SearchState {
     }
   }
 
+  /**
+   * Feedback snapshot for one hit (S3): the search settings and the user input
+   * (via `searchContext`, query capped at 2000) plus the whole results page the
+   * user was looking at — every hit reduced to the fields the result cards need
+   * (title, dataset, kind, score, snippet capped at {@link SNIPPET_CAP}), with
+   * ranks absolute across pages. This is what lets an admin (or the user) reopen
+   * /search later and see exactly what was rated.
+   */
   hitSnapshot(hit: SearchHit, index: number) {
+    const page = this.result?.page ?? 1;
+    const pageSize = this.result?.page_size ?? PAGE_SIZE;
+    const offset = (page - 1) * pageSize;
     return {
       ...this.searchContext,
       hit_id: hit.id,
-      rank:
-        ((this.result?.page ?? 1) - 1) * (this.result?.page_size ?? PAGE_SIZE) +
-        index +
-        1,
+      rank: offset + index + 1,
       score: hit.score,
+      total: this.result?.total ?? 0,
+      page_size: pageSize,
+      results: (this.result?.hits ?? []).map((h, i) => ({
+        id: h.id,
+        item_id: h.item_id,
+        dataset: h.dataset,
+        kind: h.kind,
+        title: h.title,
+        score: h.score,
+        rank: offset + i + 1,
+        snippet: (h.snippet ?? "").slice(0, SNIPPET_CAP),
+        ...(h.alternatives ? { alternatives: h.alternatives } : {}),
+      })),
     };
   }
 

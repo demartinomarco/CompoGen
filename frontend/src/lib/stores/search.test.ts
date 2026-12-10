@@ -217,6 +217,64 @@ describe("search store: hits", () => {
     });
   });
 
+  it("stores the whole results page with capped snippets (S3)", async () => {
+    const s = await loadStore();
+    s.result = {
+      page: 2,
+      page_size: 10,
+      total: 25,
+      hits: [
+        {
+          id: "a",
+          item_id: "a",
+          dataset: "lissa",
+          kind: "specification",
+          title: "First",
+          score: 2,
+          snippet: "x".repeat(600),
+        },
+        {
+          id: "b/v1_base",
+          item_id: "b",
+          dataset: "se2_exams",
+          kind: "diagram",
+          title: "Second",
+          score: 1,
+          snippet: null,
+          alternatives: ["v1_base", "v2_base"],
+        },
+      ],
+    } as never;
+    s.searchContext = { id: "ctx", query: "q" };
+    const snap = s.hitSnapshot({ id: "b/v1_base", score: 1 } as SearchHit, 1);
+    // Result-page metadata + absolute ranks across pages.
+    expect(snap).toMatchObject({
+      id: "ctx",
+      query: "q",
+      total: 25,
+      page_size: 10,
+      hit_id: "b/v1_base",
+      rank: 12,
+      score: 1,
+    });
+    expect(snap.results).toHaveLength(2);
+    expect(snap.results[0]).toMatchObject({
+      id: "a",
+      item_id: "a",
+      dataset: "lissa",
+      kind: "specification",
+      title: "First",
+      rank: 11,
+    });
+    expect(snap.results[0].snippet).toHaveLength(500);
+    expect(snap.results[1]).toMatchObject({
+      id: "b/v1_base",
+      rank: 12,
+      snippet: "",
+      alternatives: ["v1_base", "v2_base"],
+    });
+  });
+
   it("opens a diagram hit on its diagram and hands it to Evaluate", async () => {
     mocks.getItem.mockResolvedValue(item);
     const s = await loadStore();
