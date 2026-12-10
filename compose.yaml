@@ -152,6 +152,16 @@ services:
       # set FORWARDED_ALLOW_IPS to the web container's address.
       UVICORN_PROXY_HEADERS: "true"
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-*}
+      # The model catalog overlay on the shared model-catalog volume (admin edits and probe
+      # results persist; seeded from the packaged default by init-db on the first up).
+      COMPOGEN_MODELS_PATH: ${COMPOGEN_MODELS_PATH:-/data/model-catalog/models.json}
+    volumes:
+      - model-catalog:/data/model-catalog
+    # Local development: publish the gateway on the loopback so a host `npm run dev` can use the real
+    # backend (API_URL=http://localhost:8000, MOCK_API=0). Loopback-only; see the FORWARDED_ALLOW_IPS
+    # caveat above before publishing this anywhere else.
+    ports:
+      - "127.0.0.1:8000:8000"
     networks: [edge, services, data]
     depends_on:
       init-db:
@@ -187,8 +197,11 @@ services:
       SEARCH_SERVICE_URL: ${GENERATION_SEARCH_SERVICE_URL-http://search:8000}
       # Agentic tools: the mcp service at MCP_SERVICE_URL (default) or the in-process tools (M4).
       AGENTIC_TOOL_BACKEND: ${AGENTIC_TOOL_BACKEND:-mcp}
+      # Shared model catalog overlay (C23): constraint resolution sees the admin's edits.
+      COMPOGEN_MODELS_PATH: ${COMPOGEN_MODELS_PATH:-/data/model-catalog/models.json}
     volumes:
       - embedding-cache:/data/embedding-cache
+      - model-catalog:/data/model-catalog
     depends_on:
       search:
         condition: service_healthy
@@ -215,9 +228,16 @@ services:
       COMPOGEN_AUTO_CALIBRATION_INTERVAL_SECONDS: ${COMPOGEN_AUTO_CALIBRATION_INTERVAL_SECONDS:-}
       COMPOGEN_AUTO_CALIBRATION_CONCURRENCY: ${COMPOGEN_AUTO_CALIBRATION_CONCURRENCY:-}
       COMPOGEN_MODEL_IDENTITY_UPSTREAM: ${COMPOGEN_MODEL_IDENTITY_UPSTREAM:-}
+      # Shared model catalog overlay (C23): the judge/embedding pickers and metric defaults see the
+      # admin's edits. The catalog is read at start-up, so the seed step must have run first.
+      COMPOGEN_MODELS_PATH: ${COMPOGEN_MODELS_PATH:-/data/model-catalog/models.json}
     volumes:
       - embedding-cache:/data/embedding-cache
       - calibrations:/data/calibrations
+      - model-catalog:/data/model-catalog
+    depends_on:
+      init-db:
+        condition: service_completed_successfully
 
   search:
     <<: *python-service
@@ -272,10 +292,14 @@ services:
       # No gateway_create_admin step: it needs --username and an interactive / stdin password.
       # gateway_migrate already creates ADMIN_USERNAME / ADMIN_PASSWORD when no admin exists.
       - uml_generator.tools.import_calibrations    # checks the packaged calibration sets (M3; fails if none)
+      - uml_generator.tools.seed_model_catalog     # first start: copy the packaged overlay to the volume (C23)
     environment:
       <<: [*backend-env, *gateway-env]
+      # The model catalog overlay lives on the shared model-catalog volume (seeded below on first up).
+      COMPOGEN_MODELS_PATH: ${COMPOGEN_MODELS_PATH:-/data/model-catalog/models.json}
     volumes:
       - ./Docker/init/run-steps.sh:/opt/compogen/run-steps.sh:ro
+      - model-catalog:/data/model-catalog
     networks: [data]
     healthcheck:
       disable: true
@@ -315,6 +339,9 @@ services:
       # filters them too, the sandbox profile is the second line of defence against SSRF / disclosure.
       PLANTUML_SECURITY_PROFILE: SANDBOX
     # Internal network shared with web only: no route to the internet or to the other services.
+    # Ports cannot be published on an internal network; a host `npm run dev` reaches the renderer at
+    # the container IP on `compogen_render` (e.g. PLANTUML_SERVER_URL=http://172.20.0.2:8080, check
+    # with: docker inspect compogen-plantuml-1 --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}').
     networks: [render]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
@@ -420,3 +447,7 @@ volumes:
   elasticsearch-data: {}
   embedding-cache: {}
   calibrations: {}
+  # The model catalog overlay (C23): admin edits (visibility, display names, capabilities) and
+  # capability-probe results persist here instead of in the image. Seeded from the packaged
+  # default on first up by the init-db step uml_generator.tools.seed_model_catalog.
+  model-catalog: {}
