@@ -1,6 +1,10 @@
 import { error, redirect } from "@sveltejs/kit";
 import type { PageServerLoad } from "./$types";
-import type { EvaluationSummary, GenerationSummary } from "$lib/api/schema";
+import type {
+  AdminGenerationSummary,
+  EvaluationSummary,
+  GenerationSummary,
+} from "$lib/api/schema";
 import { errorDetail } from "$lib/api/errors";
 import { gatewayFetch } from "$lib/server/gateway";
 
@@ -20,9 +24,13 @@ export const load: PageServerLoad = async ({
   const size = PAGE_SIZES.includes(sizeParam) ? sizeParam : 20;
   // D6: the evaluations table paginates on its own param, sharing the size.
   const evPage = Math.max(1, Number(url.searchParams.get("evPage")) || 1);
+  // D8: admins see the union of everyone's saved generations (plus rated but
+  // unsaved feedback rows) instead of their own list.
+  const isAdmin = Boolean(locals.session.user.is_admin);
   if (!locals.session.can_save) {
     return {
       pending: true,
+      isAdmin,
       items: [] as GenerationSummary[],
       total: 0,
       sort,
@@ -32,6 +40,55 @@ export const load: PageServerLoad = async ({
       evaluations: [] as EvaluationSummary[],
       evaluationsTotal: 0,
       evPage,
+      adminItems: null as AdminGenerationSummary[] | null,
+      adminTotal: 0,
+    };
+  }
+  const init = { token: locals.token, clientAddress: getClientAddress() };
+  if (isAdmin) {
+    const adminQuery = new URLSearchParams({
+      page: String(page),
+      page_size: String(size),
+    });
+    const [adminResponse, evaluationsResponse] = await Promise.all([
+      gatewayFetch(`/v1/admin/generations?${adminQuery}`, init),
+      // Until D9 the evaluations section stays the owner's list.
+      gatewayFetch(`/v1/evaluations?page=${evPage}&page_size=${size}`, init),
+    ]);
+    const adminBody = await adminResponse.json().catch(() => null);
+    if (!adminResponse.ok)
+      error(
+        adminResponse.status,
+        errorDetail(adminBody, "Could not load the saved generations."),
+      );
+    const adminItems = adminBody as AdminGenerationSummary[];
+    const adminTotal = Number(
+      adminResponse.headers.get("x-total-count") ?? adminItems.length,
+    );
+    const evaluationsBody = await evaluationsResponse.json().catch(() => null);
+    if (!evaluationsResponse.ok)
+      error(
+        evaluationsResponse.status,
+        errorDetail(evaluationsBody, "Could not load your evaluations."),
+      );
+    const evaluations = evaluationsBody as EvaluationSummary[];
+    const evaluationsTotal = Number(
+      evaluationsResponse.headers.get("x-total-count") ?? evaluations.length,
+    );
+    return {
+      pending: false,
+      isAdmin: true,
+      items: [] as GenerationSummary[],
+      total: 0,
+      sort,
+      order,
+      page,
+      size,
+      evaluations,
+      evaluationsTotal,
+      evPage,
+      adminItems,
+      adminTotal,
     };
   }
   const query = new URLSearchParams({
@@ -41,16 +98,10 @@ export const load: PageServerLoad = async ({
     page_size: String(size),
   });
   const [response, evaluationsResponse] = await Promise.all([
-    gatewayFetch(`/v1/generations?${query}`, {
-      token: locals.token,
-      clientAddress: getClientAddress(),
-    }),
+    gatewayFetch(`/v1/generations?${query}`, init),
     // Saved evaluations had no listing anywhere before: the Data page shows them
     // next to the generations (D6: paginated like the generations, newest first).
-    gatewayFetch(`/v1/evaluations?page=${evPage}&page_size=${size}`, {
-      token: locals.token,
-      clientAddress: getClientAddress(),
-    }),
+    gatewayFetch(`/v1/evaluations?page=${evPage}&page_size=${size}`, init),
   ]);
   const body = await response.json().catch(() => null);
   if (!response.ok)
@@ -69,6 +120,7 @@ export const load: PageServerLoad = async ({
   );
   return {
     pending: false,
+    isAdmin: false,
     items,
     total,
     sort,
@@ -78,5 +130,7 @@ export const load: PageServerLoad = async ({
     evaluations,
     evaluationsTotal,
     evPage,
+    adminItems: null as AdminGenerationSummary[] | null,
+    adminTotal: 0,
   };
 };

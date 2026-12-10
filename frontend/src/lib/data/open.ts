@@ -96,6 +96,20 @@ export function recordFromGenerationSnapshot(
 }
 
 /**
+ * D8: the spec text of a generation-feedback snapshot — the "name/spec
+ * summary" column for rows without a saved name. Handles both snapshot
+ * shapes (`config` / `resolved_config`).
+ */
+export function snapshotSpecification(snapshot: unknown): string | null {
+  const s = snapshot as {
+    config?: { specification?: unknown };
+    resolved_config?: { specification?: unknown };
+  } | null;
+  const spec = s?.config?.specification ?? s?.resolved_config?.specification;
+  return typeof spec === "string" && spec.trim() ? spec : null;
+}
+
+/**
  * D9: an unsaved evaluation-feedback row carries the full report in its
  * snapshot — rebuild the SavedEvaluation the Evaluate snapshot view expects.
  */

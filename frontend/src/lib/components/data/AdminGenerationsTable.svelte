@@ -1,0 +1,172 @@
+<script lang="ts">
+  import { goto } from "$app/navigation";
+  import * as Table from "$lib/components/ui/table/index.js";
+  import { Button } from "$lib/components/ui/button/index.js";
+  import { Badge } from "$lib/components/ui/badge/index.js";
+  import PaginationBar from "./PaginationBar.svelte";
+  import { api, unwrap } from "$lib/api/client";
+  import { setGenerateSnapshotHandoff } from "$lib/stores/handoff";
+  import {
+    adminGenerationLabel,
+    recordFromGenerationSnapshot,
+    snapshotLabel,
+    snapshotSpecification,
+  } from "$lib/data/open";
+  import type {
+    AdminGenerationSummary,
+    GenerationRecord,
+  } from "$lib/api/schema";
+  import FolderOpenIcon from "@lucide/svelte/icons/folder-open";
+  import ThumbsDownIcon from "@lucide/svelte/icons/thumbs-down";
+  import ThumbsUpIcon from "@lucide/svelte/icons/thumbs-up";
+  import { toast } from "svelte-sonner";
+
+  /**
+   * D8: the admin's generations table — every user's saved generations plus
+   * rated-but-unsaved rows (source "feedback", badged "unsaved"). Open
+   * reopens a row in the Generate snapshot view (D1): saved rows through the
+   * admin full-record endpoint, feedback rows through the snapshot adapter.
+   * Feedback is a read-only mark (the owner's rating), not an interactive
+   * button — the like belongs to the row's owner.
+   */
+  type Props = {
+    items: AdminGenerationSummary[];
+    total: number;
+    page: number;
+    size: number;
+    /** Current user id — savedId is only handed out for one's own saved rows. */
+    me: string;
+    link: (params: Record<string, string | number>) => string;
+  };
+
+  let { items, total, page, size, me, link }: Props = $props();
+
+  async function open(row: AdminGenerationSummary) {
+    try {
+      let record: GenerationRecord | null;
+      // savedId only for one's own saved rows: reopening someone else's item
+      // makes Save create an admin-owned copy and a like the admin's own
+      // feedback row (intended); feedback rows never have a saved row.
+      let savedId: string | null = null;
+      let label: string;
+      if (row.source === "saved") {
+        record = unwrap(
+          await api.GET("/v1/admin/generations/{generation_id}", {
+            params: { path: { generation_id: row.id } },
+          }),
+        );
+        savedId = row.user_id === me ? row.id : null;
+        label = adminGenerationLabel(row.name, row.username, row.created_at);
+      } else {
+        record = recordFromGenerationSnapshot(row.snapshot, row);
+        label = snapshotLabel(row.username, row.created_at);
+      }
+      if (!record) {
+        toast.error("This row has no usable snapshot.");
+        return;
+      }
+      setGenerateSnapshotHandoff({ record, savedId, label });
+      await goto("/generate?from=data");
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+</script>
+
+{#if items.length === 0}
+  <p class="text-sm text-muted-foreground">
+    Nothing saved or rated by anyone yet.
+  </p>
+{:else}
+  <div class="overflow-x-auto rounded-lg border">
+    <Table.Root>
+      <Table.Header>
+        <Table.Row>
+          <Table.Head>Date</Table.Head>
+          <Table.Head>Name / spec</Table.Head>
+          <Table.Head>User</Table.Head>
+          <Table.Head class="hidden md:table-cell">Model</Table.Head>
+          <Table.Head>Feedback</Table.Head>
+          <Table.Head class="text-right">Actions</Table.Head>
+        </Table.Row>
+      </Table.Header>
+      <Table.Body>
+        {#each items as row (row.id)}
+          {@const spec =
+            row.source === "feedback"
+              ? snapshotSpecification(row.snapshot)
+              : null}
+          <Table.Row>
+            <Table.Cell class="text-xs"
+              >{new Date(row.created_at).toLocaleString()}</Table.Cell
+            >
+            <Table.Cell class="max-w-72 min-w-0">
+              <span class="flex min-w-0 items-center gap-1.5">
+                <span
+                  class="truncate font-medium"
+                  title={row.name ?? spec ?? undefined}
+                  >{row.name ?? spec ?? "–"}</span
+                >
+                {#if row.source === "feedback"}
+                  <Badge variant="secondary" class="shrink-0 text-[10px]"
+                    >unsaved</Badge
+                  >
+                {/if}
+              </span>
+            </Table.Cell>
+            <Table.Cell
+              class="max-w-32 truncate font-mono text-xs"
+              title={row.username}>{row.username}</Table.Cell
+            >
+            <Table.Cell
+              class="hidden max-w-40 truncate font-mono text-xs md:table-cell"
+              >{row.model ?? "–"}</Table.Cell
+            >
+            <Table.Cell>
+              {#if row.rating === "up"}
+                <ThumbsUpIcon
+                  class="size-4 text-green-600"
+                  aria-label="Liked by the owner"
+                />
+              {:else if row.rating === "down"}
+                <ThumbsDownIcon
+                  class="size-4 text-red-600"
+                  aria-label="Disliked by the owner"
+                />
+              {:else}
+                <span
+                  class="inline-flex gap-1 opacity-30"
+                  aria-label="Not rated"
+                >
+                  <ThumbsUpIcon class="size-4" /><ThumbsDownIcon
+                    class="size-4"
+                  />
+                </span>
+              {/if}
+            </Table.Cell>
+            <Table.Cell class="text-right whitespace-nowrap">
+              <Button
+                size="sm"
+                variant="ghost"
+                class="h-8 gap-1"
+                onclick={() => open(row)}
+              >
+                <FolderOpenIcon class="size-4" /><span class="hidden sm:inline"
+                  >Open</span
+                >
+              </Button>
+            </Table.Cell>
+          </Table.Row>
+        {/each}
+      </Table.Body>
+    </Table.Root>
+  </div>
+  <PaginationBar
+    {page}
+    {size}
+    {total}
+    pageParam="page"
+    {link}
+    label="All generations pagination"
+  />
+{/if}

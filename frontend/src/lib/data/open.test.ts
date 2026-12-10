@@ -14,6 +14,7 @@ import {
   searchFeedbackLabel,
   searchSnapshotFromFeedback,
   snapshotLabel,
+  snapshotSpecification,
   when,
 } from "./open";
 
@@ -100,6 +101,20 @@ describe("open: recordFromGenerationSnapshot (D8)", () => {
     expect(recordFromGenerationSnapshot(null, row)).toBeNull();
     expect(recordFromGenerationSnapshot({ diagram: "d" }, row)).toBeNull();
     expect(recordFromGenerationSnapshot({ config: 42 }, row)).toBeNull();
+  });
+});
+
+describe("open: snapshotSpecification (D8)", () => {
+  it("reads the spec from either snapshot shape", () => {
+    expect(snapshotSpecification({ config: { specification: "s" } })).toBe("s");
+    expect(
+      snapshotSpecification({ resolved_config: { specification: "r" } }),
+    ).toBe("r");
+    expect(
+      snapshotSpecification({ config: { specification: " " } }),
+    ).toBeNull();
+    expect(snapshotSpecification(null)).toBeNull();
+    expect(snapshotSpecification({})).toBeNull();
   });
 });
 

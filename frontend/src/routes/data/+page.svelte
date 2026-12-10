@@ -10,6 +10,7 @@
   import MetricReport from "$lib/components/evaluation/MetricReport.svelte";
   import FeedbackButton from "$lib/components/feedback/FeedbackButton.svelte";
   import PaginationBar from "$lib/components/data/PaginationBar.svelte";
+  import AdminGenerationsTable from "$lib/components/data/AdminGenerationsTable.svelte";
   import { api, unwrap } from "$lib/api/client";
   import {
     setEvaluateHandoff,
@@ -220,9 +221,11 @@
   class="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 px-3 py-4 md:px-6"
 >
   <div class="flex items-baseline justify-between">
-    <h1 class="text-base font-semibold">My saved generations</h1>
+    <h1 class="text-base font-semibold">
+      {data.isAdmin ? "All saved generations" : "My saved generations"}
+    </h1>
     {#if !data.pending}<span class="text-xs text-muted-foreground"
-        >{data.total} saved</span
+        >{data.isAdmin ? data.adminTotal : data.total} saved</span
       >{/if}
   </div>
 
@@ -234,6 +237,17 @@
         generations.
       </Alert.Description>
     </Alert.Root>
+  {:else if data.isAdmin}
+    <!-- D8: the admin's union table — everyone's saved generations plus
+         rated-but-unsaved feedback rows (Open reopens them in /generate). -->
+    <AdminGenerationsTable
+      items={data.adminItems ?? []}
+      total={data.adminTotal}
+      page={data.page}
+      size={data.size}
+      me={data.session.user?.id ?? ""}
+      {link}
+    />
   {:else if data.items.length === 0}
     <p class="text-sm text-muted-foreground">
       Nothing saved yet. Generate a diagram and press <strong>Save</strong>.
