@@ -194,6 +194,33 @@ class EvaluationListQuery(ContractModel):
     page_size: int = Field(default=20, ge=1, le=100)
 
 
+class AdminEvaluationSummary(ContractModel):
+    """One row of ``GET /v1/admin/evaluations``: a saved evaluation, or a rated-but-unsaved one.
+
+    Sibling of :class:`AdminGenerationSummary`. ``"saved"`` rows point at an evaluation of any user
+    (the admin reopens the full report via ``GET /v1/admin/evaluations/{id}``); ``"feedback"`` rows
+    are likes/dislikes that were never saved — or whose saved row was deleted — and the ``snapshot``
+    (the full report the client sent) is all there is of them.
+    """
+
+    source: Literal["saved", "feedback"]
+    id: str = Field(description="Saved evaluation id, or the feedback row id for unsaved rows.")
+    created_at: datetime
+    generation_id: str | None = None
+    source_item_id: str | None = None
+    reference_item_id: str | None = None
+    reference_diagram_id: str | None = None
+    has_reference_text: bool = False
+    metrics: list[str] = Field(default_factory=list, description="Metric ids in the report.")
+    calibration_version: str | None = None
+    user_id: str
+    username: str
+    rating: FeedbackRating | None = Field(default=None, description="The user's rating, if they gave one.")
+    snapshot: dict[str, Any] | None = Field(
+        default=None, description="Report snapshot; only set for unsaved ('feedback') rows."
+    )
+
+
 # --- datasets ---------------------------------------------------------------------------------------
 
 

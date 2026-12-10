@@ -697,3 +697,125 @@ describe("mock gateway: admin saved data (D4)", () => {
     expect(unsaved[0].snapshot?.config.specification).toBe("spec of doomed");
   });
 });
+
+describe("mock gateway: admin evaluations (D5)", () => {
+  async function saveEval(
+    token: string,
+    reportId: string,
+    candidate = "@startuml\n[A] -- B\n@enduml",
+  ) {
+    const response = await req("POST", "/v1/evaluations", {
+      token,
+      body: {
+        report: {
+          id: reportId,
+          request: { candidate },
+          results: [{ metric: "syntax", family: "syntactic" }],
+        },
+      },
+    });
+    expect(response.status).toBe(201);
+    return (await response.json()) as { id: string };
+  }
+
+  it("unions saved evaluations with rated-but-unsaved feedback", async () => {
+    const admin = await login("admin");
+    const user = await login("user");
+    const rated = await saveEval(user, "e-rated");
+    await req("POST", "/v1/feedback", {
+      token: user,
+      body: { target_type: "evaluation", target_id: rated.id, rating: "down" },
+    });
+    await saveEval(user, "e-unrated2");
+    await req("POST", "/v1/feedback", {
+      token: user,
+      body: {
+        target_type: "evaluation",
+        target_id: "e-never",
+        rating: "up",
+        snapshot: {
+          request: { candidate: "@startuml\n[X]\n@enduml" },
+          results: [{ metric: "syntax" }],
+        },
+      },
+    });
+
+    const response = await req("GET", "/v1/admin/evaluations", {
+      token: admin,
+    });
+    expect(response.status).toBe(200);
+    const rows = (await response.json()) as Array<{
+      source: string;
+      id: string;
+      username: string;
+      rating: string | null;
+      metrics: string[];
+      snapshot: unknown;
+    }>;
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    expect(byId.get(rated.id)).toMatchObject({
+      source: "saved",
+      username: "user",
+      rating: "down",
+      metrics: ["syntax"],
+      snapshot: null,
+    });
+    const unsaved = rows.filter((r) => r.source === "feedback");
+    expect(unsaved).toHaveLength(1);
+    expect(unsaved[0].username).toBe("user");
+    expect(unsaved[0].rating).toBe("up");
+    expect(unsaved[0].metrics).toEqual(["syntax"]);
+    expect(unsaved[0].snapshot).toMatchObject({
+      request: { candidate: "@startuml\n[X]\n@enduml" },
+    });
+  });
+
+  it("is admin-only and reopens any user's evaluation in full", async () => {
+    expect((await req("GET", "/v1/admin/evaluations")).status).toBe(401);
+    const user = await login("user");
+    expect(
+      (await req("GET", "/v1/admin/evaluations", { token: user })).status,
+    ).toBe(403);
+    const saved = await saveEval(user, "e-open2");
+    const admin = await login("admin");
+    const full = await req("GET", `/v1/admin/evaluations/${saved.id}`, {
+      token: admin,
+    });
+    expect(full.status).toBe(200);
+    const body = (await full.json()) as {
+      id: string;
+      report: { request: { candidate: string } };
+    };
+    expect(body.id).toBe(saved.id);
+    expect(body.report.request.candidate).toContain("@startuml");
+    expect(
+      (await req("GET", "/v1/admin/evaluations/missing", { token: admin }))
+        .status,
+    ).toBe(404);
+  });
+
+  it("keeps feedback of a deleted evaluation visible as unsaved (FK SET NULL mirror)", async () => {
+    const user = await login("user");
+    const admin = await login("admin");
+    const saved = await saveEval(user, "e-doomed2");
+    await req("POST", "/v1/feedback", {
+      token: user,
+      body: { target_type: "evaluation", target_id: saved.id, rating: "up" },
+    });
+    expect(
+      (await req("DELETE", `/v1/evaluations/${saved.id}`, { token: user }))
+        .status,
+    ).toBe(204);
+    const rows = (await (
+      await req("GET", "/v1/admin/evaluations", { token: admin })
+    ).json()) as Array<{
+      source: string;
+      rating: string | null;
+      snapshot: { request: { candidate: string } } | null;
+    }>;
+    const unsaved = rows.filter((r) => r.source === "feedback");
+    expect(unsaved).toHaveLength(1);
+    expect(unsaved[0].rating).toBe("up");
+    expect(unsaved[0].snapshot?.request.candidate).toContain("@startuml");
+  });
+});

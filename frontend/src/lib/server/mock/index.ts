@@ -6,6 +6,7 @@
  * Demo accounts: admin/admin (admin), user/user (authorized), pending/pending (not yet authorized).
  */
 import type {
+  AdminEvaluationSummary,
   AdminGenerationSummary,
   Credentials,
   EvaluationRequest,
@@ -370,9 +371,31 @@ route("GET", "/v1/evaluations/{id}", (ctx) => {
 route("DELETE", "/v1/evaluations/{id}", (ctx) => {
   const denied = requireSaver(ctx);
   if (denied) return denied;
-  const e = mockState().evaluations.get(ctx.params[0]);
+  const state = mockState();
+  const e = state.evaluations.get(ctx.params[0]);
   if (!e || e.user_id !== ctx.user!.id) return notFound();
-  mockState().evaluations.delete(ctx.params[0]);
+  // Mirror the gateway's FK (ON DELETE SET NULL): feedback linked to the deleted
+  // row becomes unsaved, its snapshot backfilled with the full report — the like
+  // stays visible in the admin union instead of vanishing with the saved row.
+  for (const f of state.feedback) {
+    if (
+      f.user_id === e.user_id &&
+      f.target_type === "evaluation" &&
+      f.linked &&
+      f.target_id === ctx.params[0]
+    ) {
+      f.linked = false;
+      f.snapshot ??= {
+        id: e.id,
+        created_at: e.created_at,
+        request: e.report.request,
+        results: e.report.results,
+        calibration_version: e.report.calibration_version,
+        code_version: e.report.code_version,
+      };
+    }
+  }
+  state.evaluations.delete(ctx.params[0]);
   return noContent();
 });
 
@@ -642,6 +665,75 @@ route("GET", "/v1/admin/generations/{id}", (ctx) => {
   const saved = mockState().saved.get(ctx.params[0]);
   const record = saved && mockState().records.get(saved.recordId);
   return record ? json(record) : notFound();
+});
+
+// Sibling of the admin generations union (D5), for evaluations: saved rows (with the
+// owner's rating) plus evaluation feedback not linked to any saved row. Unsaved
+// evaluation feedback carries the full report in its snapshot.
+route("GET", "/v1/admin/evaluations", (ctx) => {
+  const denied = requireAdmin(ctx);
+  if (denied) return denied;
+  const state = mockState();
+  const rows: AdminEvaluationSummary[] = [];
+  for (const [id, e] of state.evaluations) {
+    const owner = state.users.find((u) => u.id === e.user_id);
+    const rating =
+      state.feedback.find(
+        (f) =>
+          f.user_id === e.user_id &&
+          f.target_type === "evaluation" &&
+          f.linked &&
+          f.target_id === id,
+      )?.rating ?? null;
+    rows.push({
+      ...evaluationSummary(e),
+      source: "saved",
+      user_id: e.user_id,
+      username: owner?.username ?? "?",
+      rating,
+      snapshot: null,
+    });
+  }
+  for (const f of state.feedback) {
+    if (f.target_type !== "evaluation" || f.linked) continue;
+    const owner = state.users.find((u) => u.id === f.user_id);
+    const snap = (f.snapshot ?? {}) as {
+      request?: EvaluationRequest;
+      results?: Array<{ metric?: string }>;
+      calibration_version?: string;
+    };
+    const reference = snap.request?.reference;
+    rows.push({
+      source: "feedback",
+      id: f.id,
+      created_at: f.created_at,
+      generation_id: null,
+      source_item_id: snap.request?.source_item_id ?? null,
+      reference_item_id: reference?.item_id ?? null,
+      reference_diagram_id: reference?.diagram_id ?? null,
+      has_reference_text: Boolean(reference?.text),
+      metrics: (snap.results ?? [])
+        .map((r) => r.metric)
+        .filter((m): m is string => Boolean(m)),
+      calibration_version: snap.calibration_version ?? null,
+      user_id: f.user_id,
+      username: owner?.username ?? "?",
+      rating: f.rating,
+      snapshot: f.snapshot,
+    });
+  }
+  rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return paginate(rows, ctx.url);
+});
+
+route("GET", "/v1/admin/evaluations/{id}", (ctx) => {
+  const denied = requireAdmin(ctx);
+  if (denied) return denied;
+  const e = mockState().evaluations.get(ctx.params[0]);
+  if (!e) return notFound();
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { user_id, ...rest } = e;
+  return json(rest);
 });
 
 export async function handleMock(request: Request): Promise<Response> {

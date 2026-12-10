@@ -90,6 +90,7 @@ export type LoginResponse = S["LoginResponse"];
 export type EvaluationSave = S["EvaluationSave"];
 export type SavedEvaluation = S["SavedEvaluation"];
 export type EvaluationSummary = S["EvaluationSummary"];
+export type AdminEvaluationSummary = S["AdminEvaluationSummary"];
 export type GenerationRename = S["GenerationRename"];
 
 export const ANONYMOUS_SESSION: SessionInfo = { user: null, can_save: false };

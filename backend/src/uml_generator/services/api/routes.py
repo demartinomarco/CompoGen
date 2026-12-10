@@ -17,6 +17,7 @@ from uml_generator.domains.contracts.evaluation import (
     MetricsCatalog,
 )
 from uml_generator.domains.contracts.feedback import (
+    AdminEvaluationSummary,
     AdminGenerationSummary,
     Credentials,
     DatasetInfo,
@@ -54,7 +55,7 @@ from uml_generator.domains.contracts.search import (
     search_path,
 )
 from uml_generator.gateway import data, security, users
-from uml_generator.gateway.models import AuthSession, GenerationRow, User
+from uml_generator.gateway.models import AuthSession, EvaluationRow, GenerationRow, User
 from uml_generator.services.api.deps import (
     Admin,
     GatewayDep,
@@ -491,3 +492,27 @@ def get_admin_generation(generation_id: str, _principal: Admin, gateway: Gateway
         if row is None:
             raise HTTPException(404, "Generation not found.")
         return data.to_record(row)
+
+
+@router.get("/v1/admin/evaluations", response_model=list[AdminEvaluationSummary], responses=_ADMIN,
+            tags=["admin"],
+            summary="All users' saved evaluations plus rated-but-unsaved ones (newest first; "
+                    "total count in X-Total-Count)")
+def list_admin_evaluations(_principal: Admin, gateway: GatewayDep, response: Response,
+                           page: Annotated[int, Query(ge=1)] = 1,
+                           page_size: Annotated[int, Query(ge=1, le=100)] = 20) -> list[AdminEvaluationSummary]:
+    with gateway.session() as db:
+        rows, total = data.list_admin_evaluations(db, page, page_size)
+        response.headers["X-Total-Count"] = str(total)
+        return [data.to_admin_evaluation_summary(r) for r in rows]
+
+
+@router.get("/v1/admin/evaluations/{evaluation_id}", response_model=SavedEvaluation,
+            responses={**_ADMIN, **_E404}, tags=["admin"],
+            summary="Any user's saved evaluation, in full (admin review)")
+def get_admin_evaluation(evaluation_id: str, _principal: Admin, gateway: GatewayDep) -> SavedEvaluation:
+    with gateway.session() as db:
+        row = db.get(EvaluationRow, evaluation_id)
+        if row is None:
+            raise HTTPException(404, "Evaluation not found.")
+        return data.to_saved_evaluation(row)

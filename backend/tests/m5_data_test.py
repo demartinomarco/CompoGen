@@ -289,3 +289,66 @@ def test_admin_generation_get_reopens_any_user_record(client, alice, bob) -> Non
     assert client.get(f"/v1/generations/{saved['id']}", headers=alice).status_code == 404
     assert client.get("/v1/admin/generations/missing", headers=admin).status_code == 404
     assert client.get(f"/v1/admin/generations/{saved['id']}", headers=alice).status_code == 403
+
+
+def save_evaluation(client, headers, report_id: str, **extra) -> dict:
+    response = client.post("/v1/evaluations", json={"report": {"id": report_id, **report(**extra)}},
+                           headers=headers)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_admin_evaluations_union_saved_and_rated_unsaved(client, alice, bob) -> None:
+    from m5_support import admin_headers, report
+
+    admin = admin_headers(client)
+    # An evaluation with reference text, rated by its owner; one saved without feedback;
+    # and one rated but never saved (the snapshot is the full report).
+    with_text = {**report(), "request": {**report()["request"], "reference": {"text": "the reference"}}}
+    rated = client.post("/v1/evaluations", json={"report": {"id": "e-rated", **with_text}}, headers=alice)
+    assert rated.status_code == 201, rated.text
+    rated_id = rated.json()["id"]
+    assert client.post("/v1/feedback", json={"target_type": "evaluation", "target_id": rated_id,
+                                             "rating": "up"}, headers=alice).status_code == 201
+    unrated = save_evaluation(client, bob, "e-unrated")
+    ghost = client.post("/v1/feedback", json={"target_type": "evaluation", "target_id": "e-ghost",
+                                              "rating": "down",
+                                              "snapshot": {"id": "e-ghost", **report()}}, headers=alice)
+    assert ghost.status_code == 201
+
+    response = client.get("/v1/admin/evaluations", headers=admin)
+    assert response.status_code == 200
+    assert response.headers["X-Total-Count"] == "3"
+    by_id = {r["id"]: r for r in response.json()}
+    assert by_id[rated_id]["source"] == "saved"
+    assert by_id[rated_id]["username"] == "alice"
+    assert by_id[rated_id]["rating"] == "up"
+    assert by_id[rated_id]["metrics"] == ["syntax"]
+    assert by_id[rated_id]["has_reference_text"] is True
+    assert by_id[rated_id]["calibration_version"] == "icsa2027"
+    assert by_id[unrated["id"]]["rating"] is None  # saved without feedback: no mark
+    assert "e-ghost" not in by_id  # unsaved rows are keyed by the feedback row id, not the target
+    unsaved = [r for r in response.json() if r["source"] == "feedback"]
+    assert len(unsaved) == 1
+    assert unsaved[0]["username"] == "alice" and unsaved[0]["rating"] == "down"
+    assert unsaved[0]["metrics"] == ["syntax"]
+    assert unsaved[0]["has_reference_text"] is False  # report() has no reference text
+    assert unsaved[0]["snapshot"]["request"]["candidate"]  # the full report rides along
+    # Saved rows carry no snapshot (the full-report endpoint serves them).
+    assert by_id[rated_id]["snapshot"] is None
+
+
+def test_admin_evaluations_access_and_get(client, alice) -> None:
+    from m5_support import admin_headers
+
+    saved = save_evaluation(client, alice, "e-open")
+    admin = admin_headers(client)
+    assert client.get("/v1/admin/evaluations", headers=alice).status_code == 403
+    assert client.get("/v1/admin/evaluations").status_code == 401
+    full = client.get(f"/v1/admin/evaluations/{saved['id']}", headers=admin)
+    assert full.status_code == 200
+    assert full.json()["report"]["request"]["candidate"]
+    assert full.json()["id"] == saved["id"]
+    assert client.get("/v1/admin/evaluations/missing", headers=admin).status_code == 404
+    page = client.get("/v1/admin/evaluations?page=1&page_size=1", headers=admin)
+    assert page.headers["X-Total-Count"] == "1" and len(page.json()) == 1

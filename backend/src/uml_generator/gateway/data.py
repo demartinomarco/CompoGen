@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from uml_generator.domains.capabilities import ModelCatalog
 from uml_generator.domains.contracts.evaluation import EvaluationReport
 from uml_generator.domains.contracts.feedback import (
+    AdminEvaluationSummary,
     AdminGenerationSummary,
     DatasetInfo,
     DatasetItemInfo,
@@ -306,6 +307,91 @@ def list_evaluations(db: Session, user_id: str, query: EvaluationListQuery) -> t
     rows = db.scalars(base.order_by(*order).offset((query.page - 1) * query.page_size)
                       .limit(query.page_size)).all()
     return list(rows), total
+
+
+def list_admin_evaluations(db: Session, page: int, page_size: int) -> tuple[list[Any], int]:
+    """Everything saved **or rated**, across all users, newest first (admin listing).
+
+    Sibling of :func:`list_admin_generations`: the union of every user's saved evaluations (with the
+    owner's rating) and evaluation feedback not linked to any saved row. Unsaved evaluation feedback
+    carries the full report in its ``snapshot`` (what the client sends for an unsaved target), so
+    those rows reopen without an endpoint; saved rows carry their ``report`` for the metric summary
+    and reopen through ``GET /v1/admin/evaluations/{id}``.
+    """
+    saved = (
+        select(
+            literal("saved").label("source"),
+            EvaluationRow.id.label("id"),
+            EvaluationRow.created_at.label("created_at"),
+            EvaluationRow.generation_id.label("generation_id"),
+            EvaluationRow.source_item_id.label("source_item_id"),
+            EvaluationRow.reference_item_id.label("reference_item_id"),
+            EvaluationRow.reference_diagram_id.label("reference_diagram_id"),
+            EvaluationRow.reference_text.isnot(None).label("has_reference_text"),
+            EvaluationRow.calibration_version.label("calibration_version"),
+            EvaluationRow.report.label("report"),
+            cast(literal(None), JSONType).label("snapshot"),
+            EvaluationRow.user_id.label("user_id"),
+            User.username.label("username"),
+            FeedbackRow.rating.label("rating"),
+        )
+        .join(User, User.id == EvaluationRow.user_id)
+        .outerjoin(
+            FeedbackRow,
+            and_(FeedbackRow.evaluation_id == EvaluationRow.id,
+                 FeedbackRow.target_type == FeedbackTargetType.EVALUATION.value),
+        )
+    )
+    unsaved = (
+        select(
+            literal("feedback").label("source"),
+            FeedbackRow.id.label("id"),
+            FeedbackRow.created_at.label("created_at"),
+            literal(None).label("generation_id"),
+            literal(None).label("source_item_id"),
+            literal(None).label("reference_item_id"),
+            literal(None).label("reference_diagram_id"),
+            literal(False).label("has_reference_text"),
+            literal(None).label("calibration_version"),
+            cast(literal(None), JSONType).label("report"),
+            FeedbackRow.snapshot.label("snapshot"),
+            FeedbackRow.user_id.label("user_id"),
+            User.username.label("username"),
+            FeedbackRow.rating.label("rating"),
+        )
+        .join(User, User.id == FeedbackRow.user_id)
+        .where(FeedbackRow.target_type == FeedbackTargetType.EVALUATION.value,
+               FeedbackRow.evaluation_id.is_(None))
+    )
+    sub = union_all(saved, unsaved).subquery()
+    total = db.scalar(select(func.count()).select_from(sub)) or 0
+    rows = db.execute(
+        select(sub).order_by(sub.c.created_at.desc(), sub.c.id.desc())
+        .offset((page - 1) * page_size).limit(page_size)
+    ).all()
+    return list(rows), total
+
+
+def to_admin_evaluation_summary(row: Any) -> AdminEvaluationSummary:
+    if row.source == "saved":
+        results = (row.report or {}).get("results", [])
+        calibration = row.calibration_version
+        has_reference_text = bool(row.has_reference_text)
+    else:  # unsaved: the client sent the full report as the feedback snapshot
+        snap = row.snapshot or {}
+        results = snap.get("results") or []
+        calibration = snap.get("calibration_version")
+        reference = (snap.get("request") or {}).get("reference") or {}
+        has_reference_text = reference.get("text") is not None
+    return AdminEvaluationSummary(
+        source=row.source, id=row.id, created_at=row.created_at,
+        generation_id=row.generation_id, source_item_id=row.source_item_id,
+        reference_item_id=row.reference_item_id, reference_diagram_id=row.reference_diagram_id,
+        has_reference_text=has_reference_text,
+        metrics=[r.get("metric") for r in results if r.get("metric")],
+        calibration_version=calibration, user_id=row.user_id, username=row.username,
+        rating=row.rating, snapshot=row.snapshot if row.source == "feedback" else None,
+    )
 
 
 # --- feedback ---------------------------------------------------------------------------------------
