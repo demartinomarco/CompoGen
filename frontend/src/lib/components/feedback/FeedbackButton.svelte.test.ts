@@ -1,7 +1,8 @@
 /**
  * Feedback buttons: send thumbs up/down, keep the like when the target switches from the
  * unsaved record id to the saved id (the save flow used to drop it), restore a rating from
- * GET /v1/feedback, and stay disabled for anonymous/pending sessions.
+ * GET /v1/feedback, and prompt login (C25) for anonymous/pending sessions instead of
+ * sitting inert.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/svelte";
@@ -25,6 +26,7 @@ vi.mock("svelte-sonner", () => ({ toast: mocks.toast }));
 
 import FeedbackButton from "./FeedbackButton.svelte";
 import { feedbackState } from "$lib/stores/feedback.svelte";
+import { authDialog } from "$lib/stores/auth-dialog.svelte";
 
 function session(over: Partial<SessionInfo> = {}): SessionInfo {
   return {
@@ -63,6 +65,8 @@ beforeEach(() => {
   mocks.post.mockReturnValue(ok({ id: "f-1" }));
   // Reset the module-scoped store (clears the ratings map and the loaded marker).
   void feedbackState.load(null);
+  authDialog.open = false;
+  authDialog.reason = null;
 });
 
 describe("FeedbackButton", () => {
@@ -141,8 +145,9 @@ describe("FeedbackButton", () => {
     );
   });
 
-  it("is disabled for anonymous and pending users", async () => {
-    const { rerender } = render(FeedbackButton, {
+  it("prompts login for anonymous users instead of sitting inert (C25)", async () => {
+    const user = userEvent.setup();
+    render(FeedbackButton, {
       props: {
         session: session({ user: null, can_save: false }),
         targetType: "generation",
@@ -150,14 +155,45 @@ describe("FeedbackButton", () => {
         snapshot: record("rec-1"),
       },
     });
-    expect(up()).toHaveProperty("disabled", true);
-    expect(down()).toHaveProperty("disabled", true);
-    await rerender({
-      session: session({ can_save: false }),
-      targetType: "generation",
-      targetId: null,
-      snapshot: record("rec-1"),
+    expect(up()).not.toHaveProperty("disabled", true);
+    await user.click(up());
+    expect(authDialog.open).toBe(true);
+    expect(authDialog.mode).toBe("login");
+    expect(authDialog.reason).toBe("Log in to give feedback.");
+    expect(down()).not.toHaveProperty("disabled", true);
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it("toasts for logged-in users waiting for authorization (C25)", async () => {
+    const user = userEvent.setup();
+    render(FeedbackButton, {
+      props: {
+        session: session({ can_save: false }),
+        targetType: "generation",
+        targetId: null,
+        snapshot: record("rec-1"),
+      },
+    });
+    expect(up()).not.toHaveProperty("disabled", true);
+    await user.click(down());
+    expect(mocks.toast.info).toHaveBeenCalledWith(
+      "Your account is waiting for authorization by an administrator.",
+    );
+    expect(authDialog.open).toBe(false);
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it("still honors the disabled prop passed by callers", async () => {
+    render(FeedbackButton, {
+      props: {
+        session: session(),
+        targetType: "generation",
+        targetId: null,
+        snapshot: record("rec-1"),
+        disabled: true,
+      },
     });
     expect(up()).toHaveProperty("disabled", true);
+    expect(down()).toHaveProperty("disabled", true);
   });
 });

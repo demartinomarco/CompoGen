@@ -4,14 +4,17 @@
   import type { FeedbackRating, SessionInfo } from "$lib/api/schema";
   import { uniqueId } from "$lib/id";
   import { feedbackState } from "$lib/stores/feedback.svelte";
+  import { authDialog } from "$lib/stores/auth-dialog.svelte";
   import ThumbsUpIcon from "@lucide/svelte/icons/thumbs-up";
   import ThumbsDownIcon from "@lucide/svelte/icons/thumbs-down";
   import { toast } from "svelte-sonner";
 
   /**
-   * Thumbs up / thumbs down on a generation, evaluation or search result (one hit). Only logged-in, authorized
-   * users can send feedback (others see disabled buttons with a tooltip). Saved targets are referenced by
-   * id; unsaved results (and search hits) send a `snapshot`, with the record id or a client id as `target_id`.
+   * Thumbs up / thumbs down on a generation, evaluation or search result (one hit). Only logged-in,
+   * authorized users can send feedback: for everyone else the buttons stay clickable but prompt the
+   * same way Save does — the login dialog for anonymous visitors, an info toast for accounts waiting
+   * for authorization (C25). Saved targets are referenced by id; unsaved results (and search hits)
+   * send a `snapshot`, with the record id or a client id as `target_id`.
    *
    * The pressed state comes from the shared feedback store (loaded from `GET /v1/feedback`), so a like
    * survives reloads, tab switches and — after a save — the switch from the record id to the saved id:
@@ -73,6 +76,20 @@
     return recordId ? feedbackState.ratingFor(recordId) : null;
   });
 
+  /**
+   * Anonymous and pending users cannot send feedback; instead of an inert disabled button
+   * (C25), a click prompts login like Save does, or explains the pending state.
+   */
+  function promptForAccess() {
+    if (!session.user) {
+      authDialog.show("login", "Log in to give feedback.");
+      return;
+    }
+    toast.info(
+      "Your account is waiting for authorization by an administrator.",
+    );
+  }
+
   async function send(rating: FeedbackRating) {
     const id = effectiveId;
     if (!allowed || !id || busy || current === rating) return;
@@ -110,8 +127,8 @@
     class={compact ? "size-6" : "size-7"}
     aria-label="Thumbs up"
     aria-pressed={current === "up"}
-    disabled={disabled || !allowed || !effectiveId || busy}
-    onclick={() => send("up")}
+    disabled={disabled || !effectiveId || busy}
+    onclick={() => (allowed ? send("up") : promptForAccess())}
   >
     <ThumbsUpIcon class={compact ? "size-3.5" : "size-4"} />
   </Button>
@@ -121,8 +138,8 @@
     class={compact ? "size-6" : "size-7"}
     aria-label="Thumbs down"
     aria-pressed={current === "down"}
-    disabled={disabled || !allowed || !effectiveId || busy}
-    onclick={() => send("down")}
+    disabled={disabled || !effectiveId || busy}
+    onclick={() => (allowed ? send("down") : promptForAccess())}
   >
     <ThumbsDownIcon class={compact ? "size-3.5" : "size-4"} />
   </Button>
