@@ -210,6 +210,27 @@ def test_admin_feedback_export_and_datasets(client, alice) -> None:
     assert client.get("/v1/datasets").json() == []  # not seeded in this database
 
 
+def test_admin_feedback_export_target_type_filter(client, alice) -> None:
+    from m5_support import admin_headers
+
+    admin = admin_headers(client)
+    assert client.post("/v1/feedback", json={"target_type": "generation", "target_id": "g-1", "rating": "up",
+                                             "snapshot": {}}, headers=alice).status_code == 201
+    assert client.post("/v1/feedback", json={"target_type": "search", "target_id": "s-1", "rating": "down",
+                                             "snapshot": {"query": "shop"}}, headers=alice).status_code == 201
+    # Default: every row, whatever the target type.
+    assert len(client.get("/v1/admin/feedback", headers=admin).json()) == 2
+    # The filter narrows the export to one target type; X-Total-Count follows.
+    response = client.get("/v1/admin/feedback", params={"target_type": "search"}, headers=admin)
+    assert response.status_code == 200
+    rows = response.json()
+    assert len(rows) == 1 and rows[0]["target_type"] == "search"
+    assert response.headers["X-Total-Count"] == "1"
+    # An unknown target type fails validation rather than silently returning everything.
+    assert client.get("/v1/admin/feedback", params={"target_type": "bogus"},
+                      headers=admin).status_code == 422
+
+
 def test_admin_generations_union_saved_and_rated_unsaved(client, alice, bob) -> None:
     from m5_support import admin_headers
 

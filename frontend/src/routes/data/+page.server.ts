@@ -4,8 +4,11 @@ import type {
   AdminEvaluationSummary,
   AdminGenerationSummary,
   EvaluationSummary,
+  Feedback,
   GenerationSummary,
+  UserPublic,
 } from "$lib/api/schema";
+import type { SearchFeedbackRow } from "$lib/data/open";
 import { errorDetail } from "$lib/api/errors";
 import { gatewayFetch } from "$lib/server/gateway";
 
@@ -25,6 +28,11 @@ export const load: PageServerLoad = async ({
   const size = PAGE_SIZES.includes(sizeParam) ? sizeParam : 20;
   // D6: the evaluations table paginates on its own param, sharing the size.
   const evPage = Math.max(1, Number(url.searchParams.get("evPage")) || 1);
+  // D10: the admin's rated-searches table paginates on its own param too.
+  const searchPage = Math.max(
+    1,
+    Number(url.searchParams.get("searchPage")) || 1,
+  );
   // D8: admins see the union of everyone's saved generations (plus rated but
   // unsaved feedback rows) instead of their own list.
   const isAdmin = Boolean(locals.session.user.is_admin);
@@ -45,6 +53,9 @@ export const load: PageServerLoad = async ({
       adminTotal: 0,
       adminEvaluations: null as AdminEvaluationSummary[] | null,
       adminEvaluationsTotal: 0,
+      searchFeedback: null as SearchFeedbackRow[] | null,
+      searchFeedbackTotal: 0,
+      searchPage,
     };
   }
   const init = { token: locals.token, clientAddress: getClientAddress() };
@@ -60,10 +71,18 @@ export const load: PageServerLoad = async ({
       page: String(evPage),
       page_size: String(size),
     });
-    const [adminResponse, evAdminResponse] = await Promise.all([
-      gatewayFetch(`/v1/admin/generations?${adminQuery}`, init),
-      gatewayFetch(`/v1/admin/evaluations?${evAdminQuery}`, init),
-    ]);
+    const [adminResponse, evAdminResponse, feedbackResponse, usersResponse] =
+      await Promise.all([
+        gatewayFetch(`/v1/admin/generations?${adminQuery}`, init),
+        gatewayFetch(`/v1/admin/evaluations?${evAdminQuery}`, init),
+        // D10: rated searches exist only as feedback rows (search has no saved
+        // items); the username is not part of the row, so join /v1/admin/users.
+        gatewayFetch(
+          `/v1/admin/feedback?target_type=search&page=${searchPage}&page_size=${size}`,
+          init,
+        ),
+        gatewayFetch("/v1/admin/users", init),
+      ]);
     const adminBody = await adminResponse.json().catch(() => null);
     if (!adminResponse.ok)
       error(
@@ -84,6 +103,25 @@ export const load: PageServerLoad = async ({
     const adminEvaluationsTotal = Number(
       evAdminResponse.headers.get("x-total-count") ?? adminEvaluations.length,
     );
+    // The search table is auxiliary: a failing export degrades to an empty
+    // table (like the /manage feedback load) instead of breaking the page.
+    const feedbackBody = feedbackResponse.ok
+      ? ((await feedbackResponse.json().catch(() => [])) as Feedback[])
+      : [];
+    const usersBody = usersResponse.ok
+      ? ((await usersResponse.json().catch(() => [])) as UserPublic[])
+      : [];
+    const usernameById = new Map(usersBody.map((u) => [u.id, u.username]));
+    const searchFeedback: SearchFeedbackRow[] = feedbackBody.map((f) => ({
+      ...f,
+      username: usernameById.get(f.user_id) ?? "?",
+    }));
+    const searchFeedbackTotal = feedbackResponse.ok
+      ? Number(
+          feedbackResponse.headers.get("x-total-count") ??
+            searchFeedback.length,
+        )
+      : 0;
     return {
       pending: false,
       isAdmin: true,
@@ -100,6 +138,9 @@ export const load: PageServerLoad = async ({
       adminTotal,
       adminEvaluations,
       adminEvaluationsTotal,
+      searchFeedback,
+      searchFeedbackTotal,
+      searchPage,
     };
   }
   const query = new URLSearchParams({
@@ -145,5 +186,8 @@ export const load: PageServerLoad = async ({
     adminTotal: 0,
     adminEvaluations: null as AdminEvaluationSummary[] | null,
     adminEvaluationsTotal: 0,
+    searchFeedback: null as SearchFeedbackRow[] | null,
+    searchFeedbackTotal: 0,
+    searchPage,
   };
 };

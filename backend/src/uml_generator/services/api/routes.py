@@ -26,6 +26,7 @@ from uml_generator.domains.contracts.feedback import (
     EvaluationSummary,
     Feedback,
     FeedbackCreate,
+    FeedbackTargetType,
     GenerationListQuery,
     GenerationRename,
     GenerationSave,
@@ -460,12 +461,13 @@ def delete_user(user_id: str, principal: Admin, gateway: GatewayDep) -> None:
 
 
 @router.get("/v1/admin/feedback", response_model=list[Feedback], responses=_ADMIN, tags=["admin"],
-            summary="All feedback (research export; total count in X-Total-Count)")
+            summary="All feedback (research export; optional target_type filter; total count in X-Total-Count)")
 def list_all_feedback(_principal: Admin, gateway: GatewayDep, response: Response,
                       page: Annotated[int, Query(ge=1)] = 1,
-                      page_size: Annotated[int, Query(ge=1, le=500)] = 100) -> list[Feedback]:
+                      page_size: Annotated[int, Query(ge=1, le=500)] = 100,
+                      target_type: Annotated[FeedbackTargetType | None, Query()] = None) -> list[Feedback]:
     with gateway.session() as db:
-        rows, total = data.list_feedback(db, None, page, page_size)
+        rows, total = data.list_feedback(db, None, page, page_size, target_type=target_type)
         response.headers["X-Total-Count"] = str(total)
         return [data.to_feedback(r) for r in rows]
 

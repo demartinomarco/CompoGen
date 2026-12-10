@@ -602,11 +602,16 @@ route("POST", "/v1/admin/users/{id}/password", async (ctx) => {
     if (userId === user.id && token !== ctx.token) state.sessions.delete(token);
   return noContent();
 });
-route(
-  "GET",
-  "/v1/admin/feedback",
-  (ctx) => requireAdmin(ctx) ?? json(mockState().feedback),
-);
+route("GET", "/v1/admin/feedback", (ctx) => {
+  const denied = requireAdmin(ctx);
+  if (denied) return denied;
+  // D10: optional target_type filter, paginated like the backend export.
+  const target = ctx.url.searchParams.get("target_type");
+  const rows = mockState().feedback.filter(
+    (f) => !target || f.target_type === target,
+  );
+  return paginate(rows, ctx.url);
+});
 
 // Everything saved **or rated**, across all users (D4): the union of the saved rows
 // (with the owner's rating) and the generation feedback that is not linked to any

@@ -453,11 +453,17 @@ def to_feedback(row: FeedbackRow) -> Feedback:
                     linked=row.generation_id is not None or row.evaluation_id is not None)
 
 
-def list_feedback(db: Session, user_id: str | None, page: int, page_size: int) -> tuple[list[FeedbackRow], int]:
-    """Feedback of one user, or of everyone when ``user_id`` is None (admin export)."""
+def list_feedback(db: Session, user_id: str | None, page: int, page_size: int,
+                  target_type: str | None = None) -> tuple[list[FeedbackRow], int]:
+    """Feedback of one user, or of everyone when ``user_id`` is None (admin export).
+
+    ``target_type`` optionally narrows the export to one target kind (generation/evaluation/search).
+    """
     base = select(FeedbackRow)
     if user_id is not None:
         base = base.where(FeedbackRow.user_id == user_id)
+    if target_type is not None:
+        base = base.where(FeedbackRow.target_type == target_type)
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
     rows = db.scalars(base.order_by(FeedbackRow.created_at.desc(), FeedbackRow.id.desc())
                       .offset((page - 1) * page_size).limit(page_size)).all()

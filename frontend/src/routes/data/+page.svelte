@@ -12,6 +12,7 @@
   import PaginationBar from "$lib/components/data/PaginationBar.svelte";
   import AdminGenerationsTable from "$lib/components/data/AdminGenerationsTable.svelte";
   import AdminEvaluationsTable from "$lib/components/data/AdminEvaluationsTable.svelte";
+  import AdminSearchTable from "$lib/components/data/AdminSearchTable.svelte";
   import { api, unwrap } from "$lib/api/client";
   import {
     setEvaluateHandoff,
@@ -484,6 +485,24 @@
         label="Saved evaluations pagination"
       />
     {/if}
+  {/if}
+
+  {#if data.isAdmin && !data.pending}
+    <!-- D10: rated searches exist only as feedback rows; View reopens the
+         search in /search's snapshot view (D3). -->
+    <div class="mt-4 flex items-baseline justify-between">
+      <h1 class="text-base font-semibold">Rated searches</h1>
+      <span class="text-xs text-muted-foreground"
+        >{data.searchFeedbackTotal} rated</span
+      >
+    </div>
+    <AdminSearchTable
+      items={data.searchFeedback ?? []}
+      total={data.searchFeedbackTotal}
+      page={data.searchPage}
+      size={data.size}
+      {link}
+    />
   {/if}
 </div>
 

@@ -819,3 +819,65 @@ describe("mock gateway: admin evaluations (D5)", () => {
     expect(unsaved[0].snapshot?.request.candidate).toContain("@startuml");
   });
 });
+
+describe("mock gateway: admin feedback export (D10)", () => {
+  it("filters by target_type and paginates with X-Total-Count", async () => {
+    const admin = await login("admin");
+    const user = await login("user");
+    await req("POST", "/v1/feedback", {
+      token: user,
+      body: {
+        target_type: "generation",
+        target_id: "g-x",
+        rating: "up",
+        snapshot: {},
+      },
+    });
+    await req("POST", "/v1/feedback", {
+      token: user,
+      body: {
+        target_type: "search",
+        target_id: "s-x",
+        rating: "down",
+        snapshot: { query: "shop" },
+      },
+    });
+    await req("POST", "/v1/feedback", {
+      token: user,
+      body: {
+        target_type: "search",
+        target_id: "s-y",
+        rating: "up",
+        snapshot: { query: "library" },
+      },
+    });
+
+    // Default: every row, whatever the target type.
+    const all = await req("GET", "/v1/admin/feedback", { token: admin });
+    expect(all.status).toBe(200);
+    const allRows = (await all.json()) as Array<{ target_type: string }>;
+    expect(allRows).toHaveLength(3);
+    expect(all.headers.get("x-total-count")).toBe("3");
+
+    // The filter narrows the export; the total follows the filtered rows.
+    const searches = await req("GET", "/v1/admin/feedback?target_type=search", {
+      token: admin,
+    });
+    const searchRows = (await searches.json()) as Array<{
+      target_type: string;
+      target_id: string;
+    }>;
+    expect(searchRows).toHaveLength(2);
+    expect(searchRows.every((r) => r.target_type === "search")).toBe(true);
+    expect(searches.headers.get("x-total-count")).toBe("2");
+
+    // Non-admins stay out.
+    expect(
+      (
+        await req("GET", "/v1/admin/feedback?target_type=search", {
+          token: user,
+        })
+      ).status,
+    ).toBe(403);
+  });
+});

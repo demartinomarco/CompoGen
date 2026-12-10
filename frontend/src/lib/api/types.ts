@@ -514,7 +514,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** All feedback (research export; total count in X-Total-Count) */
+        /** All feedback (research export; optional target_type filter; total count in X-Total-Count) */
         get: operations["list_all_feedback_v1_admin_feedback_get"];
         put?: never;
         post?: never;
@@ -4067,6 +4067,7 @@ export interface operations {
             query?: {
                 page?: number;
                 page_size?: number;
+                target_type?: components["schemas"]["FeedbackTargetType"] | null;
             };
             header?: never;
             path?: never;

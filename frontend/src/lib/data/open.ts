@@ -6,11 +6,15 @@
  */
 import type {
   EvaluationReport,
+  Feedback,
   GenerationRecord,
   GenerationRequest,
   SavedEvaluation,
 } from "$lib/api/schema";
 import type { SearchSnapshotHandoff } from "$lib/stores/handoff";
+
+/** A search-feedback row (D10) with the owner's username joined in server-side. */
+export type SearchFeedbackRow = Feedback & { username: string };
 
 /** ISO timestamp → locale date+time for banner labels (falls back to the raw string). */
 export function when(iso: string): string {
