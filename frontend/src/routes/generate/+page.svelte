@@ -35,7 +35,7 @@
 
   // One-shot: seeds the config from storage on the first mount; later mounts
   // (tab switches) keep the live state from the module-scoped store.
-  untrack(() => generateState.init(data.capabilities));
+  untrack(() => generateState.init(data.capabilities, data.metrics));
 
   // D1: a snapshot handoff (Data page "Open", admin review) reopens the saved
   // generation as a finished result — after init(), so the record's config is
@@ -57,6 +57,21 @@
    * textarea, far from the button the user is staring at. */
   const examplesEmpty = $derived(
     violations.some((v) => v.rule === "few_shot_requires_dataset"),
+  );
+  /** Agent metrics that need a reference diagram are selected but none is
+   * set: the violation message rides the disabled Generate button on hover
+   * (like examplesEmpty) instead of a warning inside the config panel. */
+  const missingReferenceMsg = $derived(
+    violations.find((v) => v.rule === "agentic_metric_needs_reference")
+      ?.message,
+  );
+  /** The red list under the spec textarea. The reference-metric guardrail is
+   * kept out of it on purpose: the backend skips those metrics at runtime
+   * instead of rejecting the request, and its reason already rides the
+   * disabled Generate button and the amber note in the config panel — a
+   * third, red, far-away copy would only add noise. */
+  const visibleViolations = $derived(
+    violations.filter((v) => v.rule !== "agentic_metric_needs_reference"),
   );
   const hasResult = $derived(generateState.hasResult());
   const hasLive = $derived(
@@ -161,7 +176,7 @@
   <div class="flex min-w-0 flex-1 flex-col">
     <!-- Toolbar -->
     <div
-      class="@container/toolbar flex flex-wrap items-center gap-2 border-b px-3 py-2 md:px-5 lg:h-12 lg:py-0"
+      class="@container/toolbar flex flex-wrap items-center gap-2 border-b px-3 py-2 md:px-5 lg:min-h-12 lg:py-0"
     >
       <h1 class="mr-2 text-base font-semibold">Generate</h1>
       <div class="order-2 ml-auto flex items-center gap-2 lg:order-3">
@@ -217,6 +232,8 @@
               <Tooltip.Content>
                 At least one dataset must stay selected.
               </Tooltip.Content>
+            {:else if missingReferenceMsg}
+              <Tooltip.Content>{missingReferenceMsg}</Tooltip.Content>
             {/if}
           </Tooltip.Root>
         {/if}
@@ -294,7 +311,7 @@
              the spec textarea and the output card share their top edge. The
              variable parts shrink instead of wrapping into the fixed height. -->
         <div
-          class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-5 lg:h-12 lg:flex-nowrap lg:pt-0"
+          class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-5 lg:min-h-12 lg:flex-nowrap lg:pt-0"
         >
           <Label for="spec" class="text-sm font-medium">Specification</Label>
           <span class="ml-auto min-w-0 truncate text-xs text-muted-foreground"
@@ -316,9 +333,9 @@
             placeholder="Describe the software system to design (free text), or load a random example from a dataset."
             class="min-h-64 flex-1 resize-none text-sm leading-relaxed field-sizing-fixed"
           />
-          {#if violations.length}
+          {#if visibleViolations.length}
             <ul class="mt-2 grid gap-1 text-xs text-destructive" role="alert">
-              {#each violations as v, i (i)}<li>{v.message}</li>{/each}
+              {#each visibleViolations as v, i (i)}<li>{v.message}</li>{/each}
             </ul>
           {/if}
           <!-- G16: the run-summary line ("model · few-shot · GCD …") used to
@@ -336,7 +353,7 @@
         aria-label="Output"
       >
         <div
-          class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-5 lg:h-12 lg:flex-nowrap lg:pt-0"
+          class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-5 lg:min-h-12 lg:flex-nowrap lg:pt-0"
         >
           <span class="text-sm font-medium">Output</span>
           <Badge

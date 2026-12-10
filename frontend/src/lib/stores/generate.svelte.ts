@@ -40,6 +40,7 @@ import type {
   CapabilitiesResponse,
   GenerationRequest,
   ItemDetail,
+  MetricsCatalog,
   SessionInfo,
 } from "$lib/api/schema";
 import { toast } from "svelte-sonner";
@@ -64,6 +65,9 @@ type SnapshotView = {
 class GenerateState {
   /** From GET /v1/capabilities (null while the backend is unavailable). */
   caps: CapabilitiesResponse | null = $state(null);
+  /** From GET /v1/metrics; seeded by `init` for validateConfig's default-suite
+   * check (the agent metrics that need a reference diagram). */
+  metricsCatalog: MetricsCatalog | null = $state(null);
 
   specification = $state("");
   sourceItem = $state<SourceItem>(null);
@@ -169,12 +173,17 @@ class GenerateState {
   /**
    * One-shot seeding on the page's first mount: caps plus the config (from
    * localStorage, falling back to the canonical defaults). Later mounts keep
-   * the live state.
+   * the live state. The metrics catalog rides along: validateConfig needs it
+   * to resolve the default agent metric suite for the reference violation.
    */
-  init(caps: CapabilitiesResponse | null) {
+  init(
+    caps: CapabilitiesResponse | null,
+    metrics: MetricsCatalog | null = null,
+  ) {
     if (this.initialized) return;
     this.initialized = true;
     this.caps = caps;
+    this.metricsCatalog = metrics;
     // D1: while a snapshot view is up, its config (restored above) is the live one;
     // seeding from localStorage would deviate from it and kill the banner on reload.
     if (this.snapshotView) return;
@@ -206,7 +215,9 @@ class GenerateState {
   // -- Derived reads (called from the page's $derived) --
 
   violations() {
-    return this.config ? validateConfig(this.config, this.caps) : [];
+    return this.config
+      ? validateConfig(this.config, this.caps, this.metricsCatalog)
+      : [];
   }
 
   model() {

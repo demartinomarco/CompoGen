@@ -24,6 +24,7 @@
   import { Badge } from "$lib/components/ui/badge/index.js";
   import { Separator } from "$lib/components/ui/separator/index.js";
   import * as Tooltip from "$lib/components/ui/tooltip/index.js";
+  import { modelDisplayName } from "$lib/config/constraints";
   import type { CapabilitiesResponse, MetricsCatalog } from "$lib/api/schema";
 
   let {
@@ -155,7 +156,11 @@
             >Default ({defaultJudge ?? "server"})</Select.Item
           >
           {#each judges as m (m.model_host + m.model)}
-            <Select.Item value={m.model} label={m.name}>{m.name}</Select.Item>
+            <Select.Item value={m.model} label={modelDisplayName(m)}>
+              <span class="min-w-0 truncate" title={m.name}>
+                {modelDisplayName(m)}
+              </span>
+            </Select.Item>
           {/each}
         </Select.Content>
       </Select.Root>
@@ -182,7 +187,11 @@
             Default ({defaultEmbedding ?? "server"})
           </Select.Item>
           {#each embedders as m (m.model_host + m.model)}
-            <Select.Item value={m.model} label={m.name}>{m.name}</Select.Item>
+            <Select.Item value={m.model} label={modelDisplayName(m)}>
+              <span class="min-w-0 truncate" title={m.name}>
+                {modelDisplayName(m)}
+              </span>
+            </Select.Item>
           {/each}
         </Select.Content>
       </Select.Root>

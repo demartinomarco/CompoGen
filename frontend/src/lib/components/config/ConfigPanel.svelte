@@ -63,10 +63,14 @@
   {/if}
 {:else}
   <Sheet.Root bind:open>
+    <!-- w-[92vw]! : the sheet primitive carries its own data-[side=right]:w-3/4
+         (attribute selector = higher specificity), which silently won and made
+         every config sheet 75vw instead of the intended 92vw — at 320px that is
+         240px instead of 294px. Important beats the variant. -->
     <Sheet.Content
       side="right"
       showCloseButton={false}
-      class="w-[92vw] max-w-sm gap-0 p-0"
+      class="w-[92vw]! max-w-sm gap-0 p-0"
     >
       <!-- Two header rows on small screens: title + close, then the actions
            (the built-in absolute close button would collide with them). -->

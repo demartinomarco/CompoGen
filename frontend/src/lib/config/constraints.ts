@@ -11,6 +11,7 @@ import type {
   ConstraintRule,
   DecodingConfig,
   GenerationRequest,
+  MetricsCatalog,
   ModelCapabilities,
   ModelRef,
   PromptingConfig,
@@ -103,6 +104,8 @@ const FALLBACK_REASONS: Record<string, string> = {
   gcd_not_with_agentic: "GCD cannot be combined with agentic mode.",
   agentic_excludes_prompting:
     "Agentic mode turns few-shot, RAG and CoT off: the agent searches the dataset for examples with its tools, and reasons with native thinking between tool calls.",
+  agentic_metric_needs_reference:
+    "Selected agent metrics need a reference diagram — provide one in the agentic section, or deselect them.",
   prompt_format_supported: "The model does not support this prompt format.",
 };
 
@@ -123,6 +126,17 @@ export function findModel(
   model: string,
 ): ModelCapabilities | undefined {
   return caps?.models.find((m) => m.model_host === host && m.model === model);
+}
+
+/**
+ * C24: the label a picker shows for a model — the admin's short ``display_name``
+ * when set, else the catalog ``name``. The canonical id stays the value and the
+ * full name belongs in the row's ``title`` tooltip.
+ */
+export function modelDisplayName(
+  m: Pick<ModelCapabilities, "name" | "display_name">,
+): string {
+  return m.display_name || m.name;
 }
 
 export function isTextOnly(model: ModelCapabilities): boolean {
@@ -360,6 +374,7 @@ export function coerceConfig(
         "prompting.system_prompt",
         true,
         false,
+        systemPromptNote(model, states.system_prompt.rule!),
       );
       p.system_prompt = false;
     }
@@ -381,7 +396,14 @@ export function coerceConfig(
     }
     const gcd = controlStates(config, caps).gcd;
     if (p.gcd && gcd.disabled) {
-      adjust(gcd.rule!, "prompting.gcd", true, false);
+      // A local model without GCD support should not read the rule's
+      // "API models" caveat as if it were about it — name the model's
+      // actual gap and the fallback instead. API models keep the rule text.
+      const note =
+        gcd.rule === "gcd_requires_llamacpp" && model.model_host === "llamacpp"
+          ? "Grammar-constrained decoding is not available for this model — grammar prompting is used instead."
+          : undefined;
+      adjust(gcd.rule!, "prompting.gcd", true, false, note);
       p.gcd = false;
     }
   }
@@ -422,10 +444,56 @@ export function coerceConfig(
   return { config, adjustments };
 }
 
+/**
+ * The system-prompt adjustment note. The generic rule texts describe the rule
+ * in the abstract ("a model that supports system prompts"); the note names the
+ * selected model's actual gap. Phrased per rule so a list of notes does not
+ * repeat one opening ("This model does not support …") on every line.
+ */
+function systemPromptNote(model: ModelCapabilities, rule: string): string {
+  if (rule === "text_only_model")
+    return "Text-only models cannot take a system prompt — it is off.";
+  if (!model.supports_system_prompt)
+    return "This model does not support system prompts — the prompt is off.";
+  return "System prompts need the chat format — the prompt is off.";
+}
+
+/** True when the agent's effective metric selection — the explicit list, or
+ * the default suite when it is unset — contains a metric that needs the
+ * user's reference diagram while none is set. The backend skips such metrics
+ * at runtime (evaluate_diagram reports them in ignored_metrics), so the
+ * workbench treats the state as blocking: the form warns next to the list and
+ * Generate stays disabled until a reference is provided or the metrics are
+ * deselected. The catalog resolves the default suite and needs_reference;
+ * without it, only caps.agent_metrics can answer (explicit ids). */
+export function agenticMetricsMissingReference(
+  config: GenerationConfig,
+  caps: CapabilitiesResponse | null | undefined,
+  metrics?: MetricsCatalog | null,
+): boolean {
+  if (!config.agentic.enabled || config.agentic.reference_diagram) return false;
+  const catalog = metrics?.metrics;
+  const agent = caps?.agent_metrics;
+  // The form only offers the metrics the agent may use, so only those can be
+  // visibly selected; an id outside that set could not be unchecked anyway.
+  const shown = (id: string) => !agent || agent.some((a) => a.id === id);
+  const needsReference = (id: string) =>
+    catalog?.find((m) => m.id === id)?.needs_reference ??
+    agent?.some((a) => a.id === id && a.needs_user_reference) ??
+    false;
+  const selected = (
+    config.agentic.metrics ??
+    catalog?.filter((m) => m.in_default_suite).map((m) => m.id) ??
+    []
+  ).filter(shown);
+  return selected.some(needsReference);
+}
+
 /** Violations the backend would report (used to block the Generate button). */
 export function validateConfig(
   config: GenerationConfig,
   caps: CapabilitiesResponse | null | undefined,
+  metrics?: MetricsCatalog | null,
 ): Violation[] {
   const violations: Violation[] = [];
   if (!caps) return violations;
@@ -459,6 +527,12 @@ export function validateConfig(
   // rule disables Generate (and lists the reason) until one is picked again.
   if (p.few_shot.enabled && p.few_shot.datasets?.length === 0)
     v("few_shot_requires_dataset", "prompting.few_shot.datasets");
+  // A metric that needs a reference is dead weight without one: the backend
+  // skips it at runtime, so Generate stays blocked until the user provides a
+  // reference or deselects. The default suite counts as selected — the form
+  // renders it checked — which is why the catalog is consulted.
+  if (agenticMetricsMissingReference(config, caps, metrics))
+    v("agentic_metric_needs_reference", "agentic.metrics");
   const maxTokens = config.decoding.max_tokens;
   if (
     maxTokens != null &&

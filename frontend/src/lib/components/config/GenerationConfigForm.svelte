@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { slide } from "svelte/transition";
   import * as Select from "$lib/components/ui/select/index.js";
   import * as ToggleGroup from "$lib/components/ui/toggle-group/index.js";
   import * as Tooltip from "$lib/components/ui/tooltip/index.js";
@@ -9,21 +10,26 @@
   import { Checkbox } from "$lib/components/ui/checkbox/index.js";
   import { Separator } from "$lib/components/ui/separator/index.js";
   import * as Alert from "$lib/components/ui/alert/index.js";
+  import { Button } from "$lib/components/ui/button/index.js";
   import ToggleRow from "./ToggleRow.svelte";
+  import ModelInfoPopover from "./ModelInfoPopover.svelte";
   import DatasetChecklist from "./DatasetChecklist.svelte";
   import DatasetItemButton from "$lib/components/items/DatasetItemButton.svelte";
   import BrainIcon from "@lucide/svelte/icons/brain";
   import WrenchIcon from "@lucide/svelte/icons/wrench";
   import InfoIcon from "@lucide/svelte/icons/info";
   import XIcon from "@lucide/svelte/icons/x";
+  import NetworkIcon from "@lucide/svelte/icons/network";
   import {
     agenticThinking,
+    agenticMetricsMissingReference,
     coerceConfig,
     controlStates,
     FEW_SHOT_K_MAX_DEFAULT,
     defaultMaxTokens,
     findModel,
     generationModels,
+    modelDisplayName,
     type GenerationConfig,
   } from "$lib/config/constraints";
   import type {
@@ -59,6 +65,10 @@
   } = $props();
 
   let notes = $state<Adjustment[]>([]);
+  // The adjustments alert can be closed; it returns when the set of
+  // adjustments changes (a new signature means a new note worth showing).
+  let notesDismissed = $state(false);
+  let notesSig = $state("");
 
   /** Inline, dismissable note about the last GCD/CoT mutual-exclusion drop,
    * rendered under the two switches it concerns (Prompt section). */
@@ -85,15 +95,27 @@
       : [],
   );
   const hasAgentReference = $derived(!!config.agentic.reference_diagram);
+  /** The condition validateConfig turns into the agentic_metric_needs_reference
+   * violation (Generate blocked): the effective selection includes a metric
+   * that needs a reference while none is set. Stated by the amber note under
+   * the list and the disabled Generate button's tooltip — deliberately not
+   * by the red list under the spec textarea. */
+  const metricsMissingReference = $derived(
+    agenticMetricsMissingReference(config, caps, metrics),
+  );
   const thinking = $derived(agenticThinking(config, model));
 
-  /** G4: switching agentic mode on turns few-shot, RAG and CoT off (agentic_excludes_prompting);
-   * switching it off again restores what the user had on before. */
-  let stashedPrompting: {
+  /** G4: switching agentic mode on turns few-shot, RAG, CoT and GCD off
+   * (agentic_excludes_prompting / gcd_not_with_agentic); switching it off
+   * again restores what the user had on before — GCD included. The stash is
+   * $state because the Examples section reads it: suspended rows stay
+   * mounted only while they were visible before the suspension. */
+  let stashedPrompting = $state<{
     fewShot: boolean;
     rag: boolean;
     cot: boolean;
-  } | null = null;
+    gcd: boolean;
+  } | null>(null);
 
   function setAgentic(enabled: boolean) {
     if (enabled)
@@ -101,6 +123,7 @@
         fewShot: p.few_shot.enabled,
         rag: p.rag.enabled,
         cot: p.cot.enabled,
+        gcd: p.gcd ?? false,
       };
     const restore = enabled ? null : stashedPrompting;
     update((d) => {
@@ -109,6 +132,7 @@
         d.prompting.few_shot.enabled = restore.fewShot;
         d.prompting.rag.enabled = restore.rag;
         d.prompting.cot.enabled = restore.cot;
+        d.prompting.gcd = restore.gcd;
       }
     });
     if (!enabled) stashedPrompting = null;
@@ -133,13 +157,27 @@
   /** G4: a valid agentic mode replaces the prompting techniques — the whole section is
    * disabled, with the rule's reason. */
   const examplesDisabled = $derived(states.few_shot);
+  /** While agentic runs, the Examples section stays mounted but dimmed: the
+   * controls are suspended, not gone (the stash brings them back with their
+   * values), and keeping the shape stops the section above the agentic
+   * switch from collapsing and dragging that switch upward. */
+  const agenticOn = $derived(config.agentic.enabled);
+
+  /** Retrieval is in effect: on now, or suspended-but-was-on. The coerced-off
+   * config alone would let the suspended rows read a different state than the
+   * one the user left behind, so while agentic runs the stash decides. */
+  const ragActive = $derived(
+    p.rag.enabled || (agenticOn && !!stashedPrompting?.rag),
+  );
 
   /** The checklist's effective value. With random draws `null` means "the source item's
    * own dataset" (all datasets for a free-text specification), so render that dataset
    * checked instead of all — the boxes then say what the backend actually draws from.
-   * The derived list only reaches the config once the user edits. */
+   * The derived list only reaches the config once the user edits. The random reading
+   * keys off ragActive, not the live flags: during agentic suspension few-shot reads
+   * as off, and the raw `null` would re-check datasets the user deselected. */
   const dsValue = $derived(
-    kValue > 0 && !p.rag.enabled && p.few_shot.datasets == null && sourceDataset
+    !ragActive && p.few_shot.datasets == null && sourceDataset
       ? [sourceDataset]
       : p.few_shot.datasets,
   );
@@ -203,14 +241,23 @@
     if (followsDefault)
       result.config.decoding.max_tokens = defaultMaxTokens(result.config, caps);
     config = result.config;
+    // Adjustments that would pile into the top alert are either surfaced
+    // inline where they happen (GCD/CoT) or already communicated by the
+    // controls themselves: the agentic suspension dims the Examples section
+    // in place and the expansion under the switch states the rule, so the
+    // alert would only add distance and push the clicked switch downward.
     notes = result.adjustments.filter(
       (a) =>
         a.rule !== "few_shot_selection_follows_rag" &&
-        a.rule !== "gcd_not_with_cot",
+        a.rule !== "gcd_not_with_cot" &&
+        a.rule !== "agentic_excludes_prompting" &&
+        a.rule !== "gcd_not_with_agentic",
     );
-    // The GCD/CoT conflict reads as an inline note under the switches instead
-    // of the top alert: the alert sat far from the rows that caused it and
-    // pushed the controls the user is looking at downward.
+    const sig = notes.map((n) => `${n.rule}:${n.message}`).join("\n");
+    if (sig !== notesSig) {
+      notesSig = sig;
+      notesDismissed = false;
+    }
     if (result.adjustments.some((a) => a.rule === "gcd_not_with_cot"))
       conflictNote =
         "Grammar-constrained decoding is off: it cannot be combined with chain of thought.";
@@ -237,7 +284,10 @@
 
 <div class="grid gap-4 text-sm">
   <section class="grid gap-2">
-    <Label for="cfg-model">Model</Label>
+    <div class="flex items-center justify-between gap-2">
+      <Label for="cfg-model">Model</Label>
+      <ModelInfoPopover {model} />
+    </div>
     <Select.Root
       type="single"
       value="{config.model.host}::{config.model.model}"
@@ -245,7 +295,9 @@
     >
       <Select.Trigger id="cfg-model" class="w-full">
         <span class="truncate"
-          >{model?.name ?? (config.model.model || "Select a model")}</span
+          >{model
+            ? modelDisplayName(model)
+            : config.model.model || "Select a model"}</span
         >
       </Select.Trigger>
       <Select.Content>
@@ -269,17 +321,21 @@
             {#each models.filter((m) => m.group === group) as m (m.model_host + m.model)}
               <Select.Item
                 value="{m.model_host}::{m.model}"
-                label={m.name}
+                label={modelDisplayName(m)}
                 disabled={!m.available}
               >
                 <!-- C10: compact row — full name on hover (title), compact
                      capability icons (brain = thinking, wrench = tools).
+                     C24: the row shows the admin's display name when set; the
+                     tooltip always carries the canonical catalog name.
                      Offline rows are dimmed by the item wrapper (disabled)
                      and get a dot; "capabilities not verified" is catalog
                      metadata for most entries, so it lives on the detail
                      line under the trigger, not on every row. -->
                 <span class="flex w-full items-center justify-between gap-2">
-                  <span class="min-w-0 truncate" title={m.name}>{m.name}</span>
+                  <span class="min-w-0 truncate" title={m.name}
+                    >{modelDisplayName(m)}</span
+                  >
                   {#if !m.available}
                     <span
                       class="size-1.5 shrink-0 rounded-full bg-muted-foreground/60"
@@ -308,21 +364,9 @@
         {/each}
       </Select.Content>
     </Select.Root>
-    {#if model}
-      <p class="text-xs text-muted-foreground">
-        {model.model_host} · {model.location}
-        {#if model.context_size}
-          · {Math.round(model.context_size / 1024)}k context{/if}
-        {#if model.unverified}
-          · capabilities not verified{/if}
-      </p>
-      {#if model.notes}<p class="text-xs text-muted-foreground">
-          {model.notes}
-        </p>{/if}
-    {/if}
   </section>
 
-  {#if notes.length}
+  {#if notes.length && !notesDismissed}
     <Alert.Root class="py-2">
       <Alert.Title class="text-xs">Adjusted automatically</Alert.Title>
       <Alert.Description class="text-xs">
@@ -330,6 +374,17 @@
           {#each notes as note, i (i)}<li>{note.message}</li>{/each}
         </ul>
       </Alert.Description>
+      <Alert.Action>
+        <Button
+          variant="ghost"
+          size="icon"
+          class="text-muted-foreground hover:text-foreground size-6"
+          aria-label="Dismiss the adjustments note"
+          onclick={() => (notesDismissed = true)}
+        >
+          <XIcon class="size-3.5" />
+        </Button>
+      </Alert.Action>
     </Alert.Root>
   {/if}
 
@@ -455,8 +510,14 @@
       </Tooltip.Root>
     </div>
     {#if runInfo && (runInfo.examples.length || runInfo.excludedItemIds.length) && (p.few_shot.enabled || p.rag.enabled || config.agentic.enabled)}
-      <!-- From the last run (G2): examples actually used and examples excluded by the leak filter. -->
-      <div class="grid gap-1 rounded-md border bg-muted/40 px-2.5 py-2 text-xs">
+      <!-- From the last run (G2): examples actually used and examples excluded by the leak filter.
+           While agentic suspends the section the card dims and its item references go inert,
+           like every other control here — the information stays, the interaction pauses. -->
+      <div
+        class="grid gap-1 rounded-md border bg-muted/40 px-2.5 py-2 text-xs {agenticOn
+          ? 'opacity-50'
+          : ''}"
+      >
         <span class="font-medium">From the last generation</span>
         {#if runInfo.examples.length}
           {@const selectors = [
@@ -479,6 +540,7 @@
                 label={e.score != null
                   ? `${e.item_id} (${e.score})`
                   : e.item_id}
+                disabled={agenticOn}
               />
             {/each}
           </span>
@@ -487,7 +549,7 @@
           <span class="flex flex-wrap items-baseline gap-x-1.5">
             <span class="text-muted-foreground">Excluded from examples:</span>
             {#each runInfo.excludedItemIds as id (id)}
-              <DatasetItemButton itemId={id} />
+              <DatasetItemButton itemId={id} disabled={agenticOn} />
             {/each}
           </span>
         {/if}
@@ -528,10 +590,13 @@
         state={examplesDisabled}
         onchange={setRag}
       />
-      {#if p.rag.enabled}
+      {#if ragActive}
         <!-- The description line above already names lexical/semantic; a
-           separate hint line would only restate it. -->
-        <div class="flex items-center justify-between gap-2">
+           separate hint line would only restate it. While agentic suspends
+           the section the row stays mounted (disabled) — but only when it
+           was visible before, so toggling agentic never adds or removes
+           rows in either starting state. -->
+        <div transition:slide class="flex items-center justify-between gap-2">
           <span class="text-xs font-medium">Match</span>
           <!-- Fixed-width group with flex-1 segments: lexical and semantic
                read as one balanced pair, like the segmented rows elsewhere. -->
@@ -561,20 +626,25 @@
           </ToggleGroup.Root>
         </div>
       {/if}
-      {#if kValue > 0 && datasets.length}
-        <DatasetChecklist
-          id="cfg-examples-ds"
-          {datasets}
-          value={dsValue}
-          disabled={examplesDisabled.disabled}
-          onchange={(v) =>
-            update((d) => {
-              // Random cannot express "all datasets" as null (null is the item's
-              // own dataset there), so Select all writes the explicit full list.
-              d.prompting.few_shot.datasets =
-                v === null && !p.rag.enabled ? datasets.map((x) => x.name) : v;
-            })}
-        />
+      {#if (kValue > 0 || (agenticOn && stashedPrompting?.fewShot)) && datasets.length}
+        <div transition:slide>
+          <DatasetChecklist
+            id="cfg-examples-ds"
+            {datasets}
+            value={dsValue}
+            disabled={examplesDisabled.disabled}
+            onchange={(v) =>
+              update((d) => {
+                // Random cannot express "all datasets" as null (null is the
+                // item's own dataset there), so Select all writes the
+                // explicit full list.
+                d.prompting.few_shot.datasets =
+                  v === null && !p.rag.enabled
+                    ? datasets.map((x) => x.name)
+                    : v;
+              })}
+          />
+        </div>
       {/if}
     </div>
   </section>
@@ -595,7 +665,7 @@
       onchange={setAgentic}
     />
     {#if config.agentic.enabled}
-      <div class="grid gap-2 pb-2 pl-1">
+      <div transition:slide class="grid gap-2 pb-2 pl-1">
         <!-- G5: thinking is implicit in the agent loop (it alternates reasoning and tool
              calls); it is not the CoT switch, so it is shown here, not toggled. -->
         <div
@@ -610,8 +680,9 @@
               No thinking: this model has no native thinking, the agent only
               calls tools.
             {/if}
-            Few-shot, RAG and chain of thought are off: the agent looks up examples
-            itself with its search tools.
+            Few-shot, RAG, chain of thought and grammar-constrained decoding are off
+            while the agent runs: it looks up examples itself with its search tools.
+            Your previous settings return when you turn agentic off.
           </span>
         </div>
         <div class="flex items-center justify-between text-xs">
@@ -675,6 +746,16 @@
         {#if metrics}
           <span class="mt-1 text-xs font-medium">Metrics the agent may use</span
           >
+          {#if agentMetrics.some((m) => m.needs_reference)}
+            <!-- Legend for the icon on the metrics below: its own muted row
+                 above the checkboxes, so the metric names stay short. -->
+            <span
+              class="flex items-center gap-1.5 text-xs text-muted-foreground"
+            >
+              <NetworkIcon class="size-4 shrink-0" aria-hidden="true" />
+              Needs a reference diagram
+            </span>
+          {/if}
           {#each agentMetrics as metric (metric.id)}
             <div class="flex items-center gap-2">
               <Checkbox
@@ -696,18 +777,35 @@
               />
               <Label
                 for="cfg-agent-metric-{metric.id}"
-                class="text-xs font-normal"
+                class="flex flex-1 items-center gap-1 text-xs font-normal"
                 title={metric.needs_reference && !hasAgentReference
                   ? "Available when you provide a reference diagram."
                   : undefined}
-                >{metric.name}{#if metric.needs_reference}<span
-                    class="text-muted-foreground"
-                  >
-                    (needs reference)</span
+                >{metric.name}{#if metric.needs_reference}
+                  <!-- Icon instead of the old "(needs reference)" prose; the
+                       legend row above and the sr-only text carry the meaning.
+                       ml-auto parks it at the row's right end, so the icons
+                       form one scannable column instead of a ragged edge. -->
+                  <NetworkIcon
+                    class="ml-auto size-4 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <span class="sr-only">
+                    (needs a reference diagram)</span
                   >{/if}</Label
               >
             </div>
           {/each}
+          {#if metricsMissingReference}
+            <!-- The blocking counterpart of the icons: the backend would skip
+                 these metrics (ignored_metrics in evaluate_diagram), so
+                 Generate stays disabled — the fix is stated here, next to the
+                 list it concerns, in the warning colour. -->
+            <p class="text-xs text-amber-700 dark:text-amber-400">
+              Some selected metrics need a reference diagram: add one above, or
+              deselect them.
+            </p>
+          {/if}
         {/if}
       </div>
     {/if}

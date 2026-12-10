@@ -108,7 +108,7 @@
 <div class="flex min-h-0 flex-1">
   <div class="flex min-w-0 flex-1 flex-col">
     <div
-      class="@container/toolbar flex flex-wrap items-center gap-2 border-b px-3 py-2 md:px-5 lg:h-12 lg:py-0"
+      class="@container/toolbar flex flex-wrap items-center gap-2 border-b px-3 py-2 md:px-5 lg:min-h-12 lg:py-0"
     >
       <h1 class="mr-2 text-base font-semibold">Evaluate</h1>
       <div class="order-2 ml-auto flex items-center gap-2 lg:order-3">
@@ -200,7 +200,7 @@
              the specification and report content share their top edge. The
              Diagrams pane header arrives with C12. -->
         <div
-          class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-4 xl:h-12 xl:flex-nowrap xl:pt-0"
+          class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-4 xl:min-h-12 xl:flex-nowrap xl:pt-0"
         >
           <Label for="eval-spec" class="text-sm font-medium"
             >Specification</Label
@@ -226,7 +226,7 @@
              reference controls live on the row below the generated card, in
              both states, so the add button never jumps position. -->
         <div
-          class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-4 xl:h-12 xl:flex-nowrap xl:pt-0"
+          class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-4 xl:min-h-12 xl:flex-nowrap xl:pt-0"
         >
           <span class="text-sm font-medium">Diagrams</span>
         </div>
@@ -334,7 +334,7 @@
       <!-- 3. Report -->
       <section class="flex min-h-[40dvh] min-w-0 flex-col" aria-label="Report">
         <div
-          class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-4 xl:h-12 xl:flex-nowrap xl:pt-0"
+          class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-4 xl:min-h-12 xl:flex-nowrap xl:pt-0"
         >
           <span class="text-sm font-medium">Report</span>
           {#if stale}<Badge variant="outline">inputs changed</Badge>{/if}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import capabilitiesFixture from "$lib/server/mock/fixtures/capabilities.json";
-import type { CapabilitiesResponse } from "$lib/api/schema";
+import metricsFixture from "$lib/server/mock/fixtures/metrics.json";
+import type { CapabilitiesResponse, MetricsCatalog } from "$lib/api/schema";
 import {
   agenticThinking,
   coerceConfig,
@@ -31,6 +32,7 @@ const caps: CapabilitiesResponse = {
       embedding: false,
       available: true,
       unverified: false,
+      visible: true,
     },
     {
       location: "remote",
@@ -46,6 +48,26 @@ const caps: CapabilitiesResponse = {
       embedding: false,
       available: true,
       unverified: true,
+      visible: true,
+    },
+    {
+      // A local chat model without system-prompt and GCD support (the
+      // muse-glimmer shape): the adjustment notes must name these gaps
+      // instead of the generic rule texts.
+      location: "local",
+      model_host: "llamacpp",
+      group: "muse",
+      name: "Muse Glimmer 30B (Q8)",
+      model: "muse-glimmer-30b",
+      supports_system_prompt: false,
+      supports_thinking: true,
+      supports_tools: true,
+      supports_gcd: false,
+      prompt_formats: ["chat", "text"],
+      embedding: false,
+      available: true,
+      unverified: false,
+      visible: true,
     },
   ],
 };
@@ -169,6 +191,37 @@ describe("coerceConfig", () => {
     expect(out.prompting.cot.enabled).toBe(true);
     expect(out.prompting.gcd).toBe(false);
     expect(adjustments.map((a) => a.rule)).toEqual(["gcd_not_with_cot"]);
+  });
+
+  it("adjustment notes name the model's actual gaps (local, no sys prompt / no GCD)", () => {
+    const { config: out, adjustments } = coerceConfig(
+      config((c) => {
+        c.prompting.system_prompt = true;
+        c.prompting.gcd = true;
+      }, "muse-glimmer-30b"),
+      caps,
+    );
+    const sys = adjustments.find((a) => a.field === "prompting.system_prompt");
+    const gcd = adjustments.find((a) => a.field === "prompting.gcd");
+    expect(sys?.message).toBe(
+      "This model does not support system prompts — the prompt is off.",
+    );
+    expect(gcd?.message).toBe(
+      "Grammar-constrained decoding is not available for this model — grammar prompting is used instead.",
+    );
+    expect(out.prompting.system_prompt).toBeFalsy();
+    expect(out.prompting.gcd).toBe(false);
+  });
+
+  it("API models keep the GCD rule text (the API caveat applies to them)", () => {
+    const { adjustments } = coerceConfig(
+      config((c) => (c.prompting.gcd = true), "gemini-x"),
+      caps,
+    );
+    const gcd = adjustments.find((a) => a.field === "prompting.gcd");
+    expect(gcd?.message).toBe(
+      caps.rules.find((r) => r.id === "gcd_requires_llamacpp")!.description,
+    );
   });
 
   it("migrates RAG alone (few-shot off) to similar, CoT included (no adjustment)", () => {
@@ -372,6 +425,90 @@ describe("validateConfig", () => {
         caps,
       )[0].rule,
     ).toBe("model_known");
+  });
+});
+
+describe("agent metrics that need a reference", () => {
+  const catalog = metricsFixture as unknown as MetricsCatalog;
+  const has = (rules: string[]) =>
+    expect(rules).toContain("agentic_metric_needs_reference");
+
+  it("blocks Generate when an explicitly selected metric needs a reference", () => {
+    const violations = validateConfig(
+      config((c) => {
+        c.agentic.enabled = true;
+        c.agentic.metrics = ["embedding_reference"];
+      }),
+      caps,
+      catalog,
+    );
+    has(violations.map((v) => v.rule));
+  });
+
+  it("clears once the reference diagram is provided", () => {
+    const violations = validateConfig(
+      config((c) => {
+        c.agentic.enabled = true;
+        c.agentic.metrics = ["embedding_reference"];
+        c.agentic.reference_diagram = "@startuml A -> B @enduml";
+      }),
+      caps,
+      catalog,
+    );
+    expect(violations.map((v) => v.rule)).not.toContain(
+      "agentic_metric_needs_reference",
+    );
+  });
+
+  it("counts the default suite, which the form renders checked", () => {
+    // metrics stays null: embedding_reference, llm_judge_reference and
+    // graph_similarity are in_default_suite and need a reference.
+    const violations = validateConfig(
+      config((c) => (c.agentic.enabled = true)),
+      caps,
+      catalog,
+    );
+    has(violations.map((v) => v.rule));
+  });
+
+  it("stays clear when the selection avoids the dead metrics", () => {
+    const violations = validateConfig(
+      config((c) => {
+        c.agentic.enabled = true;
+        c.agentic.metrics = ["syntax", "heuristics"];
+      }),
+      caps,
+      catalog,
+    );
+    expect(violations.map((v) => v.rule)).not.toContain(
+      "agentic_metric_needs_reference",
+    );
+  });
+
+  it("ignores the selection when agentic mode is off", () => {
+    const violations = validateConfig(
+      config((c) => {
+        c.agentic.metrics = ["embedding_reference"];
+      }),
+      caps,
+      catalog,
+    );
+    expect(violations.map((v) => v.rule)).not.toContain(
+      "agentic_metric_needs_reference",
+    );
+  });
+
+  it("resolves needs_reference from agent_metrics without the catalog", () => {
+    // codebleu needs a reference per caps.agent_metrics; without the catalog
+    // the explicit list alone still answers the question.
+    const violations = validateConfig(
+      config((c) => {
+        c.agentic.enabled = true;
+        c.agentic.metrics = ["codebleu"];
+      }),
+      caps,
+    );
+    has(violations.map((v) => v.rule));
   });
 });
 
