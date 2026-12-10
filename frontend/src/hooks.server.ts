@@ -16,10 +16,19 @@ const SAFE_METHODS = ["GET", "HEAD", "OPTIONS"];
 export const handle: Handle = async ({ event, resolve }) => {
   // CSRF defense in depth for the JSON BFF routes (SvelteKit's checkOrigin only covers form
   // content types; the session cookie is SameSite=Lax). Needs ORIGIN behind a reverse proxy.
+  //
+  // `event.url.origin` comes from the ORIGIN env (adapter-node), which is the canonical public
+  // URL behind a proxy but a single fixed value — opening the plain local run via 127.0.0.1 or
+  // a LAN address would then never match the browser's own Origin. Accept the origin implied by
+  // the request's Host header too: a browser never lets a cross-site request carry a Host the
+  // attacker doesn't control, so Host-matching is still a same-origin request, not a bypass.
   const origin = event.request.headers.get("origin");
+  const host = event.request.headers.get("host");
+  const hostOrigin = host ? `${event.url.protocol}//${host}` : null;
   if (
     origin &&
     origin !== event.url.origin &&
+    origin !== hostOrigin &&
     event.url.pathname.startsWith("/api/") &&
     !SAFE_METHODS.includes(event.request.method)
   ) {
