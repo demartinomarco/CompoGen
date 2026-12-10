@@ -9,6 +9,7 @@
   import ItemViewerDialog from "$lib/components/items/ItemViewerDialog.svelte";
   import MetricReport from "$lib/components/evaluation/MetricReport.svelte";
   import FeedbackButton from "$lib/components/feedback/FeedbackButton.svelte";
+  import PaginationBar from "$lib/components/data/PaginationBar.svelte";
   import { api, unwrap } from "$lib/api/client";
   import { setEvaluateHandoff } from "$lib/stores/handoff";
   import type {
@@ -27,10 +28,6 @@
   import { toast } from "svelte-sonner";
 
   let { data } = $props();
-
-  const totalPages = $derived(
-    Math.max(1, Math.ceil(data.total / data.pageSize)),
-  );
 
   let viewerOpen = $state(false);
   let viewerRecord = $state<GenerationRecord | null>(null);
@@ -180,7 +177,7 @@
 {/snippet}
 
 <div
-  class="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 px-3 py-4 md:px-6"
+  class="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 px-3 py-4 md:px-6"
 >
   <div class="flex items-baseline justify-between">
     <h1 class="text-base font-semibold">My saved generations</h1>
@@ -240,10 +237,12 @@
               <Table.Cell class="hidden font-mono text-xs md:table-cell"
                 >{item.model}</Table.Cell
               >
-              <Table.Cell class="hidden font-mono text-xs lg:table-cell"
+              <Table.Cell
+                class="hidden max-w-48 truncate font-mono text-xs lg:table-cell"
+                title={item.source_item_id ?? undefined}
                 >{item.source_item_id ?? "–"}</Table.Cell
               >
-              <Table.Cell class="text-xs whitespace-nowrap"
+              <Table.Cell class="text-xs"
                 >{new Date(item.created_at).toLocaleString()}</Table.Cell
               >
               <Table.Cell>
@@ -302,30 +301,14 @@
         </Table.Body>
       </Table.Root>
     </div>
-    {#if totalPages > 1}
-      <nav
-        class="flex items-center justify-center gap-2"
-        aria-label="Pagination"
-      >
-        <Button
-          variant="outline"
-          size="sm"
-          href={link({ page: data.page - 1 })}
-          disabled={data.page <= 1}
-        >
-          Previous
-        </Button>
-        <span class="text-sm tabular-nums">{data.page} / {totalPages}</span>
-        <Button
-          variant="outline"
-          size="sm"
-          href={link({ page: data.page + 1 })}
-          disabled={data.page >= totalPages}
-        >
-          Next
-        </Button>
-      </nav>
-    {/if}
+    <PaginationBar
+      page={data.page}
+      size={data.size}
+      total={data.total}
+      pageParam="page"
+      {link}
+      label="Saved generations pagination"
+    />
   {/if}
 
   <div class="mt-4 flex items-baseline justify-between">
@@ -355,7 +338,7 @@
           <Table.Body>
             {#each data.evaluations as item (item.id)}
               <Table.Row>
-                <Table.Cell class="text-xs whitespace-nowrap"
+                <Table.Cell class="text-xs"
                   >{new Date(item.created_at).toLocaleString()}</Table.Cell
                 >
                 <Table.Cell
@@ -363,7 +346,9 @@
                   title={item.metrics?.join(", ")}
                   >{item.metrics?.join(", ") || "–"}</Table.Cell
                 >
-                <Table.Cell class="hidden font-mono text-xs lg:table-cell"
+                <Table.Cell
+                  class="hidden max-w-48 truncate font-mono text-xs lg:table-cell"
+                  title={item.source_item_id ?? undefined}
                   >{item.source_item_id ?? "–"}</Table.Cell
                 >
                 <Table.Cell>
@@ -402,12 +387,14 @@
           </Table.Body>
         </Table.Root>
       </div>
-      {#if data.evaluationsTotal > data.evaluations.length}
-        <p class="text-xs text-muted-foreground">
-          Showing the latest {data.evaluations.length} of
-          {data.evaluationsTotal} saved evaluations.
-        </p>
-      {/if}
+      <PaginationBar
+        page={data.evPage}
+        size={data.size}
+        total={data.evaluationsTotal}
+        pageParam="evPage"
+        {link}
+        label="Saved evaluations pagination"
+      />
     {/if}
   {/if}
 </div>

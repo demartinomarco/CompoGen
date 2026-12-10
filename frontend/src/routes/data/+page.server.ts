@@ -4,7 +4,8 @@ import type { EvaluationSummary, GenerationSummary } from "$lib/api/schema";
 import { errorDetail } from "$lib/api/errors";
 import { gatewayFetch } from "$lib/server/gateway";
 
-const PAGE_SIZE = 20;
+/** D6: the page-size select offers these; anything else falls back to 20. */
+const PAGE_SIZES = [10, 20, 50];
 
 export const load: PageServerLoad = async ({
   locals,
@@ -15,6 +16,10 @@ export const load: PageServerLoad = async ({
   const sort = url.searchParams.get("sort") === "title" ? "title" : "date";
   const order = url.searchParams.get("order") === "asc" ? "asc" : "desc";
   const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
+  const sizeParam = Number(url.searchParams.get("size"));
+  const size = PAGE_SIZES.includes(sizeParam) ? sizeParam : 20;
+  // D6: the evaluations table paginates on its own param, sharing the size.
+  const evPage = Math.max(1, Number(url.searchParams.get("evPage")) || 1);
   if (!locals.session.can_save) {
     return {
       pending: true,
@@ -23,25 +28,26 @@ export const load: PageServerLoad = async ({
       sort,
       order,
       page,
-      pageSize: PAGE_SIZE,
+      size,
       evaluations: [] as EvaluationSummary[],
       evaluationsTotal: 0,
+      evPage,
     };
   }
   const query = new URLSearchParams({
     sort,
     order,
     page: String(page),
-    page_size: String(PAGE_SIZE),
+    page_size: String(size),
   });
   const [response, evaluationsResponse] = await Promise.all([
     gatewayFetch(`/v1/generations?${query}`, {
       token: locals.token,
       clientAddress: getClientAddress(),
     }),
-    // Saved evaluations had no listing anywhere before: the Data page shows them next to
-    // the generations (newest first, one page — older ones stay reachable by id).
-    gatewayFetch(`/v1/evaluations?page=1&page_size=${PAGE_SIZE}`, {
+    // Saved evaluations had no listing anywhere before: the Data page shows them
+    // next to the generations (D6: paginated like the generations, newest first).
+    gatewayFetch(`/v1/evaluations?page=${evPage}&page_size=${size}`, {
       token: locals.token,
       clientAddress: getClientAddress(),
     }),
@@ -68,8 +74,9 @@ export const load: PageServerLoad = async ({
     sort,
     order,
     page,
-    pageSize: PAGE_SIZE,
+    size,
     evaluations,
     evaluationsTotal,
+    evPage,
   };
 };
