@@ -308,10 +308,10 @@
           class="bg-popover sticky top-0 z-10 flex items-center gap-3 border-b px-2 py-1 text-xs text-muted-foreground"
         >
           <span class="flex items-center gap-1">
-            <BrainIcon class="size-3.5" /> thinking
+            <BrainIcon class="size-4" /> thinking
           </span>
           <span class="flex items-center gap-1">
-            <WrenchIcon class="size-3.5" /> tools
+            <WrenchIcon class="size-4" /> tools
           </span>
         </div>
         {#each groups as group (group)}
@@ -347,12 +347,12 @@
                     >
                       {#if m.supports_thinking}
                         <span title="Supports thinking">
-                          <BrainIcon class="size-3.5" />
+                          <BrainIcon class="size-4" />
                         </span>
                       {/if}
                       {#if m.supports_tools}
                         <span title="Supports tools">
-                          <WrenchIcon class="size-3.5" />
+                          <WrenchIcon class="size-4" />
                         </span>
                       {/if}
                     </span>
@@ -473,7 +473,7 @@
           aria-label="Dismiss the mutual-exclusion note"
           onclick={() => (conflictNote = null)}
         >
-          <XIcon class="size-3" />
+          <XIcon class="size-4" />
         </button>
       </div>
     {/if}
@@ -499,7 +499,7 @@
               class="text-muted-foreground/70 hover:text-foreground"
               aria-label="About Examples"
             >
-              <InfoIcon class="size-3.5" />
+              <InfoIcon class="size-4" />
             </button>
           {/snippet}
         </Tooltip.Trigger>
@@ -672,7 +672,7 @@
           class="flex items-start gap-1.5 text-xs text-muted-foreground"
           data-testid="agent-thinking"
         >
-          <BrainIcon class="mt-0.5 size-3.5 shrink-0" />
+          <BrainIcon class="size-4 shrink-0" />
           <span>
             {#if thinking}
               The agent thinks between tool calls (native thinking).

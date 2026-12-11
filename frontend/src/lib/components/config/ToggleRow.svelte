@@ -40,7 +40,7 @@
               class="text-muted-foreground hover:text-foreground"
               aria-label="Why is {label} disabled?"
             >
-              <InfoIcon class="size-3.5" />
+              <InfoIcon class="size-4" />
             </button>
           {/snippet}
         </Tooltip.Trigger>
@@ -56,7 +56,7 @@
               class="text-muted-foreground/70 hover:text-foreground"
               aria-label="About {label}"
             >
-              <InfoIcon class="size-3.5" />
+              <InfoIcon class="size-4" />
             </button>
           {/snippet}
         </Tooltip.Trigger>
