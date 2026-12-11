@@ -102,6 +102,22 @@
       : [],
   );
   const hasAgentReference = $derived(!!config.agentic.reference_diagram);
+  /** G20: the effective metric selection — the explicit list, or the default
+   * suite without the reference-needing metrics (they are opt-in). */
+  const selectedAgentMetrics = $derived(
+    config.agentic.metrics ??
+      agentMetrics
+        .filter((m) => m.in_default_suite && !m.needs_reference)
+        .map((m) => m.id),
+  );
+  /** G20: the reference textarea appears only while the selection includes at
+   * least one metric that needs it. Hiding is non-destructive: the text stays
+   * in `agentic.reference_diagram` and reappears when one is re-enabled. */
+  const agentReferenceWanted = $derived(
+    selectedAgentMetrics.some((id) =>
+      agentMetrics.some((m) => m.id === id && m.needs_reference),
+    ),
+  );
   /** The condition validateConfig turns into the agentic_metric_needs_reference
    * violation (Generate blocked): the effective selection includes a metric
    * that needs a reference while none is set. Stated by the amber note under
@@ -748,24 +764,6 @@
             >
           </div>
         {/each}
-        <Label for="cfg-agent-reference" class="mt-1 text-xs font-medium"
-          >Reference diagram (for the agent, optional)</Label
-        >
-        <Textarea
-          id="cfg-agent-reference"
-          class="min-h-16 font-mono text-xs"
-          maxlength={50000}
-          placeholder="@startuml ... @enduml"
-          value={config.agentic.reference_diagram ?? ""}
-          oninput={(e: Event) => {
-            const v = (e.currentTarget as HTMLTextAreaElement).value;
-            update((d) => (d.agentic.reference_diagram = v.trim() ? v : null));
-          }}
-        />
-        <span class="text-xs text-muted-foreground"
-          >Reference-based metrics compare only against this diagram, never
-          against dataset diagrams.</span
-        >
         {#if metrics}
           <span class="mt-1 text-xs font-medium">Metrics the agent may use</span
           >
@@ -783,15 +781,13 @@
             <div class="flex items-center gap-2">
               <Checkbox
                 id="cfg-agent-metric-{metric.id}"
-                checked={config.agentic.metrics
-                  ? config.agentic.metrics.includes(metric.id)
-                  : metric.in_default_suite}
+                checked={selectedAgentMetrics.includes(metric.id)}
                 onCheckedChange={(c) =>
                   update((d) => {
                     const current =
                       d.agentic.metrics ??
                       agentMetrics
-                        .filter((m) => m.in_default_suite)
+                        .filter((m) => m.in_default_suite && !m.needs_reference)
                         .map((m) => m.id);
                     d.agentic.metrics = c
                       ? [...new Set([...current, metric.id])]
@@ -819,6 +815,33 @@
               >
             </div>
           {/each}
+          {#if agentReferenceWanted}
+            <!-- G20: the field appears only in the context that gives it
+                 meaning — a selected metric needs it — and sits after the
+                 checkboxes, so the amber note below can still say "above".
+                 Hiding is non-destructive: the text stays in the config and
+                 reappears when a needing metric is re-enabled. -->
+            <Label for="cfg-agent-reference" class="mt-1 text-xs font-medium"
+              >Reference diagram</Label
+            >
+            <Textarea
+              id="cfg-agent-reference"
+              class="min-h-16 font-mono text-xs"
+              maxlength={50000}
+              placeholder="@startuml ... @enduml"
+              value={config.agentic.reference_diagram ?? ""}
+              oninput={(e: Event) => {
+                const v = (e.currentTarget as HTMLTextAreaElement).value;
+                update(
+                  (d) => (d.agentic.reference_diagram = v.trim() ? v : null),
+                );
+              }}
+            />
+            <span class="text-xs text-muted-foreground"
+              >Reference-based metrics compare only against this diagram, never
+              against dataset diagrams.</span
+            >
+          {/if}
           {#if metricsMissingReference}
             <!-- The blocking counterpart of the icons: the backend would skip
                  these metrics (ignored_metrics in evaluate_diagram), so

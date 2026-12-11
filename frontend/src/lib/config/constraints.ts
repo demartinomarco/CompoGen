@@ -464,8 +464,11 @@ function systemPromptNote(model: ModelCapabilities, rule: string): string {
  * at runtime (evaluate_diagram reports them in ignored_metrics), so the
  * workbench treats the state as blocking: the form warns next to the list and
  * Generate stays disabled until a reference is provided or the metrics are
- * deselected. The catalog resolves the default suite and needs_reference;
- * without it, only caps.agent_metrics can answer (explicit ids). */
+ * deselected. G20: the default suite excludes the reference-needing metrics
+ * (they are opt-in), so the unset branch can never violate any more — the
+ * violation fires only from an explicit pick. The catalog resolves the default
+ * suite and needs_reference; without it, only caps.agent_metrics can answer
+ * (explicit ids). */
 export function agenticMetricsMissingReference(
   config: GenerationConfig,
   caps: CapabilitiesResponse | null | undefined,
@@ -483,7 +486,9 @@ export function agenticMetricsMissingReference(
     false;
   const selected = (
     config.agentic.metrics ??
-    catalog?.filter((m) => m.in_default_suite).map((m) => m.id) ??
+    catalog
+      ?.filter((m) => m.in_default_suite && !m.needs_reference)
+      .map((m) => m.id) ??
     []
   ).filter(shown);
   return selected.some(needsReference);

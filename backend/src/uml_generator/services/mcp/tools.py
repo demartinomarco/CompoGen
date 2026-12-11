@@ -301,8 +301,19 @@ async def evaluate_diagram(
     ignored: list[dict[str, str]] = []
     requested: list[MetricId] = []
     if metrics is None:
-        requested = [m for m in METRICS if m in allowed] if allowed is not None else [
-            m.id for m in METRICS.values() if m.in_default_suite]
+        # G20: the default excludes the metrics that need the user's reference
+        # diagram — the same effective default the workbench form renders
+        # (they are opt-in). The agent can still request them explicitly;
+        # list_metrics reports the flag either way.
+        if allowed is not None:
+            requested = [
+                m for m in METRICS if m in allowed and not METRICS[m].needs_reference
+            ]
+        else:
+            requested = [
+                m.id for m in METRICS.values()
+                if m.in_default_suite and not m.needs_reference
+            ]
     else:
         for name in dict.fromkeys(metrics):
             try:

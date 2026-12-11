@@ -460,15 +460,18 @@ describe("agent metrics that need a reference", () => {
     );
   });
 
-  it("counts the default suite, which the form renders checked", () => {
-    // metrics stays null: embedding_reference, llm_judge_reference and
-    // graph_similarity are in_default_suite and need a reference.
+  it("the default selection excludes the reference-needing metrics (G20)", () => {
+    // metrics stays null: the effective default is the suite without the
+    // extrinsic metrics (embedding_reference, llm_judge_reference,
+    // graph_similarity are opt-in), so an unset selection can never violate.
     const violations = validateConfig(
       config((c) => (c.agentic.enabled = true)),
       caps,
       catalog,
     );
-    has(violations.map((v) => v.rule));
+    expect(violations.map((v) => v.rule)).not.toContain(
+      "agentic_metric_needs_reference",
+    );
   });
 
   it("stays clear when the selection avoids the dead metrics", () => {

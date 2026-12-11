@@ -139,9 +139,10 @@ def test_evaluate_diagram_uses_the_hidden_specification(services) -> None:
     assert by_id["embedding_spec"]["status"] == "ok"  # the spec arrived without the LLM passing it
     assert by_id["llm_judge_spec"]["status"] == "ok"
     assert "embedding_reference" not in by_id and "graph_similarity" not in by_id  # no user reference
-    ignored = {i["metric"]: i["reason"] for i in result["ignored_metrics"]}
-    assert set(ignored) == {"embedding_reference", "llm_judge_reference", "graph_similarity"}
-    assert all("reference diagram" in r for r in ignored.values()) and "reference" not in result
+    # G20: the metrics=None default does not request the extrinsic metrics at
+    # all, so none is reported as ignored for lack of a reference.
+    assert not result.get("ignored_metrics")
+    assert "reference" not in result
     assert len(by_id["heuristics"]["heuristics"]) == 11
 
     only = call("evaluate_diagram", {"diagram": DIAGRAM, "metrics": ["syntax", "codebleu", "bogus"]},
@@ -150,6 +151,19 @@ def test_evaluate_diagram_uses_the_hidden_specification(services) -> None:
     assert [i["metric"] for i in only["ignored_metrics"]] == ["codebleu", "bogus"]
     default = call("evaluate_diagram", {"diagram": DIAGRAM}, {"allowed_metrics": ["syntax", "heuristics"]})
     assert [r["metric"] for r in default["results"]] == ["syntax", "heuristics"]
+
+
+def test_evaluate_diagram_default_excludes_reference_metrics(services) -> None:
+    # G20: metrics=None resolves to the default suite without the extrinsic
+    # metrics even when a reference is attached — the agent asks explicitly.
+    ref = {"reference_diagram": f"```plantuml\n{DIAGRAM}\n```"}
+    result = call("evaluate_diagram", {"diagram": DIAGRAM}, ref)
+    assert result["ok"]
+    by_id = {r["metric"] for r in result["results"]}
+    assert not {"embedding_reference", "llm_judge_reference", "graph_similarity"} & by_id
+    # ... but an explicit request still runs against the attached reference.
+    explicit = call("evaluate_diagram", {"diagram": DIAGRAM, "metrics": ["codebleu"]}, ref)
+    assert "codebleu" in {r["metric"] for r in explicit["results"]}
 
 
 def test_evaluate_diagram_compares_only_against_the_user_reference(services) -> None:
