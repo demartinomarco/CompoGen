@@ -38,7 +38,7 @@ let storage: { session: MemoryStorage; local: MemoryStorage };
 
 async function loadStore() {
   vi.resetModules();
-  return (await import("./search.svelte")).searchState;
+  return (await import("./search.svelte")).getSearchState();
 }
 
 const url = (query: string) => new URL(`http://localhost/search${query}`);
@@ -59,8 +59,8 @@ describe("search store: seeding", () => {
       JSON.stringify({ target: "specifications", query: "old" }),
     );
     const s = await loadStore();
-    expect(s.query).toBe("old");
-    s.init(url("?q=new&target=diagrams&by=diagram"), caps, NAMES);
+    s.init(url("?q=new&target=diagrams&by=diagram"), caps);
+    s.restore(NAMES);
     expect(s.query).toBe("new");
     expect(s.target).toBe("diagrams");
     expect(s.queryType).toBe("diagram");
@@ -69,15 +69,17 @@ describe("search store: seeding", () => {
   it("keeps the rehydrated query when the URL has none, and seeds only once", async () => {
     storage.session.setItem(SNAPSHOT_KEY, JSON.stringify({ query: "kept" }));
     const s = await loadStore();
-    s.init(url(""), caps, NAMES);
+    s.init(url(""), caps);
+    s.restore(NAMES);
     expect(s.query).toBe("kept");
-    s.init(url("?q=later"), caps, NAMES);
+    s.init(url("?q=later"), caps);
+    s.restore(NAMES);
     expect(s.query).toBe("kept");
   });
 
   it("ignores invalid targets and query types", async () => {
     const s = await loadStore();
-    s.init(url("?target=bogus&by=bogus"), caps, NAMES);
+    s.init(url("?target=bogus&by=bogus"), caps);
     expect(s.target).toBe("specifications");
     expect(s.queryType).toBe("text");
   });
@@ -85,16 +87,19 @@ describe("search store: seeding", () => {
   it("datasets: absent → saved filter, empty → none, list → explicit", async () => {
     storage.local.setItem(CONFIG_KEY, JSON.stringify({ datasets: ["lissa"] }));
     let s = await loadStore();
-    s.init(url(""), caps, NAMES);
+    s.init(url(""), caps);
+    s.restore(NAMES);
     expect(s.datasets).toEqual(["lissa"]);
 
     s = await loadStore();
-    s.init(url("?datasets="), caps, NAMES);
+    s.init(url("?datasets="), caps);
+    s.restore(NAMES);
     expect(s.datasets).toEqual([]);
     expect(s.noDatasetsSelected()).toBe(true);
 
     s = await loadStore();
-    s.init(url("?datasets=se2_exams"), caps, NAMES);
+    s.init(url("?datasets=se2_exams"), caps);
+    s.restore(NAMES);
     expect(s.datasets).toEqual(["se2_exams"]);
   });
 
@@ -104,7 +109,8 @@ describe("search store: seeding", () => {
       JSON.stringify({ datasets: ["lissa", "gone"] }),
     );
     const s = await loadStore();
-    s.init(url(""), caps, NAMES);
+    s.init(url(""), caps);
+    s.restore(NAMES);
     expect(s.datasets).toBeNull();
     expect(s.isDefaultDatasets()).toBe(true);
   });
@@ -127,7 +133,7 @@ describe("search store: seeding", () => {
 describe("search store: modes", () => {
   it("falls back to the rule's default for unsupported modes", async () => {
     const s = await loadStore();
-    s.init(url("?mode=not-a-mode"), caps, NAMES);
+    s.init(url("?mode=not-a-mode"), caps);
     const rule = s.rule();
     expect(rule).toBeDefined();
     expect(s.effectiveMode()).toBe(rule!.default);
@@ -140,7 +146,7 @@ describe("search store: modes", () => {
 
   it("without capabilities there are no modes", async () => {
     const s = await loadStore();
-    s.init(url(""), null, NAMES);
+    s.init(url(""), null);
     expect(s.modes()).toEqual([]);
     expect(s.effectiveMode()).toBeNull();
   });
@@ -149,7 +155,7 @@ describe("search store: modes", () => {
 describe("search store: running a search", () => {
   it("does nothing for an empty query or an explicit empty selection", async () => {
     const s = await loadStore();
-    s.init(url("?datasets="), caps, NAMES);
+    s.init(url("?datasets="), caps);
     s.query = "library";
     await s.search();
     s.datasets = null;
@@ -161,7 +167,7 @@ describe("search store: running a search", () => {
 
   it("sends the filters and mirrors them into the URL", async () => {
     const s = await loadStore();
-    s.init(url("?datasets=lissa"), caps, NAMES);
+    s.init(url("?datasets=lissa"), caps);
     s.query = "library";
     mocks.post.mockResolvedValue({
       data: { hits: [], page: 2, page_size: 10, total: 0, mode: "bm25" },
@@ -184,7 +190,7 @@ describe("search store: running a search", () => {
 
   it("surfaces a failed search as an error", async () => {
     const s = await loadStore();
-    s.init(url(""), caps, NAMES);
+    s.init(url(""), caps);
     s.query = "library";
     mocks.post.mockResolvedValue({
       error: { detail: "Empty query." },
@@ -341,7 +347,7 @@ describe("search store: snapshot view (D3)", () => {
 
   it("reopens the rated results page without searching", async () => {
     const s = await loadStore();
-    s.init(url(""), caps, NAMES);
+    s.init(url(""), caps);
     s.loadSnapshot(snap());
     expect(s.query).toBe("library");
     expect(s.target).toBe("specifications");
@@ -371,18 +377,19 @@ describe("search store: snapshot view (D3)", () => {
 
   it("falls back to the rule's default mode when the snapshot lacks one", async () => {
     const s = await loadStore();
-    s.init(url(""), caps, NAMES);
+    s.init(url(""), caps);
     s.loadSnapshot(snap({ snapshot: { query: "q", results: [] } }));
     expect(s.result?.mode).toBe(s.effectiveMode() ?? "lexical");
   });
 
   it("keeps the banner and the results across a reload", async () => {
     const s = await loadStore();
-    s.init(url(""), caps, NAMES);
+    s.init(url(""), caps);
     s.loadSnapshot(snap());
     s.snapshot();
     const s2 = await loadStore();
-    s2.init(url(""), caps, NAMES);
+    s2.init(url(""), caps);
+    s2.restore(NAMES);
     expect(s2.snapshotView?.label).toBe("Search 'library' by alice");
     expect(s2.query).toBe("library");
     expect(s2.datasets).toEqual(["lissa"]);
@@ -393,16 +400,22 @@ describe("search store: snapshot view (D3)", () => {
     expect(s2.snapshotView?.label).toBe("Search 'library' by alice");
   });
 
-  it("init does not clobber the snapshot inputs (saved filter, URL params)", async () => {
+  it("a snapshot view survives a reload with URL params (the view wins)", async () => {
     storage.local.setItem(
       CONFIG_KEY,
       JSON.stringify({ datasets: ["se2_exams"] }),
     );
     const s = await loadStore();
     s.loadSnapshot(snap());
-    s.init(url("?q=other&datasets=se2_exams"), caps, NAMES);
-    expect(s.query).toBe("library");
-    expect(s.datasets).toEqual(["lissa"]);
+    s.snapshot();
+    // Reload with URL params: the view's inputs replace them, and the saved
+    // filter does not overwrite the view's dataset selection.
+    const s2 = await loadStore();
+    s2.init(url("?q=other&datasets=se2_exams"), caps);
+    s2.restore(NAMES);
+    expect(s2.query).toBe("library");
+    expect(s2.datasets).toEqual(["lissa"]);
+    expect(s2.snapshotView?.label).toBe("Search 'library' by alice");
   });
 
   it("viewing does not overwrite the saved dataset filter", async () => {
@@ -420,7 +433,7 @@ describe("search store: snapshot view (D3)", () => {
 
   it("drops the banner with a toast when an input deviates", async () => {
     const s = await loadStore();
-    s.init(url(""), caps, NAMES);
+    s.init(url(""), caps);
     s.loadSnapshot(snap());
     s.query = "something else";
     s.syncSnapshotView();
@@ -432,7 +445,7 @@ describe("search store: snapshot view (D3)", () => {
 
   it("drops the banner when the dataset filter deviates", async () => {
     const s = await loadStore();
-    s.init(url(""), caps, NAMES);
+    s.init(url(""), caps);
     s.loadSnapshot(snap());
     s.datasets = null;
     s.syncSnapshotView();
@@ -442,7 +455,7 @@ describe("search store: snapshot view (D3)", () => {
 
   it("exit clears the banner without a toast and keeps the results", async () => {
     const s = await loadStore();
-    s.init(url(""), caps, NAMES);
+    s.init(url(""), caps);
     s.loadSnapshot(snap());
     s.exitSnapshot();
     expect(s.snapshotView).toBeNull();
@@ -452,7 +465,7 @@ describe("search store: snapshot view (D3)", () => {
 
   it("a new search clears the banner with a toast", async () => {
     const s = await loadStore();
-    s.init(url(""), caps, NAMES);
+    s.init(url(""), caps);
     s.loadSnapshot(snap());
     mocks.post.mockResolvedValue({
       data: { hits: [], page: 1, page_size: 10, total: 0, mode: "lexical" },

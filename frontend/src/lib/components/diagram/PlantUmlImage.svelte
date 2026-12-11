@@ -224,8 +224,11 @@
   // pagehide also fires on a reload, where Svelte's destroy may not run.
   if (browser) window.addEventListener("pagehide", onPageHide);
 
+  // Svelte 5 runs destroy callbacks during server rendering too — the
+  // listener was only ever added in the browser, so the removal needs the
+  // same guard.
   onDestroy(() => {
-    window.removeEventListener("pagehide", onPageHide);
+    if (browser) window.removeEventListener("pagehide", onPageHide);
   });
 </script>
 

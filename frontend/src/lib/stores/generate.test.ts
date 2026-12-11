@@ -43,7 +43,7 @@ let storage: { session: MemoryStorage; local: MemoryStorage };
 async function loadStore() {
   vi.resetModules();
   const mod = await import("./generate.svelte");
-  return mod.generateState;
+  return mod.getGenerateState();
 }
 
 function completedGen(diagram = "@startuml\n[A]\n@enduml"): GenerationState {
@@ -93,6 +93,7 @@ afterEach(() => {
 describe("generate store: reload persistence (sessionStorage snapshot)", () => {
   it("starts blank without a snapshot", async () => {
     const s = await loadStore();
+    s.restore();
     expect(s.specification).toBe("");
     expect(s.sourceItem).toBeNull();
     expect(s.running).toBe(false);
@@ -112,6 +113,7 @@ describe("generate store: reload persistence (sessionStorage snapshot)", () => {
     s.snapshot();
 
     const r = await loadStore();
+    r.restore();
     expect(r.specification).toBe("spec");
     expect(r.sourceItem).toEqual({ id: "lissa_bbb", title: "BBB" });
     expect(r.specCustom).toBe(true);
@@ -132,6 +134,7 @@ describe("generate store: reload persistence (sessionStorage snapshot)", () => {
     expect(JSON.parse(storage.session.getItem(SNAPSHOT_KEY)!).gen).toBeNull();
 
     const r = await loadStore();
+    r.restore();
     expect(r.gen.diagram).toBe("");
     expect(r.gen.done).toBe(false);
   });
@@ -142,11 +145,13 @@ describe("generate store: reload persistence (sessionStorage snapshot)", () => {
       JSON.stringify({ specification: 42, diagramView: "bogus" }),
     );
     const s = await loadStore();
+    s.restore();
     expect(s.specification).toBe("");
     expect(s.diagramView).toBe("image");
 
     storage.session.setItem(SNAPSHOT_KEY, "{not json");
     const r = await loadStore();
+    r.restore();
     expect(r.specification).toBe("");
   });
 
@@ -156,6 +161,7 @@ describe("generate store: reload persistence (sessionStorage snapshot)", () => {
       JSON.stringify({ gen: { diagram: "@startuml\n@enduml", done: true } }),
     );
     const s = await loadStore();
+    s.restore();
     expect(s.gen.diagram).toBe("@startuml\n@enduml");
     expect(s.gen.steps).toEqual([]);
     expect(s.gen.examples).toEqual([]);
@@ -186,6 +192,7 @@ describe("generate store: config seeding and restore defaults", () => {
 
     const r = await loadStore();
     r.init(caps);
+    r.restore();
     expect(r.config!.decoding.seed).toBe(77);
     expect(r.isDefaultConfig()).toBe(false);
   });
@@ -198,11 +205,13 @@ describe("generate store: config seeding and restore defaults", () => {
     storage.local.setItem(CONFIG_KEY, JSON.stringify(saved));
     const r = await loadStore();
     r.init(caps);
+    r.restore();
     expect(r.isDefaultConfig()).toBe(true);
 
     storage.local.setItem(CONFIG_KEY, "{oops");
     const q = await loadStore();
     expect(() => q.init(caps)).not.toThrow();
+    q.restore();
     expect(q.isDefaultConfig()).toBe(true);
   });
 
@@ -366,6 +375,7 @@ describe("generate store: run-info card dismissal (G18)", () => {
     s.snapshot();
 
     const r = await loadStore();
+    r.restore();
     expect(r.runInfoDismissed).toBe(true);
   });
 
@@ -375,6 +385,7 @@ describe("generate store: run-info card dismissal (G18)", () => {
       JSON.stringify({ specification: "spec" }),
     );
     const s = await loadStore();
+    s.restore();
     expect(s.runInfoDismissed).toBe(false);
   });
 
@@ -500,6 +511,7 @@ describe("generate store: clear all (C26)", () => {
 
     const r = await loadStore();
     r.init(caps);
+    r.restore();
     expect(r.specification).toBe("");
     expect(r.sourceItem).toBeNull();
     expect(r.savedId).toBeNull();
@@ -646,6 +658,7 @@ describe("generate store: snapshot view (D1)", () => {
     s.snapshot();
     const s2 = await loadStore();
     s2.init(caps);
+    s2.restore();
     expect(s2.snapshotView?.label).toBe("keep me");
     expect(s2.specification).toBe(LONG_SPEC);
     expect(s2.gen.diagram).toBe(diagram);

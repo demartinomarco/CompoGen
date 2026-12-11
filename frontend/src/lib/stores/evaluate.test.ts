@@ -36,7 +36,7 @@ let storage: { session: MemoryStorage; local: MemoryStorage };
 
 async function loadStore() {
   vi.resetModules();
-  return (await import("./evaluate.svelte")).evaluateState;
+  return (await import("./evaluate.svelte")).getEvaluateState();
 }
 
 const twoDiagrams = {
@@ -102,6 +102,7 @@ describe("evaluate store: reload persistence", () => {
     s.snapshot();
 
     const r = await loadStore();
+    r.restore();
     expect(r.specification).toBe("spec");
     expect(r.candidate).toBe("@startuml\n[A]\n@enduml");
     expect(r.generationId).toBe("g-1");
@@ -126,12 +127,14 @@ describe("evaluate store: reload persistence", () => {
       JSON.stringify({ config: { heuristics: "all" }, candidateView: "nope" }),
     );
     const s = await loadStore();
+    s.restore();
     expect(s.config.heuristics).toBe("all");
     expect(s.config.metrics).toBeNull();
     expect(s.candidateView).toBe("code");
 
     storage.session.setItem(SNAPSHOT_KEY, "][");
     const r = await loadStore();
+    r.restore();
     expect(r.candidate).toBe("");
   });
 });
@@ -405,6 +408,7 @@ describe("evaluate store: snapshot view (D2)", () => {
     await s.loadSnapshot(savedEval());
     s.snapshot();
     const s2 = await loadStore();
+    s2.restore();
     expect(s2.snapshotView?.label).toBe("Saved evaluation by alice");
     expect(s2.candidate).toBe(candidate);
     expect(s2.report?.id).toBe("e-1");
@@ -515,6 +519,7 @@ describe("evaluate store: clear all (C26)", () => {
     s.snapshot();
 
     const r = await loadStore();
+    r.restore();
     expect(r.specification).toBe("");
     expect(r.candidate).toBe("");
     expect(r.report).toBeNull();

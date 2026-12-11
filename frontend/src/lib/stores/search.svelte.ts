@@ -8,7 +8,11 @@
  * The dataset filter has its own localStorage key (S1), written by the page's
  * effect via `persistDatasets`.
  *
- * Browser-only: the /search route sets `ssr = false`.
+ * SSR-safe via `getSearchState()`: the browser keeps one singleton (state
+ * survives navigation), the server creates a fresh instance per request —
+ * module state must never be shared across requests. Client-state rehydration
+ * happens in `restore()`, called from the page's onMount, never during the
+ * render pass, so the server HTML and the hydration pass agree.
  */
 import { browser } from "$app/environment";
 import { goto } from "$app/navigation";
@@ -88,71 +92,109 @@ class SearchState {
   viewerSelected = $state<string | undefined>(undefined);
 
   private initialized = false;
+  /** True once `restore()` rehydrated the client state; the page's effects wait
+   *  for it so they never write pre-restore state over storage. */
+  restored = $state(false);
+  /** Which fields the URL carried on this instance's `init`: URL params win
+   *  over the rehydrated inputs per field (a shared link must show its own
+   *  query to a returning user); `restore()` only fills the fields the URL did
+   *  not carry — except while a snapshot view is up, which replaces them all. */
+  private urlSeeded = {
+    target: false,
+    queryType: false,
+    query: false,
+  };
 
-  constructor() {
-    if (!browser) return;
+  /**
+   * One-shot seeding on the page's first render (also runs during SSR — see
+   * `getSearchState`), so the server HTML carries the URL-seeded inputs:
+   * capabilities plus the URL params. `datasets=` (empty) is an explicit
+   * "none"; an absent `datasets` param leaves `datasets` null, which
+   * `restore()` may fill from the saved filter (S1). The sessionStorage
+   * rehydration happens later, in `restore()` (client, onMount), because it
+   * reads client storage.
+   */
+  init(url: URL, caps: CapabilitiesResponse | null) {
+    if (this.initialized) return;
+    this.initialized = true;
+    this.caps = caps;
+    const params = url.searchParams;
+    const target = params.get("target");
+    if (target === "specifications" || target === "diagrams") {
+      this.target = target;
+      this.urlSeeded.target = true;
+    }
+    const by = params.get("by");
+    if (by === "text" || by === "diagram") {
+      this.queryType = by;
+      this.urlSeeded.queryType = true;
+    }
+    const mode = params.get("mode");
+    if (mode) this.mode = mode as SearchMode;
+    const q = params.get("q");
+    if (q !== null) {
+      this.query = q;
+      this.urlSeeded.query = true;
+    }
+    const ds = params.get("datasets");
+    if (ds !== null) this.datasets = ds === "" ? [] : ds.split(",");
+  }
+
+  /**
+   * One-shot client rehydration after the page mounts (called from onMount,
+   * never during the render pass, so server HTML and hydration agree): the
+   * sessionStorage snapshot — inputs plus the D3 snapshot view with its
+   * rebuilt results page (`hasSearched` keeps the page's auto-run effect
+   * away) — and then the saved dataset filter (S1).
+   *
+   * Precedence, exactly as before the SSR split: a snapshot view replaces the
+   * URL-seeded inputs entirely (the old `init` skipped URL params while a view
+   * was up); without a view, the saved inputs only fill the fields the URL did
+   * not carry. The saved filter applies only when no view is up and the URL
+   * carried no `datasets` param.
+   */
+  restore(datasetNames: string[]) {
+    if (this.restored) return;
+    this.restored = true;
     try {
       const raw = sessionStorage.getItem(SNAPSHOT_KEY);
-      if (!raw) return;
-      const s = JSON.parse(raw) as Record<string, unknown>;
-      if (s.target === "specifications" || s.target === "diagrams")
-        this.target = s.target;
-      if (s.queryType === "text" || s.queryType === "diagram")
-        this.queryType = s.queryType;
-      if (typeof s.query === "string") this.query = s.query;
-      if (typeof s.panelOpen === "boolean") this.panelOpen = s.panelOpen;
-      // D3: a snapshot view survives the reload — inputs and the rebuilt results
-      // page ride along (plain results are not persisted), and `hasSearched`
-      // keeps the page's auto-run effect away.
-      const sv = s.snapshotView as Record<string, unknown> | null | undefined;
-      if (
-        sv &&
-        typeof sv.label === "string" &&
-        sv.page &&
-        typeof sv.page === "object" &&
-        typeof sv.loadedQuery === "string"
-      ) {
-        this.snapshotView = sv as unknown as SnapshotView;
-        this.result = this.snapshotView.page;
-        this.hasSearched = true;
-        this.datasets = this.snapshotView.loadedDatasets ?? null;
-        this.mode = this.snapshotView.loadedMode ?? null;
+      if (raw) {
+        const s = JSON.parse(raw) as Record<string, unknown>;
+        const sv = s.snapshotView as Record<string, unknown> | null | undefined;
+        // D3: a snapshot view survives the reload — the rebuilt results page
+        // rides along (plain results are not persisted).
+        const view =
+          !!sv &&
+          typeof sv.label === "string" &&
+          !!sv.page &&
+          typeof sv.page === "object" &&
+          typeof sv.loadedQuery === "string";
+        if (view) {
+          this.snapshotView = sv as unknown as SnapshotView;
+          this.result = this.snapshotView.page;
+          this.hasSearched = true;
+          this.datasets = this.snapshotView.loadedDatasets ?? null;
+          this.mode = this.snapshotView.loadedMode ?? null;
+        }
+        if (view || !this.urlSeeded.target) {
+          if (s.target === "specifications" || s.target === "diagrams")
+            this.target = s.target;
+        }
+        if (view || !this.urlSeeded.queryType) {
+          if (s.queryType === "text" || s.queryType === "diagram")
+            this.queryType = s.queryType;
+        }
+        if (view || !this.urlSeeded.query) {
+          if (typeof s.query === "string") this.query = s.query;
+        }
+        if (typeof s.panelOpen === "boolean") this.panelOpen = s.panelOpen;
       }
     } catch {
       /* corrupt snapshot */
     }
-  }
-
-  /**
-   * One-shot seeding on the page's first mount. URL params win; an absent
-   * `datasets` param falls back to the saved filter (S1), `datasets=` (empty)
-   * is an explicit "none". Rehydrated inputs survive when the URL has none.
-   */
-  init(url: URL, caps: CapabilitiesResponse | null, datasetNames: string[]) {
-    if (this.initialized) return;
-    this.initialized = true;
-    this.caps = caps;
-    // D3: while a snapshot view is up, its inputs (restored above) are the live
-    // ones — URL params or the saved filter would deviate from it and kill the
-    // banner on the next sync.
-    if (this.snapshotView) return;
-    const params = url.searchParams;
-    const target = params.get("target");
-    if (target === "specifications" || target === "diagrams")
-      this.target = target;
-    const by = params.get("by");
-    if (by === "text" || by === "diagram") this.queryType = by;
-    const mode = params.get("mode");
-    if (mode) this.mode = mode as SearchMode;
-    const q = params.get("q");
-    if (q !== null) this.query = q;
-    const ds = params.get("datasets");
-    this.datasets =
-      ds === null
-        ? this.loadSavedDatasets(datasetNames)
-        : ds === ""
-          ? []
-          : ds.split(",");
+    if (!this.snapshotView && this.datasets === null) {
+      this.datasets = this.loadSavedDatasets(datasetNames);
+    }
   }
 
   // -- Derived reads (called from the page's $derived) --
@@ -448,4 +490,16 @@ class SearchState {
   }
 }
 
-export const searchState = new SearchState();
+let clientInstance: SearchState | null = null;
+
+/**
+ * One instance per context: a module-level singleton in the browser, so the
+ * state survives client-side navigation (the reason this store exists), and a
+ * fresh instance per SSR request — module state would otherwise be shared
+ * across requests on the server. The SSR instance is never serialized: the
+ * client creates its own and rehydrates from storage in `restore()`.
+ */
+export function getSearchState(): SearchState {
+  if (browser) return (clientInstance ??= new SearchState());
+  return new SearchState();
+}

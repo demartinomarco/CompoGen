@@ -191,7 +191,12 @@
   // pagehide also fires on a reload, where Svelte's destroy may not run.
   if (browser) window.addEventListener("pagehide", onPageHide);
 
+  // Svelte 5 runs destroy callbacks during server rendering too: skip the
+  // whole cleanup there — the listener was never added, and capturePositions
+  // must not write the module-scoped graph cache on the server (it would be
+  // shared across requests).
   onDestroy(() => {
+    if (!browser) return;
     capturePositions();
     window.removeEventListener("pagehide", onPageHide);
   });

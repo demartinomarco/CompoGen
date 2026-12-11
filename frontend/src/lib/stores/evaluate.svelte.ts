@@ -7,7 +7,10 @@
  * Non-streaming state is snapshotted to sessionStorage (cleared when the tab
  * closes); `running`/`saving` start fresh on a reload.
  *
- * Browser-only: the /evaluate route sets `ssr = false`.
+ * SSR-safe via `getEvaluateState()`: the browser keeps one singleton (state
+ * survives navigation), the server creates a fresh instance per request —
+ * module state must never be shared across requests. Rehydration happens in
+ * `restore()`, called from the page's onMount, never during the render pass.
  */
 import { browser } from "$app/environment";
 import { api, unwrap, getItem } from "$lib/api/client";
@@ -77,8 +80,20 @@ class EvaluateState {
   /** D2: set while the page shows a saved evaluation as a finished report. */
   snapshotView = $state<SnapshotView | null>(null);
 
-  constructor() {
-    if (!browser) return;
+  /** True once `restore()` rehydrated the client state; the page's effects wait
+   *  for it so they never write pre-restore state over storage. */
+  restored = $state(false);
+
+  /**
+   * One-shot client rehydration after the page mounts (called from onMount,
+   * never during the render pass, so server HTML and hydration agree): the
+   * sessionStorage snapshot — everything but the streaming state. The D2
+   * snapshot view's config rides along and wins over the restored one, so the
+   * deviation check still matches after the reload.
+   */
+  restore() {
+    if (this.restored) return;
+    this.restored = true;
     try {
       const raw = sessionStorage.getItem(SNAPSHOT_KEY);
       if (!raw) return;
@@ -121,8 +136,6 @@ class EvaluateState {
         this.evaluatedKey = s.evaluatedKey;
       if (typeof s.savedEvaluationId === "string")
         this.savedEvaluationId = s.savedEvaluationId;
-      // D2: a snapshot view survives the reload — its config rides along and wins
-      // over the restored one, so the deviation check still matches afterwards.
       const sv = s.snapshotView as Record<string, unknown> | null | undefined;
       if (
         sv &&
@@ -500,4 +513,16 @@ class EvaluateState {
   private validatedSaved: string | null = null;
 }
 
-export const evaluateState = new EvaluateState();
+let clientInstance: EvaluateState | null = null;
+
+/**
+ * One instance per context: a module-level singleton in the browser, so the
+ * state survives client-side navigation (the reason this store exists), and a
+ * fresh instance per SSR request — module state would otherwise be shared
+ * across requests on the server. The SSR instance is never serialized: the
+ * client creates its own and rehydrates from storage in `restore()`.
+ */
+export function getEvaluateState(): EvaluateState {
+  if (browser) return (clientInstance ??= new EvaluateState());
+  return new EvaluateState();
+}

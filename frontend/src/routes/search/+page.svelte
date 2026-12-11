@@ -13,7 +13,7 @@
   import SearchConfigForm from "$lib/components/config/SearchConfigForm.svelte";
   import FeedbackButton from "$lib/components/feedback/FeedbackButton.svelte";
   import ItemViewerDialog from "$lib/components/items/ItemViewerDialog.svelte";
-  import { searchState } from "$lib/stores/search.svelte";
+  import { getSearchState } from "$lib/stores/search.svelte";
   import { takeSearchSnapshotHandoff } from "$lib/stores/handoff";
   import { safeSnippet } from "$lib/snippet";
   import { datasetTitle } from "$lib/datasets";
@@ -27,21 +27,20 @@
 
   let { data } = $props();
 
+  const searchState = getSearchState();
   const params = untrack(() => page.url.searchParams);
 
-  // One-shot: seeds the inputs from the URL and the saved dataset filter (S1);
-  // later mounts (tab switches) keep the live state from the store.
-  untrack(() =>
-    searchState.init(
-      page.url,
-      data.capabilities,
-      data.datasets.map((d) => d.name),
-    ),
-  );
+  // One-shot: seeds the inputs from the URL (runs during SSR too, so the
+  // server HTML carries them). Client state — the sessionStorage snapshot and
+  // the saved dataset filter (S1) — is rehydrated in onMount (`restore`),
+  // never during the render pass, so server HTML and hydration agree.
+  untrack(() => searchState.init(page.url, data.capabilities));
 
-  // D3: a snapshot handoff (Data page "Open", admin review) reopens a rated
-  // search with its original results page — nothing is re-run.
   onMount(() => {
+    // Rehydrate the client state before anything may write to storage or run.
+    searchState.restore(data.datasets.map((d) => d.name));
+    // D3: a snapshot handoff (Data page "Open", admin review) reopens a rated
+    // search with its original results page — nothing is re-run.
     const snapshot = takeSearchSnapshotHandoff();
     if (snapshot) searchState.loadSnapshot(snapshot);
   });
@@ -57,8 +56,11 @@
 
   // Run the search from a shared URL once — not again when returning to the
   // tab (the store keeps results, pagination and the `hasSearched` flag).
+  // Waits for `restored` so a snapshot view (which sets `hasSearched`) is up
+  // before the check — otherwise a reload of a snapshot URL would re-run it.
   $effect(() => {
     if (
+      searchState.restored &&
       !searchState.hasSearched &&
       searchState.query.trim() &&
       untrack(() => params.get("q"))
@@ -68,15 +70,20 @@
   });
 
   // Persist the dataset filter (localStorage, S1) and the inputs (sessionStorage).
+  // Both wait for `restored`: before rehydration the state is still the
+  // URL-seeded default, and writing it would clobber the saved snapshot.
   $effect(() => {
+    if (!searchState.restored) return;
     searchState.persistDatasets();
   });
   $effect(() => {
+    if (!searchState.restored) return;
     searchState.snapshot();
   });
 
   // D3: the "viewing snapshot" banner dies as soon as an input deviates.
   $effect(() => {
+    if (!searchState.restored) return;
     searchState.syncSnapshotView();
   });
 

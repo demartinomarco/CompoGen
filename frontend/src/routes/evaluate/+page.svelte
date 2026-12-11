@@ -15,7 +15,7 @@
   import DemoPicker from "$lib/components/items/DemoPicker.svelte";
   import ItemCombobox from "$lib/components/items/ItemCombobox.svelte";
   import { Separator } from "$lib/components/ui/separator/index.js";
-  import { evaluateState } from "$lib/stores/evaluate.svelte";
+  import { getEvaluateState } from "$lib/stores/evaluate.svelte";
   import { getItem } from "$lib/api/client";
   import { stripQueryParams } from "$lib/url";
   import {
@@ -34,7 +34,12 @@
 
   let { data } = $props();
 
+  const evaluateState = getEvaluateState();
+
   onMount(() => {
+    // Rehydrate the client state (sessionStorage snapshot) before anything
+    // may write to storage or run.
+    evaluateState.restore();
     // D2: a snapshot handoff (Data page "Open", admin review) reopens the saved
     // evaluation as a finished report — no auto-run, the report is already there.
     const snapshot = takeEvaluationSnapshotHandoff();
@@ -88,19 +93,27 @@
   }
 
   // Persist the non-streaming state to sessionStorage (tab-close clears it).
+  // Waits for `restored`: before rehydration the state is still the
+  // pre-restore default, and writing it would clobber the saved snapshot.
   $effect(() => {
+    if (!evaluateState.restored) return;
     evaluateState.snapshot();
   });
 
   // D2: the "viewing snapshot" banner dies as soon as an input or the config deviates.
   $effect(() => {
+    if (!evaluateState.restored) return;
     evaluateState.syncSnapshotView();
   });
 
   // A savedEvaluationId whose evaluation was deleted elsewhere (another tab or the Data
   // page) would keep the button stuck on "Saved" and make feedback fail with 404: drop it.
   $effect(() => {
-    if (evaluateState.savedEvaluationId && !evaluateState.running)
+    if (
+      evaluateState.restored &&
+      evaluateState.savedEvaluationId &&
+      !evaluateState.running
+    )
       void evaluateState.validateSavedEvaluation();
   });
 </script>

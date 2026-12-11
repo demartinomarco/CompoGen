@@ -9,8 +9,11 @@
  * and `running` start fresh). The config is persisted separately to
  * localStorage (`saveConfig`, called by the page's effect).
  *
- * Browser-only: the /generate route sets `ssr = false`, because module-scope
- * state would otherwise be shared across server requests.
+ * SSR-safe via `getGenerateState()`: the browser keeps one singleton (state
+ * survives navigation), the server creates a fresh instance per request —
+ * module state must never be shared across requests. Client-state rehydration
+ * (sessionStorage snapshot, saved config) happens in `restore()`, called from
+ * the page's onMount, never during the render pass.
  */
 import { browser } from "$app/environment";
 import { goto } from "$app/navigation";
@@ -124,64 +127,18 @@ class GenerateState {
   private autoTicker: ReturnType<typeof setInterval> | null = null;
   private lastRequestKey = "";
   private initialized = false;
+  /** True once `restore()` rehydrated the client state; the page's effects wait
+   *  for it so they never write pre-restore state over storage. */
+  restored = $state(false);
   /** The savedId `validateSaved` already checked (avoids re-fetching on every mount). */
   private validatedSaved: string | null = null;
 
-  constructor() {
-    if (!browser) return;
-    try {
-      const raw = sessionStorage.getItem(SNAPSHOT_KEY);
-      if (!raw) return;
-      const s = JSON.parse(raw) as Record<string, unknown>;
-      if (typeof s.specification === "string")
-        this.specification = s.specification;
-      if (s.sourceItem === null || typeof s.sourceItem === "object")
-        this.sourceItem = (s.sourceItem as SourceItem) ?? null;
-      if (typeof s.specCustom === "boolean") this.specCustom = s.specCustom;
-      if (
-        s.referenceDiagramId === null ||
-        typeof s.referenceDiagramId === "string"
-      )
-        this.referenceDiagramId =
-          (s.referenceDiagramId as string | null) ?? null;
-      if (typeof s.savedId === "string") this.savedId = s.savedId;
-      if (
-        s.diagramView === "code" ||
-        s.diagramView === "image" ||
-        s.diagramView === "graph"
-      )
-        this.diagramView = s.diagramView;
-      if (s.gen && typeof s.gen === "object")
-        this.gen = {
-          ...createGenerationState(),
-          ...(s.gen as GenerationState),
-        };
-      if (typeof s.panelOpen === "boolean") this.panelOpen = s.panelOpen;
-      if (typeof s.runInfoDismissed === "boolean")
-        this.runInfoDismissed = s.runInfoDismissed;
-      // D1: a snapshot view survives the reload — its config rides along and wins
-      // over localStorage (init() skips the saved config while the view is up),
-      // so the deviation check still matches after the reload.
-      const sv = s.snapshotView as Record<string, unknown> | null | undefined;
-      if (
-        sv &&
-        typeof sv.label === "string" &&
-        typeof sv.loadedSpec === "string" &&
-        (sv.loadedConfig === null || typeof sv.loadedConfig === "object")
-      ) {
-        this.snapshotView = sv as unknown as SnapshotView;
-        this.config = this.snapshotView.loadedConfig;
-      }
-    } catch {
-      /* corrupt snapshot */
-    }
-  }
-
   /**
-   * One-shot seeding on the page's first mount: caps plus the config (from
-   * localStorage, falling back to the canonical defaults). Later mounts keep
-   * the live state. The metrics catalog rides along: validateConfig needs it
-   * to resolve the default agent metric suite for the reference violation.
+   * One-shot seeding on the page's first render (also runs during SSR — see
+   * `getGenerateState`): capabilities, the metrics catalog and the canonical
+   * default config — all pure, no storage. The saved config (localStorage) and
+   * the sessionStorage snapshot are rehydrated later, in `restore()`
+   * (client, onMount), so the server HTML and the hydration pass agree.
    */
   init(
     caps: CapabilitiesResponse | null,
@@ -191,18 +148,78 @@ class GenerateState {
     this.initialized = true;
     this.caps = caps;
     this.metricsCatalog = metrics;
-    // D1: while a snapshot view is up, its config (restored above) is the live one;
-    // seeding from localStorage would deviate from it and kill the banner on reload.
-    if (this.snapshotView) return;
     this.config = defaultGenerationConfig(caps);
+  }
+
+  /**
+   * One-shot client rehydration after the page mounts (called from onMount):
+   * the sessionStorage snapshot (everything but the streaming state) and —
+   * unless a snapshot view is up (D1: the view's config rides along and wins
+   * over localStorage, so the deviation check still matches after the reload)
+   * — the saved config from localStorage.
+   */
+  restore() {
+    if (this.restored) return;
+    this.restored = true;
+    try {
+      const raw = sessionStorage.getItem(SNAPSHOT_KEY);
+      if (raw) {
+        const s = JSON.parse(raw) as Record<string, unknown>;
+        if (typeof s.specification === "string")
+          this.specification = s.specification;
+        if (s.sourceItem === null || typeof s.sourceItem === "object")
+          this.sourceItem = (s.sourceItem as SourceItem) ?? null;
+        if (typeof s.specCustom === "boolean") this.specCustom = s.specCustom;
+        if (
+          s.referenceDiagramId === null ||
+          typeof s.referenceDiagramId === "string"
+        )
+          this.referenceDiagramId =
+            (s.referenceDiagramId as string | null) ?? null;
+        if (typeof s.savedId === "string") this.savedId = s.savedId;
+        if (
+          s.diagramView === "code" ||
+          s.diagramView === "image" ||
+          s.diagramView === "graph"
+        )
+          this.diagramView = s.diagramView;
+        if (s.gen && typeof s.gen === "object")
+          this.gen = {
+            ...createGenerationState(),
+            ...(s.gen as GenerationState),
+          };
+        if (typeof s.panelOpen === "boolean") this.panelOpen = s.panelOpen;
+        if (typeof s.runInfoDismissed === "boolean")
+          this.runInfoDismissed = s.runInfoDismissed;
+        const sv = s.snapshotView as Record<string, unknown> | null | undefined;
+        if (
+          sv &&
+          typeof sv.label === "string" &&
+          typeof sv.loadedSpec === "string" &&
+          (sv.loadedConfig === null || typeof sv.loadedConfig === "object")
+        ) {
+          this.snapshotView = sv as unknown as SnapshotView;
+          this.config = this.snapshotView.loadedConfig;
+        }
+      }
+    } catch {
+      /* corrupt snapshot */
+    }
+    // D1: while a snapshot view is up, its config is the live one; seeding from
+    // localStorage would deviate from it and kill the banner on reload.
+    if (this.snapshotView) return;
     try {
       const saved = localStorage.getItem(CONFIG_KEY);
       if (saved) {
         const config = coerceConfig(
-          normalizeConfig(JSON.parse(saved), caps),
-          caps,
+          normalizeConfig(JSON.parse(saved), this.caps),
+          this.caps,
         ).config;
-        const model = findModel(caps, config.model.host, config.model.model);
+        const model = findModel(
+          this.caps,
+          config.model.host,
+          config.model.model,
+        );
         if (model) {
           // G12: configs saved before the default output cap carry the old prefill (the whole
           // context); move them to the cap.
@@ -210,7 +227,7 @@ class GenerateState {
             model.context_size != null &&
             config.decoding.max_tokens === model.context_size
           )
-            config.decoding.max_tokens = defaultMaxTokens(config, caps);
+            config.decoding.max_tokens = defaultMaxTokens(config, this.caps);
           this.config = config;
         }
       }
@@ -548,4 +565,16 @@ class GenerateState {
   }
 }
 
-export const generateState = new GenerateState();
+let clientInstance: GenerateState | null = null;
+
+/**
+ * One instance per context: a module-level singleton in the browser, so the
+ * state survives client-side navigation (the reason this store exists), and a
+ * fresh instance per SSR request — module state would otherwise be shared
+ * across requests on the server. The SSR instance is never serialized: the
+ * client creates its own and rehydrates from storage in `restore()`.
+ */
+export function getGenerateState(): GenerateState {
+  if (browser) return (clientInstance ??= new GenerateState());
+  return new GenerateState();
+}

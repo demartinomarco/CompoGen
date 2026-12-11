@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { Snippet } from "svelte";
   import * as Sheet from "$lib/components/ui/sheet/index.js";
@@ -24,10 +25,19 @@
     actions?: Snippet;
   } = $props();
 
-  const large = new MediaQuery("min-width: 1024px");
+  // MediaQuery's constructor calls window.matchMedia unconditionally (no SSR
+  // fallback in this Svelte version), so it can only be constructed after
+  // mount: server and hydration render the sheet branch (identical DOM, no
+  // mismatch), and a large screen switches to the column right after mount.
+  // Child onMounts run before the page's restore-onMount, so a restored
+  // `open` lands in the correct branch.
+  let large = $state<MediaQuery | null>(null);
+  onMount(() => {
+    large = new MediaQuery("min-width: 1024px");
+  });
 </script>
 
-{#if large.current}
+{#if large?.current}
   {#if open}
     <aside
       class="flex w-80 shrink-0 flex-col border-l bg-sidebar xl:w-96"

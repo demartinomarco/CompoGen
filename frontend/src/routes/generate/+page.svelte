@@ -17,7 +17,7 @@
   import ItemCombobox from "$lib/components/items/ItemCombobox.svelte";
   import ItemViewerDialog from "$lib/components/items/ItemViewerDialog.svelte";
   import { Separator } from "$lib/components/ui/separator/index.js";
-  import { generateState } from "$lib/stores/generate.svelte";
+  import { getGenerateState } from "$lib/stores/generate.svelte";
   import { takeGenerateSnapshotHandoff } from "$lib/stores/handoff";
   import { stripQueryParams } from "$lib/url";
   import { itemViewer } from "$lib/stores/item-viewer.svelte";
@@ -35,20 +35,26 @@
 
   let { data } = $props();
 
-  // One-shot: seeds the config from storage on the first mount; later mounts
-  // (tab switches) keep the live state from the module-scoped store.
+  const generateState = getGenerateState();
+
+  // One-shot: seeds caps + the canonical default config (pure, SSR-safe);
+  // later mounts (tab switches) keep the live state from the store.
   untrack(() => generateState.init(data.capabilities, data.metrics));
 
-  // D1: a snapshot handoff (Data page "Open", admin review) reopens the saved
-  // generation as a finished result — after init(), so the record's config is
-  // coerced against the capabilities.
   onMount(() => {
+    // Rehydrate the client state (sessionStorage snapshot, saved config)
+    // before anything may write to storage or run.
+    generateState.restore();
+    // D1: a snapshot handoff (Data page "Open", admin review) reopens the saved
+    // generation as a finished result — after restore(), so the record's config
+    // is coerced against the capabilities.
     const handoff = takeGenerateSnapshotHandoff();
     if (handoff) generateState.loadSnapshot(handoff);
   });
 
   // D1: the "viewing snapshot" banner dies as soon as the spec/config deviate.
   $effect(() => {
+    if (!generateState.restored) return;
     generateState.syncSnapshotView();
   });
 
@@ -101,7 +107,11 @@
   // A savedId from an earlier session whose generation was deleted elsewhere (another tab
   // or the Data page) would keep showing "Saved" and make feedback fail with 404: drop it.
   $effect(() => {
-    if (generateState.savedId && !generateState.running)
+    if (
+      generateState.restored &&
+      generateState.savedId &&
+      !generateState.running
+    )
       void generateState.validateSaved();
   });
   /** Examples used / excluded by the last run, shown in the config panel (G2). */
@@ -142,10 +152,14 @@
   }
 
   // Persist the config (localStorage) and the non-streaming state (sessionStorage).
+  // Both wait for `restored`: before rehydration the state is still the
+  // pre-restore default, and writing it would clobber the saved snapshot/config.
   $effect(() => {
+    if (!generateState.restored) return;
     if (generateState.config) generateState.saveConfig();
   });
   $effect(() => {
+    if (!generateState.restored) return;
     generateState.snapshot();
   });
 </script>
