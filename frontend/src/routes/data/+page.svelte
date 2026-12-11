@@ -292,7 +292,7 @@
               </a>
             </Table.Head>
             <Table.Head class="w-20">Feedback</Table.Head>
-                        <!-- pr-[18px]: 8px cell padding + 10px sm-button padding, so the
+            <!-- pr-[18px]: 8px cell padding + 10px sm-button padding, so the
                  header text lines up with the Open button's label edge. -->
             <Table.Head class="w-96 text-right pr-[18px]">Actions</Table.Head>
           </Table.Row>
@@ -436,9 +436,9 @@
                 Source item
               </Table.Head>
               <Table.Head class="w-20">Feedback</Table.Head>
-                          <!-- pr-[18px]: 8px cell padding + 10px sm-button padding, so the
+              <!-- pr-[18px]: 8px cell padding + 10px sm-button padding, so the
                  header text lines up with the Open button's label edge. -->
-            <Table.Head class="w-96 text-right pr-[18px]">Actions</Table.Head>
+              <Table.Head class="w-96 text-right pr-[18px]">Actions</Table.Head>
             </Table.Row>
           </Table.Header>
           <Table.Body>
