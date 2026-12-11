@@ -43,6 +43,16 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.token = null;
   event.locals.session = ANONYMOUS_SESSION;
 
+  // Theme: only an explicit choice — the cookie written when the user toggles the
+  // theme (+layout.svelte) — is rendered server-side, into the %theme% placeholder
+  // of app.html. Without it, the inline script in app.html resolves the OS
+  // preference before the first paint. The value is validated before it reaches
+  // the HTML (the cookie is user-controlled).
+  const cookieTheme = event.cookies.get("theme");
+  const theme =
+    cookieTheme === "dark" || cookieTheme === "light" ? cookieTheme : "system";
+  event.locals.theme = theme;
+
   const token = event.cookies.get(SESSION_COOKIE);
   const cached = token ? cachedSession(token) : null;
   if (token && cached) {
@@ -75,5 +85,8 @@ export const handle: Handle = async ({ event, resolve }) => {
       event.locals.token = token;
     }
   }
-  return resolve(event);
+  return resolve(event, {
+    transformPageChunk: ({ html }) =>
+      html.replace("%theme%", theme === "system" ? "" : theme),
+  });
 };

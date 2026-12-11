@@ -1,7 +1,7 @@
 <script lang="ts">
   import "./layout.css";
   import favicon from "$lib/assets/favicon.png";
-  import { ModeWatcher } from "mode-watcher";
+  import { ModeWatcher, userPrefersMode } from "mode-watcher";
   import { page } from "$app/state";
   import { Toaster } from "$lib/components/ui/sonner/index.js";
   import * as Tooltip from "$lib/components/ui/tooltip/index.js";
@@ -40,13 +40,33 @@
       authDialog.show("login", "Please log in to continue.");
     }
   });
+
+  // Mirror an explicit theme choice to a cookie so SSR can render it (see
+  // hooks.server.ts and the pre-paint script in app.html). "system" is never
+  // written as a cookie — and an existing one is dropped, so the server stops
+  // overriding the OS preference (toggleMode only yields light/dark today;
+  // this keeps the layer correct if a "back to system" action is ever added).
+  // Runs after mount ($effect never runs during SSR), so a choice restored
+  // from localStorage re-syncs the cookie too (self-healing after it expired).
+  $effect(() => {
+    const mode = userPrefersMode.current;
+    if (mode === "light" || mode === "dark") {
+      document.cookie = `theme=${mode}; path=/; max-age=31536000; SameSite=Lax`;
+    } else if (mode === "system") {
+      document.cookie = "theme=; path=/; max-age=0; SameSite=Lax";
+    }
+  });
 </script>
 
 <svelte:head>
   <link rel="icon" type="image/png" href={favicon} />
   <title>CompoGen</title>
 </svelte:head>
-<ModeWatcher />
+<!-- disableHeadScriptInjection: the pre-paint theme script in app.html is the
+     single resolver (cookie → localStorage → OS preference); mode-watcher's own
+     injected script would read localStorage only and could fight the
+     server-rendered %theme% class. -->
+<ModeWatcher disableHeadScriptInjection />
 <!-- C5: below the sticky navbar (h-14 = 3.5rem) so toasts never cover the navigation. -->
 <Toaster
   position="top-center"

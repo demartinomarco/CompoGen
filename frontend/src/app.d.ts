@@ -7,6 +7,8 @@ declare global {
       /** Gateway session token from the httpOnly cookie (never sent to the browser). */
       token: string | null;
       session: SessionInfo;
+      /** Theme from the explicit theme cookie; "system" when there is none. */
+      theme: "light" | "dark" | "system";
     }
     // interface Error {}
     // interface PageData {}

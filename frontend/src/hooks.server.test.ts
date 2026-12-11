@@ -1,6 +1,9 @@
-/** Server hook: CSRF guard for the JSON BFF and session resolution via `/v1/auth/me`. */
+/** Server hook: CSRF guard for the JSON BFF, session resolution via `/v1/auth/me`
+ *  and the theme cookie rendered into the %theme% placeholder. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ResolveOptions } from "@sveltejs/kit";
 import { ANONYMOUS_SESSION } from "$lib/api/schema";
+import { SESSION_COOKIE } from "$lib/server/session";
 
 const mocks = vi.hoisted(() => ({ gatewayFetch: vi.fn() }));
 vi.mock("$lib/server/gateway", () => ({ gatewayFetch: mocks.gatewayFetch }));
@@ -18,13 +21,22 @@ function event(
     method = "GET",
     origin,
     token,
-  }: { method?: string; origin?: string; token?: string } = {},
+    theme,
+  }: {
+    method?: string;
+    origin?: string;
+    token?: string;
+    theme?: string;
+  } = {},
 ) {
   const url = new URL(`http://web.local${path}`);
   const headers: Record<string, string> = {};
   if (origin) headers.origin = origin;
+  const jar: Record<string, string> = {};
+  if (token !== undefined) jar[SESSION_COOKIE] = token;
+  if (theme !== undefined) jar.theme = theme;
   const cookies = {
-    get: vi.fn(() => token),
+    get: vi.fn((name: string) => jar[name]),
     set: vi.fn(),
     delete: vi.fn(),
   };
@@ -32,14 +44,24 @@ function event(
     url,
     request: new Request(url, { method, headers }),
     cookies,
-    locals: {} as { token: string | null; session: unknown },
+    locals: {} as { token: string | null; session: unknown; theme: string },
   };
 }
 
 async function run(e: ReturnType<typeof event>) {
-  const resolve = vi.fn(async () => new Response("page"));
+  type Chunk = { html: string; done: boolean };
+  let pageChunk: ((chunk: Chunk) => string) | null = null;
+  const resolve = vi.fn(
+    async (_event: unknown, options?: ResolveOptions) => {
+      pageChunk =
+        (options?.transformPageChunk as
+          | ((chunk: Chunk) => string)
+          | undefined) ?? null;
+      return new Response("page");
+    },
+  );
   const response = await handle({ event: e as never, resolve });
-  return { response, resolve };
+  return { response, resolve, pageChunk: () => pageChunk };
 }
 
 beforeEach(() => {
@@ -72,7 +94,11 @@ describe("session resolution", () => {
   it("no cookie: anonymous, no gateway call", async () => {
     const e = event("/");
     await run(e);
-    expect(e.locals).toEqual({ token: null, session: ANONYMOUS_SESSION });
+    expect(e.locals).toEqual({
+      token: null,
+      session: ANONYMOUS_SESSION,
+      theme: "system",
+    });
     expect(mocks.gatewayFetch).not.toHaveBeenCalled();
   });
 
@@ -83,7 +109,11 @@ describe("session resolution", () => {
     expect(mocks.gatewayFetch).toHaveBeenCalledWith("/v1/auth/me", {
       token: "tok",
     });
-    expect(e.locals).toEqual({ token: "tok", session: user });
+    expect(e.locals).toEqual({
+      token: "tok",
+      session: user,
+      theme: "system",
+    });
 
     // Second request is served from the cache.
     const again = event("/", { token: "tok" });
@@ -137,5 +167,38 @@ describe("session resolution", () => {
     await run(f);
     expect(f.locals.token).toBe("down");
     expect(f.cookies.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe("theme cookie", () => {
+  it("renders an explicit dark/light choice into the page", async () => {
+    for (const mode of ["dark", "light"] as const) {
+      const e = event("/", { theme: mode });
+      const { pageChunk } = await run(e);
+      expect(e.locals.theme).toBe(mode);
+      expect(pageChunk()!({ html: '<html class="%theme%">', done: false })).toBe(
+        `<html class="${mode}">`,
+      );
+    }
+  });
+
+  it("falls back to system for a missing, empty or invalid cookie", async () => {
+    const themes = [
+      undefined,
+      "",
+      "system",
+      'dark"><script>alert(1)</script>',
+      "DARK",
+    ];
+    for (const theme of themes) {
+      const e = event("/", { theme });
+      const { pageChunk } = await run(e);
+      expect(e.locals.theme).toBe("system");
+      // The placeholder must still be replaced (with an empty class), and the
+      // user-controlled value must never reach the HTML.
+      expect(
+        pageChunk()!({ html: '<html class="%theme%">', done: false }),
+      ).toBe('<html class="">');
+    }
   });
 });
