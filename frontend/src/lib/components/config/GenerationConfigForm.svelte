@@ -52,6 +52,8 @@
     datasets = [],
     metrics = null,
     runInfo = null,
+    runInfoDismissed = false,
+    onRunInfoDismiss,
     sourceDataset = null,
   }: {
     config: GenerationConfig;
@@ -59,6 +61,11 @@
     datasets?: DatasetInfo[];
     metrics?: MetricsCatalog | null;
     runInfo?: RunInfo | null;
+    /** G18: the "From the last generation" card is dismissed. The flag lives
+     * in the generate store (it survives panel toggles, which unmount this
+     * form); the form only renders the card and reports the dismissal. */
+    runInfoDismissed?: boolean;
+    onRunInfoDismiss?: () => void;
     /** Dataset of the loaded source item, if any. Random few-shot draws from it
      * when no explicit filter is set, so the checklist renders it checked. */
     sourceDataset?: string | null;
@@ -509,7 +516,7 @@
         </Tooltip.Content>
       </Tooltip.Root>
     </div>
-    {#if runInfo && (runInfo.examples.length || runInfo.excludedItemIds.length) && (p.few_shot.enabled || p.rag.enabled || config.agentic.enabled)}
+    {#if runInfo && !runInfoDismissed && (runInfo.examples.length || runInfo.excludedItemIds.length) && (p.few_shot.enabled || p.rag.enabled || config.agentic.enabled)}
       <!-- From the last run (G2): examples actually used and examples excluded by the leak filter.
            While agentic suspends the section the card dims and its item references go inert,
            like every other control here — the information stays, the interaction pauses. -->
@@ -518,7 +525,23 @@
           ? 'opacity-50'
           : ''}"
       >
-        <span class="font-medium">From the last generation</span>
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-medium">From the last generation</span>
+          {#if onRunInfoDismiss}
+            <!-- G18: dismiss the card until the next run. Same compact ghost
+                 dismiss as the adjustments note (C21 ladder: size-6 button,
+                 14px glyph). -->
+            <Button
+              variant="ghost"
+              size="icon"
+              class="text-muted-foreground hover:text-foreground size-6"
+              aria-label="Dismiss the last-generation card"
+              onclick={onRunInfoDismiss}
+            >
+              <XIcon class="size-3.5" />
+            </Button>
+          {/if}
+        </div>
         {#if runInfo.examples.length}
           {@const selectors = [
             ...new Set(runInfo.examples.map((e) => e.selector)),

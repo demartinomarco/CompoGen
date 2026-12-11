@@ -86,6 +86,11 @@ class GenerateState {
   /** Seeded once by `init`; the page asserts non-null after the sync init. */
   config = $state<GenerationConfig | null>(null);
   panelOpen = $state(false);
+  /** G18: dismissing the "From the last generation" card hides it until the
+   * next run replaces the run info. Lives here rather than in the form so the
+   * dismissal survives panel toggles — the form unmounts while the panel is
+   * closed — and rides along in the snapshot like panelOpen does. */
+  runInfoDismissed = $state(false);
   #autoGenerate = $state(true);
   /** Turning Auto off mid-countdown also clears the pending chip (G15). */
   get autoGenerate() {
@@ -152,6 +157,8 @@ class GenerateState {
           ...(s.gen as GenerationState),
         };
       if (typeof s.panelOpen === "boolean") this.panelOpen = s.panelOpen;
+      if (typeof s.runInfoDismissed === "boolean")
+        this.runInfoDismissed = s.runInfoDismissed;
       // D1: a snapshot view survives the reload — its config rides along and wins
       // over localStorage (init() skips the saved config while the view is up),
       // so the deviation check still matches after the reload.
@@ -277,6 +284,7 @@ class GenerateState {
           savedId: this.savedId,
           diagramView: this.diagramView,
           panelOpen: this.panelOpen,
+          runInfoDismissed: this.runInfoDismissed,
           // Only a completed result is snapshotted: a reload never
           // resurrects an interrupted stream (C1).
           gen: this.gen.done && this.gen.diagram ? this.gen : null,
@@ -308,6 +316,9 @@ class GenerateState {
     this.sourceItem = null;
     this.specCustom = false;
     this.referenceDiagramId = null;
+    // G18: the viewed record carries its own run info; a dismissal from an
+    // earlier run must not hide it.
+    this.runInfoDismissed = false;
     this.gen = {
       ...createGenerationState(),
       record,
@@ -388,6 +399,8 @@ class GenerateState {
     // A new run starts from a blank slate: the catch path can then never
     // merge a previous run's steps or diagram into the error state (G9).
     this.gen = createGenerationState();
+    // G18: the new run's run info is new information — the card re-shows.
+    this.runInfoDismissed = false;
     this.runId++;
     try {
       await streamGeneration(

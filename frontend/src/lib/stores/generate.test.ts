@@ -354,6 +354,57 @@ describe("generate store: run isolation (G9/G10)", () => {
   });
 });
 
+describe("generate store: run-info card dismissal (G18)", () => {
+  it("the dismissal survives a reload like the rest of the view", async () => {
+    const s = await loadStore();
+    s.specification = "spec";
+    s.gen = completedGen();
+    s.runInfoDismissed = true;
+    s.snapshot();
+
+    const r = await loadStore();
+    expect(r.runInfoDismissed).toBe(true);
+  });
+
+  it("an older snapshot without the flag starts un-dismissed", async () => {
+    storage.session.setItem(
+      SNAPSHOT_KEY,
+      JSON.stringify({ specification: "spec" }),
+    );
+    const s = await loadStore();
+    expect(s.runInfoDismissed).toBe(false);
+  });
+
+  it("a new run re-shows the card", async () => {
+    const s = await loadStore();
+    s.init(caps);
+    s.specification = LONG_SPEC;
+    s.gen = completedGen();
+    s.runInfoDismissed = true;
+
+    await s.generate();
+
+    expect(mocks.streamGeneration).toHaveBeenCalledOnce();
+    expect(s.runInfoDismissed).toBe(false);
+  });
+
+  it("opening a snapshot view re-shows the card for that record", async () => {
+    const s = await loadStore();
+    s.init(caps);
+    s.runInfoDismissed = true;
+    s.loadSnapshot({
+      record: {
+        id: "g-1",
+        config: defaultGenerationConfig(caps),
+        diagram: "@startuml\n[A]\n@enduml",
+      } as unknown as GenerationRecord,
+      savedId: "g-9",
+      label: "Saved generation 'x' by alice",
+    });
+    expect(s.runInfoDismissed).toBe(false);
+  });
+});
+
 describe("generate store: demo pick and Open in Evaluate (G8)", () => {
   it("picking an item captures its first diagram as the reference", async () => {
     const s = await loadStore();

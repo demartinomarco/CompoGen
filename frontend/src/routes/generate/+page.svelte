@@ -515,6 +515,8 @@
         datasets={data.datasets}
         metrics={data.metrics}
         {runInfo}
+        runInfoDismissed={generateState.runInfoDismissed}
+        onRunInfoDismiss={() => (generateState.runInfoDismissed = true)}
         {sourceDataset}
       />
     {/if}
