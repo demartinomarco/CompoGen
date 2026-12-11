@@ -22,25 +22,48 @@
     runId?: number;
   } = $props();
 
-  /** The step being streamed stays open so thinking text is visible as it arrives. */
+  /** The step being streamed stays open so thinking text is visible as it arrives
+   * (G5). G19: the run's auto-opened cards collapse again when the run ends —
+   * `autoOpened` records which indices the effect opened so cards the user
+   * opened themselves survive the collapse. */
   let open = $state<string[]>([]);
-  let lastAutoOpened = -1;
-  /** A new run starts with closed cards and fresh auto-open bookkeeping (G10). */
+  let autoOpened = $state<number[]>([]);
+  let wasGenerating = $state(false);
+  /** A new run starts with closed cards and fresh auto-open bookkeeping (G10).
+   * Keyed on `runId` actually changing — not on every re-render — so a re-render
+   * mid-run (a new step arriving) never wipes the cards opened during it. The
+   * sentinel skips the mount run (state is fresh there); `runId` is only read
+   * inside the effect, never captured at the top level. */
+  let lastRunId: number | null = null;
   $effect(() => {
-    void runId;
-    open = [];
-    lastAutoOpened = -1;
+    if (lastRunId !== null && runId !== lastRunId) {
+      open = [];
+      autoOpened = [];
+    }
+    lastRunId = runId;
   });
   $effect(() => {
     const last = steps.length - 1;
     if (
       isGenerating &&
-      last > lastAutoOpened &&
+      last > (autoOpened[autoOpened.length - 1] ?? -1) &&
       steps[last]?.type === "thinking"
     ) {
-      lastAutoOpened = last;
+      autoOpened = [...autoOpened, last];
       open = [...open, `step-${last}`];
     }
+  });
+  /** G19: the run ended — collapse the thinking cards the effect auto-opened
+   * (during a long run they all accumulate over the final diagram); cards the
+   * user opened manually stay open. */
+  $effect(() => {
+    const generating = isGenerating;
+    if (wasGenerating && !generating) {
+      const auto = new Set(autoOpened.map((i) => `step-${i}`));
+      open = open.filter((id) => !auto.has(id));
+      autoOpened = [];
+    }
+    wasGenerating = generating;
   });
 
   function toolName(step: TraceStep) {
@@ -49,8 +72,11 @@
       : "";
   }
 
+  /** G19: the title row previews the output step only — the final answer, not
+   * reasoning. A collapsed thinking card must not leak a slice of the raw
+   * thought; its trigger shows the number chip and the "thinking" label. */
   function preview(step: TraceStep) {
-    if (step.type === "thinking" || step.type === "output") {
+    if (step.type === "output") {
       return step.content.replace(/\s+/g, " ").slice(0, 90);
     }
     return "";
