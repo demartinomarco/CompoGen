@@ -19,6 +19,7 @@
   import { Separator } from "$lib/components/ui/separator/index.js";
   import { generateState } from "$lib/stores/generate.svelte";
   import { takeGenerateSnapshotHandoff } from "$lib/stores/handoff";
+  import { stripQueryParams } from "$lib/url";
   import { itemViewer } from "$lib/stores/item-viewer.svelte";
   import { getItem } from "$lib/api/client";
   import { toast } from "svelte-sonner";
@@ -189,7 +190,12 @@
         <Button
           variant="ghost"
           aria-label="Clear all"
-          onclick={() => generateState.clearAll()}
+          onclick={() => {
+            generateState.clearAll();
+            // The data page's `?from=` marker describes a handoff the clear
+            // just discarded; the URL returns to its pristine state too.
+            stripQueryParams("from");
+          }}
         >
           <EraserIcon class="size-4" />
           <span class="hidden @4xl/toolbar:inline">Clear all</span>

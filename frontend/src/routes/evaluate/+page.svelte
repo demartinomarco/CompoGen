@@ -17,6 +17,7 @@
   import { Separator } from "$lib/components/ui/separator/index.js";
   import { evaluateState } from "$lib/stores/evaluate.svelte";
   import { getItem } from "$lib/api/client";
+  import { stripQueryParams } from "$lib/url";
   import {
     takeEvaluateHandoff,
     takeEvaluationSnapshotHandoff,
@@ -122,7 +123,12 @@
           variant="ghost"
           aria-label="Clear all"
           disabled={evaluateState.running}
-          onclick={() => evaluateState.clearAll()}
+          onclick={() => {
+            evaluateState.clearAll();
+            // The data page's `?from=` marker describes a handoff the clear
+            // just discarded; the URL returns to its pristine state too.
+            stripQueryParams("from");
+          }}
         >
           <EraserIcon class="size-4" />
           <span class="hidden @4xl/toolbar:inline">Clear all</span>
