@@ -368,15 +368,22 @@ class EvaluateState {
     this.showReference = true;
   }
 
-  /** Demo: SE II items have two expert architectures → v0 as "generated", v1 as reference. */
+  /** Demo: v0 as "generated"; the reference is the item's v1 architecture when it has one
+   *  (SE II items carry two expert diagrams), otherwise the v0 shuffle_rename variant —
+   *  LiSSA items have a single architecture whose shuffled/renamed variant stands in. */
   pickDemo(item: ItemDetail) {
     this.sourceItem = item;
     this.specification = item.specification;
     this.generationId = null;
     this.generationName = null;
     this.candidate = item.diagrams[0]?.content ?? "";
-    if (item.diagrams.length > 1) {
-      this.setReferenceFromItem(item, item.diagrams[1].diagram_id);
+    const v1 = item.diagrams.find(
+      (d) => d.diagram_id === "v1" || d.diagram_id.startsWith("v1_"),
+    );
+    const reference =
+      v1 ?? item.diagrams.find((d) => d.diagram_id.endsWith("_shuffle_rename"));
+    if (reference) {
+      this.setReferenceFromItem(item, reference.diagram_id);
     } else {
       this.showReference = false;
       this.reference = "";
@@ -384,8 +391,8 @@ class EvaluateState {
     }
     this.report = null;
     toast.info(
-      item.diagrams.length > 1
-        ? `${item.title}: architecture v0 vs v1 (reference)`
+      reference
+        ? `${item.title}: architecture v0 vs ${v1 ? "v1" : "shuffle_rename"} (reference)`
         : `${item.title}: one architecture (no reference)`,
     );
   }

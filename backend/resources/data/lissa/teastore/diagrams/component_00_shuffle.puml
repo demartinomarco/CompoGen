@@ -1,0 +1,25 @@
+@startuml
+[Registry] --( Recommender_I
+[Registry] --( Image_Provider_I
+[Persistence] -- Persistence_I
+[Registry] --( Auth_Cart_I
+[Web UI] --( Load_Balancer_I
+[Registry] --( Persistence_I
+[Registry] --( Persistence_I
+[Registry] --( Auth_Cart_I
+[Recommender] --( Recommender_Strategy_I
+[Image Provider] -- Image_Provider_I
+[Order Based Recommender] -- Recommender_Strategy_I
+[Slope One Recommender] -- Recommender_Strategy_I
+[Auth] -- Auth_Cart_I
+[Registry] --( Persistence_I
+[Registry] -- Load_Balancer_I
+[Recommender] -- Recommender_I
+[Web UI] -- Product_Actions_I
+[Registry] --( Auth_Cart_I
+[Preprocessed Slope One Recommender] -- Recommender_Strategy_I
+[Popularity Based Recommender] -- Recommender_Strategy_I
+[Dummy Recommender] -- Recommender_Strategy_I
+[Web UI] -- Cart_Actions_I
+[Auth] --( Load_Balancer_I
+@enduml

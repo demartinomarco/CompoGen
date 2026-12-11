@@ -1,0 +1,25 @@
+@startuml
+[Service Directory] --( Suggestion_Service_I
+[Service Directory] --( Picture_Delivery_I
+[Data Storage Layer] -- Storage_Access_I
+[Service Directory] --( Session_Basket_Ops_I
+[Browser Frontend] --( Traffic_Distributor_I
+[Service Directory] --( Storage_Access_I
+[Service Directory] --( Storage_Access_I
+[Service Directory] --( Session_Basket_Ops_I
+[Suggestion Engine] --( Suggestion_Approach_I
+[Picture Delivery Service] -- Picture_Delivery_I
+[Purchase History Advisor] -- Suggestion_Approach_I
+[Rating Difference Filter] -- Suggestion_Approach_I
+[Identity Verification] -- Session_Basket_Ops_I
+[Service Directory] --( Storage_Access_I
+[Service Directory] -- Traffic_Distributor_I
+[Suggestion Engine] -- Suggestion_Service_I
+[Browser Frontend] -- Catalog_Operations_I
+[Service Directory] --( Session_Basket_Ops_I
+[Precomputed Difference Filter] -- Suggestion_Approach_I
+[Trending Item Suggester] -- Suggestion_Approach_I
+[Stub Suggestion Generator] -- Suggestion_Approach_I
+[Browser Frontend] -- Basket_Operations_I
+[Identity Verification] --( Traffic_Distributor_I
+@enduml

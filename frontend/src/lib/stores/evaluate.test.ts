@@ -57,6 +57,17 @@ const oneDiagram = {
   diagrams: [twoDiagrams.diagrams[0]],
 } as unknown as ItemDetail;
 
+/** LiSSA item: single architecture plus its shuffle_rename stand-in variant. */
+const shuffleRenameDiagram = {
+  ...twoDiagrams,
+  item_id: "lissa_ms",
+  title: "MS",
+  diagrams: [
+    twoDiagrams.diagrams[0],
+    { diagram_id: "v0_shuffle_rename", content: "@startuml\n[V0-SR]\n@enduml" },
+  ],
+} as unknown as ItemDetail;
+
 const report = { results: [], request: {} } as unknown as EvaluationReport;
 
 // The first import compiles EvaluationConfigForm.svelte and its UI imports.
@@ -267,6 +278,20 @@ describe("evaluate store: demo pick and defaults", () => {
     expect(s.showReference).toBe(false);
     expect(s.reference).toBe("");
     expect(s.referenceOrigin).toBeNull();
+  });
+
+  it("no v1 but a shuffle_rename variant: the variant is the reference", async () => {
+    const s = await loadStore();
+    s.setReferenceFromItem(twoDiagrams, "v1_base");
+    s.pickDemo(shuffleRenameDiagram);
+    expect(s.candidate).toBe("@startuml\n[V0]\n@enduml");
+    expect(s.showReference).toBe(true);
+    expect(s.reference).toBe("@startuml\n[V0-SR]\n@enduml");
+    expect(s.referenceOrigin?.diagramId).toBe("v0_shuffle_rename");
+    expect(s.request().reference).toEqual({
+      item_id: "lissa_ms",
+      diagram_id: "v0_shuffle_rename",
+    });
   });
 
   it("restoreDefaults resets the config", async () => {

@@ -8,6 +8,10 @@
    {
     "diagram_id": "v0_base",
     "content": "@startuml\n[BBB Web] -- BBB_Web_I\n[BBB Web] --( Redis_PubSub_I\n[Apps] -- Apps_I\n[Apps] --( Redis_DB_I\n[Apps] --( Redis_PubSub_I\n[WebRTC SFU] -- WebRTC_SFU_I\n[WebRTC SFU] --( Redis_PubSub_I\n[Redis PubSub] -- Redis_PubSub_I\n[HTML5 Server] -- HTML5_Server_I\n[HTML5 Server] --( Redis_PubSub_I\n[Redis DB] -- Redis_DB_I\n[FreeSWITCH] -- FreeSWITCH_I\n[Presentation Conversion] -- Presentation_Conversion_I\n[Presentation Conversion] --( BBB_Web_I\n[Presentation Conversion] --( Redis_PubSub_I\n[FSESL] -- FSESL_I\n[FSESL] --( FreeSWITCH_I\n[FSESL] --( Redis_PubSub_I\n[HTML5 Client] -- HTML5_Client_I\n[HTML5 Client] --( HTML5_Server_I\n[Kurento] -- Kurento_I\n[Kurento] --( WebRTC_SFU_I\n[Recording Service] -- Recording_Service_I\n[Recording Service] --( Redis_DB_I\n@enduml"
+   },
+   {
+    "diagram_id": "v0_shuffle_rename",
+    "content": "@startuml\n[Telephony Event Socket Layer] -- Telephony_Event_Socket_Layer_I\n[Real Time Media Relay] -- Real_Time_Media_Relay_I\n[Browser Frontend Application] -- Browser_Frontend_Application_I\n[Session Capture Archive] --( In_Memory_Data_Store_I\n[Document Transform Pipeline] --( BigBlueButton_Browser_Portal_I\n[In Memory Data Store] -- In_Memory_Data_Store_I\n[Telephony Event Socket Layer] --( In_Memory_Message_Broker_I\n[Telephony Gateway] -- Telephony_Gateway_I\n[Document Transform Pipeline] --( In_Memory_Message_Broker_I\n[Telephony Event Socket Layer] --( Telephony_Gateway_I\n[BigBlueButton Browser Portal] --( In_Memory_Message_Broker_I\n[Document Transform Pipeline] -- Document_Transform_Pipeline_I\n[Media Processing Engine] --( Real_Time_Media_Relay_I\n[Real Time Media Relay] --( In_Memory_Message_Broker_I\n[Static Content Host] --( In_Memory_Message_Broker_I\n[External Platform Connectors] -- External_Platform_Connectors_I\n[Session Capture Archive] -- Session_Capture_Archive_I\n[External Platform Connectors] --( In_Memory_Message_Broker_I\n[Browser Frontend Application] --( Static_Content_Host_I\n[In Memory Message Broker] -- In_Memory_Message_Broker_I\n[Static Content Host] -- Static_Content_Host_I\n[BigBlueButton Browser Portal] -- BigBlueButton_Browser_Portal_I\n[External Platform Connectors] --( In_Memory_Data_Store_I\n[Media Processing Engine] -- Media_Processing_Engine_I\n@enduml"
    }
   ]
  },
@@ -20,6 +24,10 @@
    {
     "diagram_id": "v0_base",
     "content": "@startuml\n[Cache] -- Download_I\n[Cache] --( Download_I\n[Tag Watermarking] -- Download_I\n[Tag Watermarking] --( Download_I\n[Media Access] -- Media_Access_I\n[Media Access] -- Download_I\n[Media Access] --( File_Storage_I\n[Media Access] --( DB_I\n[DB] -- DB_I\n[File Storage] -- File_Storage_I\n[User DB Adapter] -- User_DB_I\n[User DB Adapter] --( DB_I\n[Parallel Watermarking] -- Download_I\n[Parallel Watermarking] --( Download_I\n[Download Load Balancer] -- Download_I\n[Download Load Balancer] --( Download_I\n[Download Load Balancer] --( Download_I\n[Media Management] -- Media_Management_I\n[Media Management] --( Download_I\n[Media Management] --( Packaging_I\n[Media Management] --( Media_Access_I\n[User Management] -- User_Management_I\n[User Management] --( User_DB_I\n[Audio Watermarking] -- Download_I\n[Audio Watermarking] --( Download_I\n[Facade] -- Facade_I\n[Facade] --( Media_Management_I\n[Facade] --( User_Management_I\n[Packaging] -- Packaging_I\n[Reencoding] -- Download_I\n[Reencoding] --( Download_I\n@enduml"
+   },
+   {
+    "diagram_id": "v0_shuffle_rename",
+    "content": "@startuml\n[Catalog Curation] --( Archive_Bundling_I\n[Delivery Traffic Splitter] -- Retrieval_I\n[Account Persistence Bridge] -- Account_Persistence_I\n[Sonic Ownership Marking] --( Retrieval_I\n[Unified Entry Point] --( Identity_Administration_I\n[Content Retrieval] --( Asset_Vault_I\n[Content Retrieval] -- Retrieval_I\n[Multithreaded Marking Pipeline] -- Retrieval_I\n[Account Persistence Bridge] --( Data_Repository_I\n[Delivery Traffic Splitter] --( Retrieval_I\n[Binary Asset Vault] -- Asset_Vault_I\n[Unified Entry Point] --( Catalog_Curation_I\n[Bitrate Transcoding] --( Retrieval_I\n[Identity Administration] --( Account_Persistence_I\n[Delivery Traffic Splitter] --( Retrieval_I\n[Archive Bundling] -- Archive_Bundling_I\n[Transient Buffer Tier] --( Retrieval_I\n[Multithreaded Marking Pipeline] --( Retrieval_I\n[Catalog Curation] --( Retrieval_I\n[Metadata Label Embedding] -- Retrieval_I\n[Catalog Curation] -- Catalog_Curation_I\n[Identity Administration] -- Identity_Administration_I\n[Bitrate Transcoding] -- Retrieval_I\n[Content Retrieval] -- Content_Query_I\n[Unified Entry Point] -- Unified_Entry_Point_I\n[Content Retrieval] --( Data_Repository_I\n[Relational Data Repository] -- Data_Repository_I\n[Sonic Ownership Marking] -- Retrieval_I\n[Transient Buffer Tier] -- Retrieval_I\n[Metadata Label Embedding] --( Retrieval_I\n[Catalog Curation] --( Content_Query_I\n@enduml"
    }
   ]
  },
@@ -32,6 +40,10 @@
    {
     "diagram_id": "v0_base",
     "content": "@startuml\n[E2E] -- E2E_I\n[E2E] --( UI_I\n[GAE Datastore] -- GAE_Datastore_I\n[Common] -- Common_I\n[Common] --( Storage_I\n[Storage] -- Storage_I\n[Storage] --( GAE_Datastore_I\n[Storage] --( Common_I\n[Client] -- Client_I\n[Client] --( GAE_Datastore_I\n[UI] -- UI_I\n[UI] --( Common_I\n[UI] --( Logic_I\n[Test Driver] -- Test_Driver_I\n[Test Driver] --( UI_I\n[Logic] -- Logic_I\n[Logic] --( Storage_I\n[Logic] --( Common_I\n@enduml"
+   },
+   {
+    "diagram_id": "v0_shuffle_rename",
+    "content": "@startuml\n[Automation Harness] -- Automation_Harness_Contract_I\n[Presentation Layer] --( Business_Rules_Contract_I\n[Shared Utilities] --( Record_Retention_Access_I\n[Browser Frontend] --( Cloud_Persistence_Repository_I\n[Record Retention Tier] -- Record_Retention_Access_I\n[Record Retention Tier] --( Shared_Utility_Contracts_I\n[Business Rules Engine] --( Record_Retention_Access_I\n[Record Retention Tier] --( Cloud_Persistence_Repository_I\n[Presentation Layer] -- Presentation_Contract_I\n[Business Rules Engine] -- Business_Rules_Contract_I\n[End To End Journey Suite] --( Presentation_Contract_I\n[Presentation Layer] --( Shared_Utility_Contracts_I\n[Cloud Persistence Repository] -- Cloud_Persistence_Repository_I\n[Automation Harness] --( Presentation_Contract_I\n[Business Rules Engine] --( Shared_Utility_Contracts_I\n[Browser Frontend] -- Browser_Frontend_Contract_I\n[End To End Journey Suite] -- End_To_End_Journey_I\n[Shared Utilities] -- Shared_Utility_Contracts_I\n@enduml"
    }
   ]
  },
@@ -44,6 +56,10 @@
    {
     "diagram_id": "v0_base",
     "content": "@startuml\n[Dummy Recommender] -- Recommender_Strategy_I\n[Slope One Recommender] -- Recommender_Strategy_I\n[Persistence] -- Persistence_I\n[Web UI] -- Cart_Actions_I\n[Web UI] -- Product_Actions_I\n[Web UI] --( Load_Balancer_I\n[Image Provider] -- Image_Provider_I\n[Preprocessed Slope One Recommender] -- Recommender_Strategy_I\n[Popularity Based Recommender] -- Recommender_Strategy_I\n[Order Based Recommender] -- Recommender_Strategy_I\n[Registry] -- Load_Balancer_I\n[Registry] --( Persistence_I\n[Registry] --( Auth_Cart_I\n[Registry] --( Persistence_I\n[Registry] --( Auth_Cart_I\n[Registry] --( Image_Provider_I\n[Registry] --( Recommender_I\n[Registry] --( Persistence_I\n[Registry] --( Auth_Cart_I\n[Auth] -- Auth_Cart_I\n[Auth] --( Load_Balancer_I\n[Recommender] -- Recommender_I\n[Recommender] --( Recommender_Strategy_I\n@enduml"
+   },
+   {
+    "diagram_id": "v0_shuffle_rename",
+    "content": "@startuml\n[Service Directory] --( Suggestion_Service_I\n[Service Directory] --( Picture_Delivery_I\n[Data Storage Layer] -- Storage_Access_I\n[Service Directory] --( Session_Basket_Ops_I\n[Browser Frontend] --( Traffic_Distributor_I\n[Service Directory] --( Storage_Access_I\n[Service Directory] --( Storage_Access_I\n[Service Directory] --( Session_Basket_Ops_I\n[Suggestion Engine] --( Suggestion_Approach_I\n[Picture Delivery Service] -- Picture_Delivery_I\n[Purchase History Advisor] -- Suggestion_Approach_I\n[Rating Difference Filter] -- Suggestion_Approach_I\n[Identity Verification] -- Session_Basket_Ops_I\n[Service Directory] --( Storage_Access_I\n[Service Directory] -- Traffic_Distributor_I\n[Suggestion Engine] -- Suggestion_Service_I\n[Browser Frontend] -- Catalog_Operations_I\n[Service Directory] --( Session_Basket_Ops_I\n[Precomputed Difference Filter] -- Suggestion_Approach_I\n[Trending Item Suggester] -- Suggestion_Approach_I\n[Stub Suggestion Generator] -- Suggestion_Approach_I\n[Browser Frontend] -- Basket_Operations_I\n[Identity Verification] --( Traffic_Distributor_I\n@enduml"
    }
   ]
  },

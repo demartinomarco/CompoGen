@@ -1,0 +1,20 @@
+@startuml
+[End To End Journey Suite] -- End_To_End_Journey_I
+[End To End Journey Suite] --( Presentation_Contract_I
+[Cloud Persistence Repository] -- Cloud_Persistence_Repository_I
+[Shared Utilities] -- Shared_Utility_Contracts_I
+[Shared Utilities] --( Record_Retention_Access_I
+[Record Retention Tier] -- Record_Retention_Access_I
+[Record Retention Tier] --( Cloud_Persistence_Repository_I
+[Record Retention Tier] --( Shared_Utility_Contracts_I
+[Browser Frontend] -- Browser_Frontend_Contract_I
+[Browser Frontend] --( Cloud_Persistence_Repository_I
+[Presentation Layer] -- Presentation_Contract_I
+[Presentation Layer] --( Shared_Utility_Contracts_I
+[Presentation Layer] --( Business_Rules_Contract_I
+[Automation Harness] -- Automation_Harness_Contract_I
+[Automation Harness] --( Presentation_Contract_I
+[Business Rules Engine] -- Business_Rules_Contract_I
+[Business Rules Engine] --( Record_Retention_Access_I
+[Business Rules Engine] --( Shared_Utility_Contracts_I
+@enduml

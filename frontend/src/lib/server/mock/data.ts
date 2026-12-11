@@ -101,7 +101,11 @@ export const datasets: DatasetInfo[] = [
     .map((i) => ({
       id: i.item_id,
       name: i.title,
-      base_diagram_ids: i.diagrams.map((d) => d.diagram_id),
+      // Mirror the gateway: only `base` diagrams are base alternatives (items may also
+      // carry stand-in variants such as shuffle_rename).
+      base_diagram_ids: i.diagrams
+        .filter((d) => d.diagram_id.endsWith("_base"))
+        .map((d) => d.diagram_id),
     })),
 }));
 

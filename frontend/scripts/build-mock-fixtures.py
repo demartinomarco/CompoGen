@@ -8,7 +8,8 @@ Run from the repository root with the project venv (no network, no .env needed):
 Writes frontend/src/lib/server/mock/fixtures/{capabilities,metrics,items}.json:
 - capabilities: GET /v1/capabilities from the static model overlay (all models marked available),
 - metrics: GET /v1/metrics (metric registry with the default judge/embedding model),
-- items: dataset items (spec + base diagrams) from backend/resources/data.
+- items: dataset items (spec + base diagrams; items without a v1 base diagram also get their
+  shuffle_rename variant so the Evaluate demo has a reference) from backend/resources/data.
 """
 from __future__ import annotations
 
@@ -58,10 +59,22 @@ def items() -> list[dict]:
         for item_dir in sorted(p for p in dataset_dir.iterdir() if p.is_dir()):
             spec = (item_dir / "system_specifications.txt").read_text(encoding="utf-8").strip()
             diagrams = []
+            base_indices = []
             for puml in sorted((item_dir / "diagrams").glob("component_*_base.puml")):
                 index = int(re.match(r"component_(\d+)_base", puml.stem).group(1))
+                base_indices.append(index)
                 content = puml.read_text(encoding="utf-8").strip()
                 diagrams.append({"diagram_id": f"v{index}_base", "content": content})
+            # Items without a v1 base diagram (LiSSA) also carry their shuffle_rename variant,
+            # so the Evaluate demo has a reference diagram (the frontend falls back to it
+            # when no v1 is present).
+            if 1 not in base_indices:
+                for puml in sorted((item_dir / "diagrams").glob("component_*_shuffle_rename.puml")):
+                    index = int(re.match(r"component_(\d+)_shuffle_rename", puml.stem).group(1))
+                    if index not in base_indices:
+                        continue
+                    content = puml.read_text(encoding="utf-8").strip()
+                    diagrams.append({"diagram_id": f"v{index}_shuffle_rename", "content": content})
             dataset, item = dataset_dir.name, item_dir.name
             label = item
             if re.fullmatch(r"\d{8}", item):

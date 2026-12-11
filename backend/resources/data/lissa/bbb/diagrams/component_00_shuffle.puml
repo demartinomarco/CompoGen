@@ -1,0 +1,26 @@
+@startuml
+[FSESL] -- FSESL_I
+[WebRTC SFU] -- WebRTC_SFU_I
+[HTML5 Client] -- HTML5_Client_I
+[Recording Service] --( Redis_DB_I
+[Presentation Conversion] --( BBB_Web_I
+[Redis DB] -- Redis_DB_I
+[FSESL] --( Redis_PubSub_I
+[FreeSWITCH] -- FreeSWITCH_I
+[Presentation Conversion] --( Redis_PubSub_I
+[FSESL] --( FreeSWITCH_I
+[BBB Web] --( Redis_PubSub_I
+[Presentation Conversion] -- Presentation_Conversion_I
+[Kurento] --( WebRTC_SFU_I
+[WebRTC SFU] --( Redis_PubSub_I
+[HTML5 Server] --( Redis_PubSub_I
+[Apps] -- Apps_I
+[Recording Service] -- Recording_Service_I
+[Apps] --( Redis_PubSub_I
+[HTML5 Client] --( HTML5_Server_I
+[Redis PubSub] -- Redis_PubSub_I
+[HTML5 Server] -- HTML5_Server_I
+[BBB Web] -- BBB_Web_I
+[Apps] --( Redis_DB_I
+[Kurento] -- Kurento_I
+@enduml
