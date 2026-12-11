@@ -112,11 +112,10 @@
     >
       <h1 class="mr-2 text-base font-semibold">Evaluate</h1>
       <div class="order-2 ml-auto flex items-center gap-2 lg:order-3">
-        {#if evaluateState.generationId}
-          <Badge variant="secondary" class="max-w-48 truncate">
-            linked to {evaluateState.generationName ?? "saved generation"}
-          </Badge>
-        {/if}
+        <!-- E4: no "linked to …" badge — the handoff already tells the user where
+             they came from, and the link itself is functional, not descriptive:
+             generation_id rides the evaluation request (evaluate store) and ties a
+             saved evaluation back to its generation. -->
         <Button
           size="sm"
           class="gap-1.5"
