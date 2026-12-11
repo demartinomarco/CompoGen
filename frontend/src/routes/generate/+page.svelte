@@ -23,6 +23,7 @@
   import { getItem } from "$lib/api/client";
   import { toast } from "svelte-sonner";
   import SlidersIcon from "@lucide/svelte/icons/sliders-horizontal";
+  import EraserIcon from "@lucide/svelte/icons/eraser";
   import RotateCcwIcon from "@lucide/svelte/icons/rotate-ccw";
   import SparklesIcon from "@lucide/svelte/icons/sparkles";
   import SquareIcon from "@lucide/svelte/icons/square";
@@ -180,6 +181,19 @@
     >
       <h1 class="mr-2 text-base font-semibold">Generate</h1>
       <div class="order-2 ml-auto flex items-center gap-2 lg:order-3">
+        <!-- C26: one-click escape back to a pristine page. Left end of the
+             action cluster, ahead of the Auto switch and the Generate CTA, so
+             a mis-click does not land on the run controls. The label follows
+             the toolbar's width like the DemoPicker's (R2-b); below the
+             breakpoint the button is icon-only and the aria-label carries it. -->
+        <Button
+          variant="ghost"
+          aria-label="Clear all"
+          onclick={() => generateState.clearAll()}
+        >
+          <EraserIcon class="size-4" />
+          <span class="hidden @4xl/toolbar:inline">Clear all</span>
+        </Button>
         <div class="flex items-center gap-1.5">
           <Switch
             id="auto-generate"

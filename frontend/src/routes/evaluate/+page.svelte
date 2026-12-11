@@ -23,6 +23,7 @@
   } from "$lib/stores/handoff";
   import { toast } from "svelte-sonner";
   import SlidersIcon from "@lucide/svelte/icons/sliders-horizontal";
+  import EraserIcon from "@lucide/svelte/icons/eraser";
   import RotateCcwIcon from "@lucide/svelte/icons/rotate-ccw";
   import PlayIcon from "@lucide/svelte/icons/play";
   import PlusIcon from "@lucide/svelte/icons/plus";
@@ -112,6 +113,20 @@
     >
       <h1 class="mr-2 text-base font-semibold">Evaluate</h1>
       <div class="order-2 ml-auto flex items-center gap-2 lg:order-3">
+        <!-- C26: one-click escape back to a pristine page. Left end of the
+             action cluster, ahead of the Evaluate CTA. Disabled while a run
+             is in flight: runEvaluation has no abort path (the generate
+             toolbar's Clear all aborts first instead). The label follows the
+             toolbar's width like the DemoPicker's (R2-b). -->
+        <Button
+          variant="ghost"
+          aria-label="Clear all"
+          disabled={evaluateState.running}
+          onclick={() => evaluateState.clearAll()}
+        >
+          <EraserIcon class="size-4" />
+          <span class="hidden @4xl/toolbar:inline">Clear all</span>
+        </Button>
         <!-- E4: no "linked to …" badge — the handoff already tells the user where
              they came from, and the link itself is functional, not descriptive:
              generation_id rides the evaluation request (evaluate store) and ties a

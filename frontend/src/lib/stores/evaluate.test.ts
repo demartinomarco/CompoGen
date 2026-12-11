@@ -432,3 +432,69 @@ describe("evaluate store: snapshot view (D2)", () => {
     );
   });
 });
+
+describe("evaluate store: clear all (C26)", () => {
+  it("clears inputs, the report and the settings back to defaults", async () => {
+    const s = await loadStore();
+    s.specification = "The spec.";
+    s.candidate = "@startuml\n[V0]\n@enduml";
+    s.sourceItem = twoDiagrams;
+    s.generationId = "g-1";
+    s.generationName = "BBB";
+    s.setReferenceFromItem(twoDiagrams, "v1_base");
+    s.report = report;
+    s.evaluatedKey = "key";
+    s.error = "boom";
+    s.pendingMetrics = ["m"];
+    s.savedEvaluationId = "e-1";
+    s.snapshotView = {
+      label: "x",
+      loadedSpec: "y",
+      loadedCandidate: "z",
+      loadedReference: "r",
+      loadedConfig: { ...s.config },
+    };
+    s.config = { ...s.config, heuristics: "all" };
+    s.candidateView = "image";
+
+    s.clearAll();
+
+    expect(s.specification).toBe("");
+    expect(s.candidate).toBe("");
+    expect(s.sourceItem).toBeNull();
+    expect(s.generationId).toBeNull();
+    expect(s.generationName).toBeNull();
+    expect(s.showReference).toBe(false);
+    expect(s.reference).toBe("");
+    expect(s.referenceOrigin).toBeNull();
+    expect(s.report).toBeNull();
+    expect(s.evaluatedKey).toBe("");
+    expect(s.error).toBe("");
+    expect(s.pendingMetrics).toEqual([]);
+    expect(s.savedEvaluationId).toBeNull();
+    expect(s.snapshotView).toBeNull();
+    expect(s.isDefaultConfig()).toBe(true);
+    // Preferences are not session content: the viewer tabs survive the clear.
+    expect(s.candidateView).toBe("image");
+  });
+
+  it("a cleared page restores clean after a reload", async () => {
+    const s = await loadStore();
+    s.specification = "The spec.";
+    s.candidate = "@startuml\n[V0]\n@enduml";
+    s.report = report;
+    s.evaluatedKey = "key";
+    s.savedEvaluationId = "e-1";
+    s.candidateView = "image";
+    s.clearAll();
+    s.snapshot();
+
+    const r = await loadStore();
+    expect(r.specification).toBe("");
+    expect(r.candidate).toBe("");
+    expect(r.report).toBeNull();
+    expect(r.savedEvaluationId).toBeNull();
+    expect(r.isDefaultConfig()).toBe(true);
+    expect(r.candidateView).toBe("image");
+  });
+});

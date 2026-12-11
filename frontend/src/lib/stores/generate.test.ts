@@ -11,7 +11,10 @@ import type {
   GenerationRecord,
   ItemDetail,
 } from "$lib/api/schema";
-import type { GenerationState } from "$lib/generation/stream";
+import {
+  createGenerationState,
+  type GenerationState,
+} from "$lib/generation/stream";
 import { installStorages, type MemoryStorage } from "$lib/test/storage";
 
 const mocks = vi.hoisted(() => ({
@@ -402,6 +405,108 @@ describe("generate store: run-info card dismissal (G18)", () => {
       label: "Saved generation 'x' by alice",
     });
     expect(s.runInfoDismissed).toBe(false);
+  });
+});
+
+describe("generate store: clear all (C26)", () => {
+  it("returns the page to its pristine state, keeping preferences", async () => {
+    const s = await loadStore();
+    s.init(caps);
+    s.specification = LONG_SPEC;
+    s.sourceItem = { id: "lissa_bbb", title: "BBB" };
+    s.specCustom = true;
+    s.referenceDiagramId = "v0_base";
+    s.savedId = "g-1";
+    s.saveOpen = true;
+    s.snapshotView = { label: "x", loadedSpec: "y", loadedConfig: null };
+    s.gen = completedGen();
+    s.config!.decoding.seed = 5;
+    s.config!.prompting.few_shot.k = 3;
+    s.diagramView = "graph";
+    s.autoGenerate = false;
+
+    s.clearAll();
+
+    expect(s.specification).toBe("");
+    expect(s.sourceItem).toBeNull();
+    expect(s.specCustom).toBe(false);
+    expect(s.referenceDiagramId).toBeNull();
+    expect(s.gen).toEqual(createGenerationState());
+    expect(s.savedId).toBeNull();
+    expect(s.saveOpen).toBe(false);
+    expect(s.snapshotView).toBeNull();
+    expect(s.isDefaultConfig()).toBe(true);
+    // Preferences are not session content: they survive the clear.
+    expect(s.diagramView).toBe("graph");
+    expect(s.autoGenerate).toBe(false);
+  });
+
+  it("aborts a running stream and clears everything (one-click escape)", async () => {
+    const s = await loadStore();
+    s.init(caps);
+    s.specification = LONG_SPEC;
+    s.gen = completedGen();
+    let captured: AbortSignal | null = null;
+    mocks.streamGeneration.mockImplementationOnce(
+      (_body, _onState, signal: AbortSignal) =>
+        new Promise((_, reject) => {
+          captured = signal;
+          signal.addEventListener("abort", () =>
+            reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
+          );
+        }),
+    );
+
+    const pending = s.generate();
+    expect(s.running).toBe(true);
+    s.clearAll();
+    await pending;
+
+    expect(captured!.aborted).toBe(true);
+    expect(s.running).toBe(false);
+    expect(s.specification).toBe("");
+    expect(s.gen.diagram).toBe("");
+    // The AbortError path leaves no failure trace behind.
+    expect(s.gen.error).toBe("");
+  });
+
+  it("cancels a pending auto-run countdown", async () => {
+    vi.useFakeTimers();
+    const s = await loadStore();
+    s.init(caps);
+    s.specification = LONG_SPEC;
+    s.scheduleAuto();
+    expect(s.autoPending).toBe(true);
+
+    s.clearAll();
+    expect(s.autoPending).toBe(false);
+    expect(s.autoIn).toBe(0);
+
+    vi.advanceTimersByTime(10_000);
+    expect(mocks.streamGeneration).not.toHaveBeenCalled();
+  });
+
+  it("a cleared page restores clean after a reload", async () => {
+    const s = await loadStore();
+    s.init(caps);
+    s.specification = LONG_SPEC;
+    s.sourceItem = { id: "lissa_bbb", title: "BBB" };
+    s.savedId = "g-1";
+    s.gen = completedGen();
+    s.diagramView = "graph";
+    s.clearAll();
+    s.saveConfig();
+    s.snapshot();
+
+    const r = await loadStore();
+    r.init(caps);
+    expect(r.specification).toBe("");
+    expect(r.sourceItem).toBeNull();
+    expect(r.savedId).toBeNull();
+    expect(r.gen.diagram).toBe("");
+    expect(r.isDefaultConfig()).toBe(true);
+    // The kept preference round-trips through the snapshot.
+    expect(r.diagramView).toBe("graph");
   });
 });
 

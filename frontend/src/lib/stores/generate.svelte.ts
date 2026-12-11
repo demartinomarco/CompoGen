@@ -430,6 +430,29 @@ class GenerateState {
     this.gen = { ...this.gen, status: "Stopped", done: true };
   }
 
+  /** C26: return the page to its pristine state — inputs, outputs and
+   * settings. Preferences are kept: `diagramView` and `autoGenerate` (the
+   * viewer tab and the Auto toggle) are not session content. A running stream
+   * is aborted first — `stop()` cancels the model call server-side too (G14) —
+   * so this is a one-click escape. Nothing is deleted server-side: saved
+   * generations live on /data; only the page's `savedId` goes away. */
+  clearAll() {
+    this.stop();
+    this.specification = "";
+    this.sourceItem = null;
+    this.specCustom = false;
+    this.referenceDiagramId = null;
+    this.gen = createGenerationState();
+    this.savedId = null;
+    this.saveOpen = false;
+    this.snapshotView = null;
+    this.runInfoDismissed = false;
+    // The auto-run dedup key would otherwise suppress the countdown when the
+    // same spec is typed again after a clear.
+    this.lastRequestKey = "";
+    this.restoreDefaults();
+  }
+
   /** Debounced auto-generation: fires once the user stops typing. The
    *  countdown is exposed (autoPending/autoIn) so the UI can show it. */
   scheduleAuto() {

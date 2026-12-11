@@ -179,6 +179,30 @@ class EvaluateState {
     this.config = defaultEvaluationConfig();
   }
 
+  /** C26: return the page to its pristine state — inputs, report and
+   * settings. Preferences are kept (`candidateView`/`referenceView` and the
+   * panel toggle). A running evaluation has no abort path, so the page keeps
+   * the button disabled while `running`. Nothing is deleted server-side:
+   * saved evaluations live on /data; only the page's `savedEvaluationId`
+   * goes away. */
+  clearAll() {
+    this.specification = "";
+    this.candidate = "";
+    this.sourceItem = null;
+    this.generationId = null;
+    this.generationName = null;
+    this.showReference = false;
+    this.reference = "";
+    this.referenceOrigin = null;
+    this.report = null;
+    this.evaluatedKey = "";
+    this.error = "";
+    this.pendingMetrics = [];
+    this.savedEvaluationId = null;
+    this.snapshotView = null;
+    this.restoreDefaults();
+  }
+
   /** Snapshots to sessionStorage; called by the page's effect. */
   snapshot() {
     try {
