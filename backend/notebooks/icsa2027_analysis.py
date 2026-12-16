@@ -592,6 +592,7 @@ plt.rcParams.update({
 })
 FAM_COLOR = {'Cloud': '#2a78d6', 'Qwen3': '#eb6834', 'Gemma3-IT': '#1baf7a', 'Gemma3-PT': '#eda100'}
 FAM_HATCH = {f: '' for f in FAMILIES}  # colour only (no hatching), as requested for the paper
+FAM_LABEL = {'Cloud': 'Commercial'}  # display names in the figures (internal family keys unchanged)
 INK, MUTED, GRID = '#0b0b0b', '#52514e', '#e4e3df'
 
 
@@ -612,7 +613,7 @@ def family_axis(ax, pos, top):
     ax.set_xticklabels([MODEL_LABEL[m] for m in MODEL_ORDER])
     for f in FAMILIES:
         xs = pos[[MODEL_FAMILY[m] == f for m in MODEL_ORDER]]
-        ax.text(xs.mean(), top, f, ha='center', va='bottom', color=MUTED, fontsize=7.5, fontweight='bold')
+        ax.text(xs.mean(), top, FAM_LABEL.get(f, f), ha='center', va='bottom', color=MUTED, fontsize=7.5, fontweight='bold')
     seps = [(pos[i] + pos[i + 1]) / 2 for i in range(len(pos) - 1)
             if MODEL_FAMILY[MODEL_ORDER[i]] != MODEL_FAMILY[MODEL_ORDER[i + 1]]]
     for s in seps:
@@ -689,7 +690,7 @@ plt.show()
 COL_W = 3.5
 MODEL_LABEL_SHORT = {**MODEL_LABEL, 'gemini-3.1-flash-lite': 'Gem\nFL', 'gpt-5.2-2025-12-11': 'GPT\n5.2',
                      'mistral-large-2512': 'Mis\nL3'}
-FAM_LABEL_SHORT = {'Cloud': 'Cloud', 'Qwen3': 'Qwen3', 'Gemma3-IT': 'G3-IT', 'Gemma3-PT': 'G3-PT'}
+FAM_LABEL_SHORT = {'Cloud': 'Commercial', 'Qwen3': 'Qwen3', 'Gemma3-IT': 'G3-IT', 'Gemma3-PT': 'G3-PT'}
 
 
 def family_axis_column(ax, pos, top):
