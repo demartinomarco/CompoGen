@@ -27,17 +27,30 @@
 
   // MediaQuery's constructor calls window.matchMedia unconditionally (no SSR
   // fallback in this Svelte version), so it can only be constructed after
-  // mount: server and hydration render the sheet branch (identical DOM, no
-  // mismatch), and a large screen switches to the column right after mount.
-  // Child onMounts run before the page's restore-onMount, so a restored
-  // `open` lands in the correct branch.
+  // mount: server and hydration render the undecided branch (identical DOM,
+  // no mismatch), and a large screen switches to the column right after
+  // mount. Child onMounts run before the page's restore-onMount, so a
+  // restored `open` lands in the correct branch.
+  //
+  // The undecided state must render *nothing* — not the sheet branch: the
+  // sheet (`Dialog` primitive) registers a bits-ui body scroll lock as soon
+  // as it mounts open, and when the panel is restored open (panelOpen lives
+  // in the page store, so it survives client-side navigation) the onMount
+  // below flips the branch within the same flush. Svelte then tears the
+  // sheet down before its deferred cleanup effect ever runs, the lock is
+  // never released, and the body keeps `pointer-events: none` — the whole
+  // page stops responding to clicks until a reload.
   let large = $state<MediaQuery | null>(null);
   onMount(() => {
     large = new MediaQuery("min-width: 1024px");
   });
 </script>
 
-{#if large?.current}
+{#if large === null}
+  <!-- Undecided viewport (SSR, hydration, pre-onMount): render nothing. See
+       the `large` comment — mounting the sheet here would leak its body
+       scroll lock when the branch flips in the same flush. -->
+{:else if large.current}
   {#if open}
     <aside
       class="flex w-80 shrink-0 flex-col border-l bg-sidebar xl:w-96"
