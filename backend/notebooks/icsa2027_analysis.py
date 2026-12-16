@@ -341,12 +341,15 @@ print('GPT-5.2 accepts its own diagrams (intrinsic) at', strict_tab.loc['gpt-5.2
 # Semantic judges largely ignore syntax: acceptance on non-parseable vs parseable diagrams
 print(diagrams.groupby('parse')[LLM_VARS + EMB_VARS].mean().round(3))
 
-# Agreement between uniform judge and the other eligible judges, per diagram
+# Agreement between uniform judge and the other eligible judges, per diagram (raw and Cohen's kappa)
+from sklearn.metrics import cohen_kappa_score
+
 agree_rows = []
 for judge in ['mistral-large-2512', 'Qwen3-32B', 'gemma-3-27b-it', 'Qwen3-14B', 'Qwen3-8B', 'gpt-5.2-2025-12-11']:
     for mode, vid in [('intrinsic', 'llm_intr_gemini'), ('extrinsic', 'llm_extr_gemini')]:
         d = judge_decisions(judge, mode).rename('j').reset_index().merge(diagrams[KEY + [vid]], on=KEY)
         agree_rows.append(dict(judge=judge, mode=mode, n=len(d), agreement=(d['j'] == d[vid]).mean(),
+                               cohen_kappa=cohen_kappa_score(d['j'].astype(int), d[vid].astype(int)),
                                judge_accept=d['j'].mean(), gemini_accept=d[vid].mean()))
 agree = pd.DataFrame(agree_rows)
 agree.to_csv(OUT_DIR / 'judge_agreement.csv', index=False)
