@@ -20,6 +20,9 @@
   toastOptions={{
     classes: {
       toast: "cn-toast",
+      // F1 (audit 2026-12-16): 24px close target (sonner default is 20px);
+      // the sizing rule lives in layout.css.
+      closeButton: "cn-toast-close",
     },
   }}
   {...restProps}

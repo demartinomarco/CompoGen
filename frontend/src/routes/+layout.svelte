@@ -59,12 +59,15 @@
      injected script would read localStorage only and could fight the
      server-rendered %theme% class. -->
 <ModeWatcher disableHeadScriptInjection />
-<!-- C5: below the sticky navbar (h-14 = 3.5rem) so toasts never cover the navigation. -->
+<!-- F1 (audit 2026-12-16): toasts live at the bottom-right with a 16px inset —
+     never over the navbar or the toolbar band — and become bottom-center on
+     phones (media query in layout.css). The container is click-through; see
+     the pointer-events rules there. -->
 <Toaster
-  position="top-center"
+  position="bottom-right"
   closeButton
-  offset={{ top: "4rem" }}
-  mobileOffset={{ top: "4rem" }}
+  offset={{ bottom: "16px", right: "16px" }}
+  mobileOffset={{ bottom: "16px" }}
 />
 <Tooltip.Provider delayDuration={250}>
   <div class="flex min-h-dvh flex-col {pinned}">

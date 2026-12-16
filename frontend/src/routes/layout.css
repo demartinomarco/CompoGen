@@ -147,6 +147,47 @@
     0 2px 6px oklch(0 0 0 / 0.35);
 }
 
+/* F1 (audit 2026-12-16): toasts sit bottom-right — bottom-center on phones —
+   and must never intercept a click aimed at the workbench beneath them. */
+
+/* The toaster box is click-through; only the toasts themselves take input.
+   :not keeps sonner's own pointer-events rule for dismissed toasts in charge. */
+[data-sonner-toaster] {
+  pointer-events: none;
+}
+
+[data-sonner-toaster] [data-sonner-toast]:not([data-visible="false"]) {
+  pointer-events: auto;
+  max-width: 360px;
+}
+
+/* 24px close target (sonner default is 20px). The class comes from
+   toastOptions.classes.closeButton (ui/sonner/sonner.svelte); four attribute
+   selectors outrank sonner's own [data-styled] rule regardless of the order
+   the two stylesheets load in. */
+[data-sonner-toaster] [data-sonner-toast] [data-close-button].cn-toast-close {
+  width: 24px;
+  height: 24px;
+}
+
+/* Phones (< Tailwind sm): bottom-center. Sonner's own ≤600px rule anchors the
+   toaster at left: 16px with width: 100%, which overhangs the right edge and
+   skews any centering math — replace that geometry with a symmetric box and
+   center the width-capped toast inside it. */
+@media (max-width: 639.98px) {
+  [data-sonner-toaster][data-y-position="bottom"] {
+    left: 16px;
+    right: 16px;
+    width: auto;
+  }
+
+  [data-sonner-toaster][data-y-position="bottom"] [data-sonner-toast] {
+    left: 0;
+    width: min(calc(100vw - 32px), 360px);
+    margin-inline: auto;
+  }
+}
+
 /* G15: Overleaf-style diagonal stripes sweep across the Generate button while
    the auto-run debounce counts down. The loop is seamless: a 45deg repeating
    gradient with 20px stops repeats horizontally every 20px * sqrt(2). */
