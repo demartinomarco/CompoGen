@@ -144,6 +144,15 @@
       (generateState.specCustom || !generateState.sourceItem),
   );
 
+  /** C26: one-click escape back to a pristine page. Shared by the toolbar
+   * button and the mobile overflow sheet (F6). */
+  function clearAll() {
+    generateState.clearAll();
+    // The data page's `?from=` marker describes a handoff the clear just
+    // discarded; the URL returns to its pristine state too.
+    stripQueryParams("from");
+  }
+
   /** Manual combobox selection: the same flow as a random DemoPicker pick. */
   async function selectItem(itemId: string) {
     try {
@@ -206,12 +215,8 @@
         <Button
           variant="ghost"
           aria-label="Clear all"
-          onclick={() => {
-            generateState.clearAll();
-            // The data page's `?from=` marker describes a handoff the clear
-            // just discarded; the URL returns to its pristine state too.
-            stripQueryParams("from");
-          }}
+          class="max-sm:hidden"
+          onclick={clearAll}
         >
           <EraserIcon class="size-4" />
           <span class="hidden @4xl/toolbar:inline">Clear all</span>
@@ -237,7 +242,11 @@
           </Tooltip.Root>
         </div>
         {#if generateState.running}
-          <Button variant="secondary" onclick={() => generateState.stop()}>
+          <Button
+            variant="secondary"
+            class="max-sm:h-11"
+            onclick={() => generateState.stop()}
+          >
             <SquareIcon class="size-4" /> Stop
           </Button>
         {:else}
@@ -254,9 +263,11 @@
                 <span {...props} class="inline-flex">
                   <Button
                     disabled={!canGenerate}
-                    class={generateState.autoPending && canGenerate
-                      ? "bg-[repeating-linear-gradient(45deg,rgb(255_255_255/0.18)_0_10px,transparent_10px_20px)] animate-[auto-stripes_0.9s_linear_infinite] motion-reduce:animate-none"
-                      : ""}
+                    class={`max-sm:h-11 ${
+                      generateState.autoPending && canGenerate
+                        ? "bg-[repeating-linear-gradient(45deg,rgb(255_255_255/0.18)_0_10px,transparent_10px_20px)] animate-[auto-stripes_0.9s_linear_infinite] motion-reduce:animate-none"
+                        : ""
+                    }`}
                     onclick={() => generateState.generate()}
                   >
                     <SparklesIcon class="size-4" /> Generate
@@ -276,23 +287,60 @@
         <Button
           size="icon"
           variant={generateState.panelOpen ? "secondary" : "ghost"}
-          class="size-8"
+          class="size-8 max-sm:hidden"
           aria-label="Toggle configuration panel"
           aria-pressed={generateState.panelOpen}
           onclick={() => (generateState.panelOpen = !generateState.panelOpen)}
         >
           <SlidersIcon class="size-4" />
         </Button>
+        <!-- F6: below sm the secondary actions leave the toolbar row for a
+             labeled overflow sheet — a broom and a sliders icon say nothing
+             on touch, and a destructive action must never be icon-only. -->
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger>
+            {#snippet child({ props })}
+              <Button
+                {...props}
+                size="icon"
+                variant="ghost"
+                class="size-11 sm:hidden"
+                aria-label="More page actions"
+              >
+                <EllipsisIcon class="size-4" />
+              </Button>
+            {/snippet}
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Content align="end" class="w-48">
+            <DropdownMenu.Item class="text-destructive" onclick={clearAll}>
+              <EraserIcon class="size-4" /> Clear all
+            </DropdownMenu.Item>
+            <DropdownMenu.Item
+              onclick={() =>
+                (generateState.panelOpen = !generateState.panelOpen)}
+            >
+              <SlidersIcon class="size-4" />
+              {generateState.panelOpen
+                ? "Hide generation settings"
+                : "Generation settings"}
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Root>
       </div>
       <!-- Narrow screens: the item-selection controls move to their own
-           full-width row below title and actions (order-4 after the break). -->
+           full-width row below title and actions (order-4 after the break).
+           F6: below sm that row stacks — example picker on one full-width
+           line, item combobox beneath — so neither truncates. -->
       <div class="order-3 basis-full lg:hidden" aria-hidden="true"></div>
-      <div class="order-4 flex min-w-0 flex-1 items-center gap-2 lg:order-2">
+      <div
+        class="order-4 flex min-w-0 flex-1 items-center gap-2 lg:order-2 max-sm:flex-col max-sm:items-stretch"
+      >
         <DemoPicker
           datasets={data.datasets}
           onpick={(item) => generateState.pickDemo(item)}
+          class="max-sm:w-full"
         />
-        <div class="mx-1 flex h-6 items-center">
+        <div class="mx-1 flex h-6 items-center max-sm:hidden">
           <Separator orientation="vertical" />
         </div>
         <ItemCombobox

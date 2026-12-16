@@ -118,15 +118,17 @@
     >
       <h1 class="text-base font-semibold">Search</h1>
       <div class="ml-auto flex items-center gap-2">
+        <!-- F6: below sm there is no hover, so the icon-only toggle carries
+             its label and a 44px target instead of relying on the title. -->
         <Button
-          size="icon"
           variant={searchState.panelOpen ? "secondary" : "ghost"}
-          class="size-8"
+          class="sm:size-8 max-sm:h-11 max-sm:gap-1.5 max-sm:px-3"
           aria-label="Toggle configuration panel"
           aria-pressed={searchState.panelOpen}
           onclick={() => (searchState.panelOpen = !searchState.panelOpen)}
         >
           <SlidersIcon class="size-4" />
+          <span class="hidden max-sm:inline">Search settings</span>
         </Button>
       </div>
     </div>
@@ -241,7 +243,7 @@
           />
           <Button
             type="submit"
-            class="gap-1.5"
+            class="gap-1.5 max-sm:h-11"
             disabled={!searchState.query.trim() ||
               searchState.loading ||
               noDatasetsSelected}

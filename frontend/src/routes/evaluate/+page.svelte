@@ -6,6 +6,7 @@
   import { Skeleton } from "$lib/components/ui/skeleton/index.js";
   import * as Alert from "$lib/components/ui/alert/index.js";
   import * as Select from "$lib/components/ui/select/index.js";
+  import * as DropdownMenu from "$lib/components/ui/dropdown-menu/index.js";
   import ConfigPanel from "$lib/components/config/ConfigPanel.svelte";
   import EvaluationConfigForm from "$lib/components/config/EvaluationConfigForm.svelte";
   import DiagramViewer from "$lib/components/diagram/DiagramViewer.svelte";
@@ -28,6 +29,7 @@
   import PlayIcon from "@lucide/svelte/icons/play";
   import XIcon from "@lucide/svelte/icons/x";
   import SaveIcon from "@lucide/svelte/icons/save";
+  import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
   import LoaderIcon from "@lucide/svelte/icons/loader-circle";
 
   let { data } = $props();
@@ -135,6 +137,15 @@
     }
   }
 
+  /** C26: one-click escape back to a pristine page. Shared by the toolbar
+   * button and the mobile overflow sheet (F6). */
+  function clearAll() {
+    evaluateState.clearAll();
+    // The `?from=` marker on the data page describes a handoff that this
+    // clear just discarded. The URL also returns to the pristine state.
+    stripQueryParams("from");
+  }
+
   // Persist the non-streaming state to sessionStorage (tab-close clears it).
   // Waits for `restored`: before rehydration the state is still the
   // pre-restore default, and writing it would clobber the saved snapshot.
@@ -178,13 +189,9 @@
         <Button
           variant="ghost"
           aria-label="Clear all"
+          class="max-sm:hidden"
           disabled={evaluateState.running}
-          onclick={() => {
-            evaluateState.clearAll();
-            // The data page's `?from=` marker describes a handoff the clear
-            // just discarded; the URL returns to its pristine state too.
-            stripQueryParams("from");
-          }}
+          onclick={clearAll}
         >
           <EraserIcon class="size-4" />
           <span class="hidden @4xl/toolbar:inline">Clear all</span>
@@ -195,7 +202,7 @@
              saved evaluation back to its generation. -->
         <Button
           size="sm"
-          class="gap-1.5"
+          class="gap-1.5 max-sm:h-11"
           disabled={!evaluateState.candidate.trim() || evaluateState.running}
           onclick={() => evaluateState.runEvaluation()}
         >
@@ -207,24 +214,63 @@
         <Button
           size="icon"
           variant={evaluateState.panelOpen ? "secondary" : "ghost"}
-          class="size-8"
+          class="size-8 max-sm:hidden"
           aria-label="Toggle configuration panel"
           aria-pressed={evaluateState.panelOpen}
           onclick={() => (evaluateState.panelOpen = !evaluateState.panelOpen)}
         >
           <SlidersIcon class="size-4" />
         </Button>
+        <!-- F6: below sm the secondary actions leave the toolbar row for a
+             labeled overflow sheet — a broom and a sliders icon say nothing
+             on touch, and a destructive action must never be icon-only. -->
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger>
+            {#snippet child({ props })}
+              <Button
+                {...props}
+                size="icon"
+                variant="ghost"
+                class="size-11 sm:hidden"
+                aria-label="More page actions"
+              >
+                <EllipsisIcon class="size-4" />
+              </Button>
+            {/snippet}
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Content align="end" class="w-48">
+            <DropdownMenu.Item
+              class="text-destructive"
+              disabled={evaluateState.running}
+              onclick={clearAll}
+            >
+              <EraserIcon class="size-4" /> Clear all
+            </DropdownMenu.Item>
+            <DropdownMenu.Item
+              onclick={() =>
+                (evaluateState.panelOpen = !evaluateState.panelOpen)}
+            >
+              <SlidersIcon class="size-4" />
+              {evaluateState.panelOpen
+                ? "Hide evaluation settings"
+                : "Evaluation settings"}
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Root>
       </div>
       <!-- C16: same toolbar layout as generate — the item-selection controls
            (DemoPicker + manual ItemCombobox) sit between title and actions at
            lg+, and drop to their own full-width row on narrow screens. -->
       <div class="order-3 basis-full lg:hidden" aria-hidden="true"></div>
-      <div class="order-4 flex min-w-0 flex-1 items-center gap-2 lg:order-2">
+      <div
+        class="order-4 flex min-w-0 flex-1 items-center gap-2 lg:order-2 max-sm:flex-col max-sm:items-stretch"
+      >
         <DemoPicker
           datasets={data.datasets}
           onpick={(item) => void evaluateState.pickDemo(item)}
+          class="max-sm:w-full"
         />
-        <div class="mx-1 flex h-6 items-center">
+        <div class="mx-1 flex h-6 items-center max-sm:hidden">
           <Separator orientation="vertical" />
         </div>
         <ItemCombobox

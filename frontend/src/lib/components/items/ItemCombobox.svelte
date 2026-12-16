@@ -150,7 +150,7 @@
     <div class="relative min-w-20 flex-1 sm:min-w-24 sm:max-w-52">
       <Combobox.Input
         bind:ref={inputRef}
-        class="border-input placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 dark:bg-input/30 h-8 w-full rounded-lg border bg-transparent pr-7 pl-2.5 text-sm outline-none transition-colors focus-visible:ring-3"
+        class="border-input placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 dark:bg-input/30 h-8 w-full rounded-lg border bg-transparent pr-7 pl-2.5 text-sm outline-none transition-colors focus-visible:ring-3 max-sm:h-11"
         placeholder="Dataset items…"
         aria-label="Search the dataset items"
         onclick={() => (open = true)}
@@ -177,7 +177,7 @@
         }}
       />
       <Combobox.Trigger
-        class="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 touch-none items-center justify-center rounded-md text-muted-foreground outline-hidden"
+        class="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 touch-none items-center justify-center rounded-md text-muted-foreground outline-hidden max-sm:size-8"
         aria-label="Open the dataset items list"
       >
         <ChevronDownIcon class="size-4" />
