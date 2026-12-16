@@ -37,7 +37,8 @@
     snapshot?: Record<string, unknown> | null;
     disabled?: boolean;
     /** Smaller buttons, for use inside list rows. The default matches the `sm` toolbar
-     * buttons (h-7) they sit next to on Generate and Evaluate. */
+     * buttons (h-7) they sit next to on Generate and Evaluate. F5: the compact
+     * variant carries a 32px target — 24px in a row is below the touch floor. */
     compact?: boolean;
   } = $props();
 
@@ -124,23 +125,23 @@
   <Button
     variant={current === "up" ? "default" : "outline"}
     size="icon"
-    class={compact ? "size-6" : "size-7"}
+    class={compact ? "size-8" : "size-7"}
     aria-label="Thumbs up"
     aria-pressed={current === "up"}
     disabled={disabled || !effectiveId || busy}
     onclick={() => (allowed ? send("up") : promptForAccess())}
   >
-    <ThumbsUpIcon class={compact ? "size-3.5" : "size-4"} />
+    <ThumbsUpIcon class="size-4" />
   </Button>
   <Button
     variant={current === "down" ? "destructive" : "outline"}
     size="icon"
-    class={compact ? "size-6" : "size-7"}
+    class={compact ? "size-8" : "size-7"}
     aria-label="Thumbs down"
     aria-pressed={current === "down"}
     disabled={disabled || !effectiveId || busy}
     onclick={() => (allowed ? send("down") : promptForAccess())}
   >
-    <ThumbsDownIcon class={compact ? "size-3.5" : "size-4"} />
+    <ThumbsDownIcon class="size-4" />
   </Button>
 </span>

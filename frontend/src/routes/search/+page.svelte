@@ -289,10 +289,16 @@
             start={(result.page - 1) * result.page_size + 1}
           >
             {#each result.hits as hit, i (hit.id)}
-              <li class="relative">
+              <!-- F5: the row is a container, not one click target: the open
+                   action (button) and the rating rail are siblings, so a rating
+                   can never open the hit — no stopPropagation wrapper, no
+                   pr-28 reserve, and the score leaves the click zone. -->
+              <li
+                class="flex items-stretch overflow-hidden rounded-lg border transition-colors hover:bg-muted/60"
+              >
                 <button
                   type="button"
-                  class="grid w-full gap-1 rounded-lg border p-3 pr-28 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  class="grid min-w-0 flex-1 cursor-pointer gap-1 p-3 text-left focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none"
                   onclick={() => searchState.openHit(hit)}
                 >
                   <span class="flex items-start justify-between gap-3">
@@ -309,15 +315,12 @@
                         {/if}
                       </span>
                     </span>
-                    <span
-                      class="shrink-0 text-sm text-muted-foreground"
-                      title="Similarity score"
-                    >
-                      score
-                      <span class="font-mono text-foreground tabular-nums"
-                        >{hit.score.toFixed(3)}</span
-                      >
-                    </span>
+                    <!-- F5: a visible open affordance at the row end — the row
+                         used to give no signal that it opens. -->
+                    <ChevronRightIcon
+                      class="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                      aria-hidden="true"
+                    />
                   </span>
                   {#if hit.snippet}
                     <span
@@ -329,11 +332,19 @@
                     </span>
                   {/if}
                 </button>
-                <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+                <!-- F5: the right rail carries score and rating, separated from
+                     the open action by a hairline; the labels say what each is. -->
                 <div
-                  class="absolute top-2 right-2"
-                  onclick={(e) => e.stopPropagation()}
+                  class="flex w-32 shrink-0 flex-col items-center gap-1.5 border-l px-2 py-2"
                 >
+                  <span class="text-xs text-muted-foreground">Similarity</span>
+                  <span
+                    class="font-mono text-sm text-foreground tabular-nums"
+                    title="Higher is closer to the query."
+                    >{hit.score.toFixed(3)}</span
+                  >
+                  <span class="h-px w-full bg-border" aria-hidden="true"></span>
+                  <span class="text-xs text-muted-foreground">Rate</span>
                   {#key searchState.searchContext?.id}
                     <FeedbackButton
                       compact
