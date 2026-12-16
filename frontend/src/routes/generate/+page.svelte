@@ -425,19 +425,26 @@
           </div>
           <div class="ml-auto flex shrink-0 items-center gap-2">
             <!-- Demo flow (M4): the expert diagram goes to the human evaluation, never to the agent. -->
-            <Button
-              size="sm"
-              variant="outline"
-              class="hidden gap-1.5 @xl:inline-flex"
-              disabled={!hasResult || generateState.running}
-              onclick={() => generateState.openInEvaluate()}
+            <!-- F4: the title rides on a wrapper span — the button base sets
+                 disabled:pointer-events-none, so a title on the disabled
+                 button itself can never fire; the span still gets the hover. -->
+            <span
+              class="hidden @xl:inline-flex"
               title={generateState.sourceItem
                 ? `Uses the expert diagram of ${generateState.sourceItem.title} as reference when available`
                 : "Open in Evaluate"}
             >
-              <ScaleIcon class="size-4" />
-              Open in Evaluate
-            </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                class="gap-1.5"
+                disabled={!hasResult || generateState.running}
+                onclick={() => generateState.openInEvaluate()}
+              >
+                <ScaleIcon class="size-4" />
+                Open in Evaluate
+              </Button>
+            </span>
             <FeedbackButton
               session={data.session}
               targetType="generation"
@@ -445,23 +452,27 @@
               snapshot={feedbackSnapshot()}
               disabled={generateState.running}
             />
-            <Button
-              size="sm"
-              variant="outline"
-              class="hidden gap-1.5 @xl:inline-flex"
-              disabled={!hasResult ||
-                generateState.running ||
-                Boolean(generateState.savedId)}
-              onclick={() => generateState.requestSave(data.session)}
+            <span
+              class="hidden @xl:inline-flex"
               title={generateState.savedId
                 ? "Saved"
                 : hasResult
                   ? "Save"
                   : "Nothing to save yet: the run produced no diagram"}
             >
-              <SaveIcon class="size-4" />
-              {generateState.savedId ? "Saved" : "Save"}
-            </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                class="gap-1.5"
+                disabled={!hasResult ||
+                  generateState.running ||
+                  Boolean(generateState.savedId)}
+                onclick={() => generateState.requestSave(data.session)}
+              >
+                <SaveIcon class="size-4" />
+                {generateState.savedId ? "Saved" : "Save"}
+              </Button>
+            </span>
             <DropdownMenu.Root>
               <DropdownMenu.Trigger>
                 {#snippet child({ props })}
@@ -563,12 +574,28 @@
                 {@render liveText("h-full min-h-80 p-3")}
               </div>
             {:else}
+              <!-- F4: the empty state names the next action instead of telling
+                   the user to press a button that stays disabled until the
+                   spec is valid; while disabled, the first violation (the same
+                   text the button tooltip carries) states the reason here. -->
               <div
-                class="flex h-full min-h-80 items-center justify-center p-6 text-center text-sm text-muted-foreground"
+                class="flex h-full min-h-80 flex-col items-center justify-center gap-3 p-6 text-center"
               >
-                {generateState.running
-                  ? "Generating…"
-                  : "The diagram appears here. Type a specification — with Auto run on, generation starts ~2.5 s after you stop typing — or press Generate."}
+                {#if generateState.running}
+                  <p class="text-sm text-muted-foreground">Generating…</p>
+                {:else}
+                  <p class="max-w-md text-sm text-muted-foreground">
+                    {canGenerate
+                      ? "The diagram appears here once you generate."
+                      : (visibleViolations[0]?.message ??
+                        "Write a specification to enable Generate.")}
+                  </p>
+                  <p class="text-xs text-muted-foreground">
+                    {canGenerate
+                      ? "with Auto run on, generation starts ~2.5 s after you stop typing"
+                      : "or load a random example from the toolbar"}
+                  </p>
+                {/if}
               </div>
             {/if}
           </div>

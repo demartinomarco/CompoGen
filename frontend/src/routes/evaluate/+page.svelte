@@ -370,6 +370,7 @@
               editable
               bind:view={evaluateState.candidateView}
               title="Generated"
+              placeholder="Paste the generated diagram here, load a dataset example, or send it from Generate (Open in Evaluate)."
             />
           </div>
           <!-- F3 (revised per review): no add buttons in either pane — the

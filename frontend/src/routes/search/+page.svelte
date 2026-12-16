@@ -50,6 +50,15 @@
   const effectiveMode = $derived(searchState.effectiveMode());
   const noDatasetsSelected = $derived(searchState.noDatasetsSelected());
   const isDefaultDatasets = $derived(searchState.isDefaultDatasets());
+  /** F4: the disabled Search button explains itself in visible text next to
+   * itself — a dead button with no reason reads as a bug. */
+  const searchDisabledReason = $derived(
+    noDatasetsSelected
+      ? "Select at least one dataset to search."
+      : !searchState.query.trim()
+        ? "Type a query to search."
+        : null,
+  );
   const totalPages = $derived(
     result ? Math.max(1, Math.ceil(result.total / result.page_size)) : 1,
   );
@@ -193,26 +202,27 @@
               <ToggleGroup.Item value="diagram">Diagram</ToggleGroup.Item>
             </ToggleGroup.Root>
           </div>
-          <div class="grid gap-1.5">
-            <Label for="search-mode" class="text-xs text-muted-foreground"
-              >Mode</Label
-            >
-            <Select.Root
-              type="single"
-              value={effectiveMode ?? ""}
-              onValueChange={(v) => (searchState.mode = v as SearchMode)}
-              disabled={modes.length <= 1}
-            >
-              <Select.Trigger id="search-mode" size="sm" class="w-32"
-                >{effectiveMode ?? "–"}</Select.Trigger
+          {#if modes.length > 1}
+            <div class="grid gap-1.5">
+              <Label for="search-mode" class="text-xs text-muted-foreground"
+                >Mode</Label
               >
-              <Select.Content>
-                {#each modes as m (m)}
-                  <Select.Item value={m} label={m}>{m}</Select.Item>
-                {/each}
-              </Select.Content>
-            </Select.Root>
-          </div>
+              <Select.Root
+                type="single"
+                value={effectiveMode ?? ""}
+                onValueChange={(v) => (searchState.mode = v as SearchMode)}
+              >
+                <Select.Trigger id="search-mode" size="sm" class="w-32"
+                  >{effectiveMode ?? "–"}</Select.Trigger
+                >
+                <Select.Content>
+                  {#each modes as m (m)}
+                    <Select.Item value={m} label={m}>{m}</Select.Item>
+                  {/each}
+                </Select.Content>
+              </Select.Root>
+            </div>
+          {/if}
         </div>
         <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
           <Textarea
@@ -239,6 +249,11 @@
             <SearchIcon class="size-4" /> Search
           </Button>
         </div>
+        <!-- F4: the disabled Search button states its reason in visible text
+             instead of leaving a dead button unexplained. -->
+        {#if searchDisabledReason}
+          <p class="text-xs text-muted-foreground">{searchDisabledReason}</p>
+        {/if}
       </form>
 
       {#if searchState.error}

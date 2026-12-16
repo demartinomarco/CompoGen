@@ -15,7 +15,9 @@
     source = $bindable(""),
     editable = false,
     view = $bindable<View>("image"),
-    placeholder = "@startuml\n[Component] -- Interface_I\n@enduml",
+    // F4: an instructional sentence, never sample code — a PlantUML snippet in
+    // the empty textarea read as loaded content (audit F4).
+    placeholder = "Paste PlantUML code here.",
     title,
     actions,
     subheader,
@@ -174,10 +176,18 @@
             aria-label="PlantUML code"
             class="h-full min-h-64 field-sizing-fixed resize-none rounded-none border-0 font-mono text-xs leading-relaxed shadow-none focus-visible:ring-0"
           />
-        {:else}
+        {:else if source}
           <pre
-            class="h-full min-h-64 overflow-auto p-3 font-mono text-xs leading-relaxed whitespace-pre">{source ||
-              "No diagram yet."}</pre>
+            class="h-full min-h-64 overflow-auto p-3 font-mono text-xs leading-relaxed whitespace-pre">{source}</pre>
+        {:else}
+          <!-- F4: an empty well, not code-shaped text: a dashed box says
+               "nothing here yet" without resembling content. -->
+          <div class="flex h-full min-h-64 items-center justify-center p-4">
+            <span
+              class="rounded-lg border border-dashed px-4 py-2 text-xs text-muted-foreground"
+              >No diagram yet.</span
+            >
+          </div>
         {/if}
       </Tabs.Content>
       <Tabs.Content value="image" class="h-full">
