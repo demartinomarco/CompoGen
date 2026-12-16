@@ -45,9 +45,41 @@
 
   const chromeHidden = $derived(collapsible && collapsed);
 
+  /** Legacy fallback for non-secure origins (http:// over a LAN/hostname):
+   * navigator.clipboard only exists in secure contexts, so there writeText
+   * would throw before any feedback. A hidden textarea + execCommand still
+   * copies there. Deprecated, but the only route without https/localhost. */
+  function legacyCopy(text: string): boolean {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    ta.remove();
+    return ok;
+  }
+
   async function copy() {
-    await navigator.clipboard.writeText(source);
-    toast.success("PlantUML copied");
+    let ok = true;
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(source);
+      } catch {
+        ok = false;
+      }
+    } else {
+      ok = legacyCopy(source);
+    }
+    if (ok) toast.success("PlantUML copied");
+    else toast.error("Could not copy — select the code and copy manually");
   }
 </script>
 
