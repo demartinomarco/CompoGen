@@ -57,14 +57,15 @@ const oneDiagram = {
   diagrams: [twoDiagrams.diagrams[0]],
 } as unknown as ItemDetail;
 
-/** LiSSA item: single architecture plus its shuffle_rename stand-in variant. */
-const shuffleRenameDiagram = {
-  ...twoDiagrams,
-  item_id: "lissa_ms",
-  title: "MS",
+/** The variants-enabled answer for `oneDiagram`: what getItem with
+ * includeVariants returns for a single-base LiSSA item (the item endpoint's
+ * default answer is base-only). */
+const oneDiagramWithVariants = {
+  ...oneDiagram,
   diagrams: [
     twoDiagrams.diagrams[0],
     { diagram_id: "v0_shuffle_rename", content: "@startuml\n[V0-SR]\n@enduml" },
+    { diagram_id: "v0_rename", content: "@startuml\n[V0-R]\n@enduml" },
   ],
 } as unknown as ItemDetail;
 
@@ -92,6 +93,7 @@ describe("evaluate store: reload persistence", () => {
     s.generationId = "g-1";
     s.generationName = "Library";
     s.setReferenceFromItem(twoDiagrams, "v1_base");
+    s.sourceVariants = oneDiagramWithVariants.diagrams.slice(1);
     s.candidateView = "graph";
     s.referenceView = "image";
     s.panelOpen = true;
@@ -111,6 +113,7 @@ describe("evaluate store: reload persistence", () => {
     expect(r.showReference).toBe(false);
     expect(r.reference).toBe("@startuml\n[V1]\n@enduml");
     expect(r.referenceOrigin?.diagramId).toBe("v1_base");
+    expect(r.sourceVariants).toEqual(oneDiagramWithVariants.diagrams.slice(1));
     expect(r.candidateView).toBe("graph");
     expect(r.referenceView).toBe("image");
     expect(r.panelOpen).toBe(true);
@@ -214,6 +217,9 @@ describe("evaluate store: handoff (G8)", () => {
       generationName: "Gen",
     });
     expect(mocks.getItem).toHaveBeenCalledWith("se2_exams_20200904");
+    expect(mocks.getItem).toHaveBeenCalledWith("se2_exams_20200904", {
+      includeVariants: true,
+    });
     expect(s.sourceItem).toBe(twoDiagrams);
     expect(s.referenceOrigin?.diagramId).toBe("v1_base");
     // F3: the handoff restores the reference without flipping the chevron.
@@ -269,10 +275,11 @@ describe("evaluate store: handoff (G8)", () => {
 
 describe("evaluate store: demo pick and defaults", () => {
   it("two architectures: v0 as candidate, v1 as reference", async () => {
+    mocks.getItem.mockResolvedValue(twoDiagrams);
     const s = await loadStore();
     s.generationId = "g-1";
     s.report = report;
-    s.pickDemo(twoDiagrams);
+    await s.pickDemo(twoDiagrams);
     expect(s.candidate).toBe("@startuml\n[V0]\n@enduml");
     expect(s.referenceOrigin?.diagramId).toBe("v1_base");
     expect(s.generationId).toBeNull();
@@ -280,27 +287,37 @@ describe("evaluate store: demo pick and defaults", () => {
     expect(s.request().source_item_id).toBe("se2_exams_20200904");
   });
 
-  it("one architecture: no reference", async () => {
+  it("one architecture and no variants: no reference", async () => {
+    mocks.getItem.mockResolvedValue(oneDiagram);
     const s = await loadStore();
     s.setReferenceFromItem(twoDiagrams, "v1_base");
-    s.pickDemo(oneDiagram);
+    await s.pickDemo(oneDiagram);
     expect(s.showReference).toBe(false);
     expect(s.reference).toBe("");
     expect(s.referenceOrigin).toBeNull();
   });
 
-  it("no v1 but a shuffle_rename variant: the variant is the reference", async () => {
+  it("single base: the shuffle_rename variant is loaded and becomes the reference", async () => {
+    mocks.getItem.mockResolvedValue(oneDiagramWithVariants);
     const s = await loadStore();
     s.setReferenceFromItem(twoDiagrams, "v1_base");
-    s.pickDemo(shuffleRenameDiagram);
+    await s.pickDemo(oneDiagram);
     expect(s.candidate).toBe("@startuml\n[V0]\n@enduml");
     // F3: picking keeps the card collapsed; the reference is set underneath.
     expect(s.showReference).toBe(false);
     expect(s.reference).toBe("@startuml\n[V0-SR]\n@enduml");
     expect(s.referenceOrigin?.diagramId).toBe("v0_shuffle_rename");
     expect(s.request().reference).toEqual({
-      item_id: "lissa_ms",
+      item_id: "lissa_bbb",
       diagram_id: "v0_shuffle_rename",
+    });
+    // The variants ride the store so the picker can offer them (review).
+    expect(s.sourceVariants.map((d) => d.diagram_id)).toEqual([
+      "v0_shuffle_rename",
+      "v0_rename",
+    ]);
+    expect(mocks.getItem).toHaveBeenCalledWith("lissa_bbb", {
+      includeVariants: true,
     });
   });
 

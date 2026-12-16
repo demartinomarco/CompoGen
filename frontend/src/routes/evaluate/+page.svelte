@@ -85,13 +85,14 @@
           (evaluateState.sourceItem.diagrams[0]?.content ?? "")),
   );
 
-  /** F3: human label for a dataset diagram id — kind plus version token
-   * ("base v0", "variant v1"); the underscored raw id is noise, so it stays
-   * out of the selector (review). */
+  /** F3: human label for a dataset diagram id — the base version ("base v0")
+   * or the variant's tag ("shuffle_rename"); the underscored raw id is noise,
+   * so it stays out of the selector (review). */
   function referenceOptionLabel(id: string): string {
-    const kind = /base/.test(id) ? "base" : "variant";
-    const v = /^v(\d+)/.exec(id);
-    return v ? `${kind} v${v[1]}` : kind;
+    const m = /^v(\d+)_(.+)$/.exec(id);
+    if (!m) return id;
+    const [, version, tag] = m;
+    return tag === "base" ? `base v${version}` : tag;
   }
   /** The id the reference still matches (null once it diverges: custom). */
   const referenceSourceId = $derived.by(() => {
@@ -103,8 +104,15 @@
   /** F3/review: the source selector only makes sense when the loaded dataset
    * item carries expert diagrams. The textarea placeholder follows the same
    * condition, so a custom specification (or no item at all) no longer gets
-   * told to "pick an expert diagram of the source item" that isn't there. */
-  const sourceDiagrams = $derived(evaluateState.sourceItem?.diagrams ?? []);
+   * told to "pick an expert diagram of the source item" that isn't there.
+   * Variants join the picker for single-base items (review): those items'
+   * shuffle/rename variants are the only reference alternatives they have;
+   * multi-base items keep their two base versions as the options. */
+  const baseDiagrams = $derived(evaluateState.sourceItem?.diagrams ?? []);
+  const variantDiagrams = $derived(
+    baseDiagrams.length === 1 ? evaluateState.sourceVariants : [],
+  );
+  const sourceDiagrams = $derived([...baseDiagrams, ...variantDiagrams]);
   const hasSourceDiagrams = $derived(sourceDiagrams.length > 0);
   const referencePlaceholder = $derived(
     hasSourceDiagrams
@@ -121,7 +129,7 @@
   /** Manual combobox selection: the same flow as a random DemoPicker pick. */
   async function selectItem(itemId: string) {
     try {
-      evaluateState.pickDemo(await getItem(itemId));
+      await evaluateState.pickDemo(await getItem(itemId));
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -214,7 +222,7 @@
       <div class="order-4 flex min-w-0 flex-1 items-center gap-2 lg:order-2">
         <DemoPicker
           datasets={data.datasets}
-          onpick={(item) => evaluateState.pickDemo(item)}
+          onpick={(item) => void evaluateState.pickDemo(item)}
         />
         <div class="mx-1 flex h-6 items-center">
           <Separator orientation="vertical" />
@@ -285,8 +293,11 @@
           </Select.Trigger>
           <!-- min-w-0: the base's min-w-36 (144px) outgrows the
                  content-width trigger and leaves a dead column right
-                 of the (anchor-pinned) option rows; hug the trigger. -->
-          <Select.Content class="min-w-0">
+                 of the (anchor-pinned) option rows; hug the trigger.
+                 anchorWidth={false} (C10's escape hatch): the list sizes
+                 to its content, so a short trigger label ("base v0")
+                 cannot truncate the variant rows. -->
+          <Select.Content class="min-w-0" anchorWidth={false}>
             {#each sourceDiagrams as d (d.diagram_id)}
               <Select.Item
                 value={d.diagram_id}

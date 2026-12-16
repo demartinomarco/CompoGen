@@ -38,10 +38,16 @@ export function unwrap<T>(result: {
   return result.data as T;
 }
 
-export async function getItem(itemId: string): Promise<ItemDetail> {
+export async function getItem(
+  itemId: string,
+  opts?: { includeVariants?: boolean },
+): Promise<ItemDetail> {
   return unwrap(
     await api.GET("/v1/items/{item_id}", {
-      params: { path: { item_id: itemId } },
+      params: {
+        path: { item_id: itemId },
+        query: opts?.includeVariants ? { include_variants: true } : undefined,
+      },
     }),
   );
 }

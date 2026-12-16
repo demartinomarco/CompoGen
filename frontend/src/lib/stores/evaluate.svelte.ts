@@ -28,6 +28,7 @@ import type {
   EvaluationReport,
   EvaluationRequest,
   ItemDetail,
+  ItemDiagram,
   SessionInfo,
 } from "$lib/api/schema";
 import { toast } from "svelte-sonner";
@@ -53,6 +54,11 @@ class EvaluateState {
   specification = $state("");
   candidate = $state("");
   sourceItem = $state<ItemDetail | null>(null);
+  /** The source item's variant diagrams (rename/shuffle/…), fetched on demand:
+   * the search index — and therefore the item endpoint's default answer —
+   * carries base diagrams only. The reference picker offers them for
+   * single-base items (review); empty until loaded. */
+  sourceVariants = $state<ItemDiagram[]>([]);
   /** Saved generation the evaluation is linked to (Generate → Evaluate handoff). */
   generationId = $state<string | null>(null);
   generationName = $state<string | null>(null);
@@ -103,6 +109,8 @@ class EvaluateState {
       if (typeof s.candidate === "string") this.candidate = s.candidate;
       if (s.sourceItem === null || typeof s.sourceItem === "object")
         this.sourceItem = (s.sourceItem as ItemDetail) ?? null;
+      if (Array.isArray(s.sourceVariants))
+        this.sourceVariants = s.sourceVariants as ItemDiagram[];
       if (typeof s.generationId === "string")
         this.generationId = s.generationId;
       if (typeof s.generationName === "string")
@@ -204,6 +212,7 @@ class EvaluateState {
     this.specification = "";
     this.candidate = "";
     this.sourceItem = null;
+    this.sourceVariants = [];
     this.generationId = null;
     this.generationName = null;
     this.showReference = false;
@@ -227,6 +236,7 @@ class EvaluateState {
           specification: this.specification,
           candidate: this.candidate,
           sourceItem: this.sourceItem,
+          sourceVariants: this.sourceVariants,
           generationId: this.generationId,
           generationName: this.generationName,
           showReference: this.showReference,
@@ -358,12 +368,14 @@ class EvaluateState {
       try {
         const item = await getItem(handoff.sourceItemId);
         this.sourceItem = item;
+        await this.loadSourceVariants(item.item_id);
         // The reference diagram is chosen at generation time (G8); fall
-        // back to the first diagram for handoffs without one.
+        // back to the first diagram for handoffs without one. Variants are
+        // in the pool: a generation may reference one.
+        const pool = this.referenceOptions();
         const diagram =
-          item.diagrams.find(
-            (d) => d.diagram_id === handoff.referenceDiagramId,
-          ) ?? item.diagrams[0];
+          pool.find((d) => d.diagram_id === handoff.referenceDiagramId) ??
+          pool[0];
         if (diagram) this.setReferenceFromItem(item, diagram.diagram_id);
       } catch {
         this.sourceItem = null;
@@ -372,7 +384,12 @@ class EvaluateState {
   }
 
   setReferenceFromItem(item: ItemDetail, diagramId: string) {
-    const diagram = item.diagrams.find((d) => d.diagram_id === diagramId);
+    // The pool covers the variants as well: they are reference candidates too
+    // (calibration compares a base against its shuffle_rename), and the picker
+    // lists them for single-base items.
+    const diagram = [...item.diagrams, ...this.sourceVariants].find(
+      (d) => d.diagram_id === diagramId,
+    );
     if (!diagram) return;
     this.reference = diagram.content;
     this.referenceOrigin = {
@@ -384,20 +401,45 @@ class EvaluateState {
     // already when the select is reachable, and pickDemo keeps it collapsed.
   }
 
+  /** Loads the item's variant diagrams (rename/shuffle/…) from the gateway:
+   * the item endpoint answers base diagrams only unless asked otherwise.
+   * Failures leave the picker with the base diagrams it already has. */
+  async loadSourceVariants(itemId: string) {
+    try {
+      const full = await getItem(itemId, { includeVariants: true });
+      this.sourceVariants = full.diagrams.filter(
+        (d) => !d.diagram_id.endsWith("_base"),
+      );
+    } catch {
+      this.sourceVariants = [];
+    }
+  }
+
+  /** Every diagram the reference picker may offer for the current source. */
+  referenceOptions(): ItemDiagram[] {
+    return [...(this.sourceItem?.diagrams ?? []), ...this.sourceVariants];
+  }
+
   /** Demo: v0 as "generated"; the reference is the item's v1 architecture when it has one
    *  (SE II items carry two expert diagrams), otherwise the v0 shuffle_rename variant —
-   *  LiSSA items have a single architecture whose shuffled/renamed variant stands in. */
-  pickDemo(item: ItemDetail) {
+   *  LiSSA items have a single architecture whose shuffled/renamed variant stands in.
+   *  Variants are fetched here: the item endpoint's default answer is base-only. */
+  async pickDemo(item: ItemDetail) {
     this.sourceItem = item;
     this.specification = item.specification;
     this.generationId = null;
     this.generationName = null;
     this.candidate = item.diagrams[0]?.content ?? "";
+    this.sourceVariants = [];
+    await this.loadSourceVariants(item.item_id);
     const v1 = item.diagrams.find(
       (d) => d.diagram_id === "v1" || d.diagram_id.startsWith("v1_"),
     );
     const reference =
-      v1 ?? item.diagrams.find((d) => d.diagram_id.endsWith("_shuffle_rename"));
+      v1 ??
+      this.referenceOptions().find((d) =>
+        d.diagram_id.endsWith("_shuffle_rename"),
+      );
     if (reference) {
       this.setReferenceFromItem(item, reference.diagram_id);
     } else {

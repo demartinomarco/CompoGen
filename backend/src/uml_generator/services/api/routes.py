@@ -1,9 +1,11 @@
 """Routes of the gateway (see ``deps`` for the authorization matrix and ``docs/m5_gateway.md``)."""
 from __future__ import annotations
 
+import json
 from typing import Annotated, Any, Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from uml_generator.domains.capabilities import (
@@ -71,7 +73,7 @@ from uml_generator.domains.contracts.search import (
     search_path,
 )
 from uml_generator.gateway import data, security, users
-from uml_generator.gateway.models import AuthSession, EvaluationRow, GenerationRow, User
+from uml_generator.gateway.models import AuthSession, DiagramRow, EvaluationRow, GenerationRow, User
 from uml_generator.services.api import probe_runs
 from uml_generator.services.api.deps import (
     Admin,
@@ -329,10 +331,28 @@ _ITEM_ID_PATTERN = r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*$"
 
 
 @router.get("/v1/items/{item_id}", response_model=ItemDetail, responses={**_E404, **_E503}, tags=["items"],
-            summary="Specification and all base diagram alternatives of an item (search service)")
+            summary="Specification and all base diagram alternatives of an item (search service); "
+                    "include_variants appends the item's variant diagrams from the gateway database")
 async def item_detail(item_id: Annotated[str, Path(pattern=_ITEM_ID_PATTERN, max_length=128)],
-                      gateway: GatewayDep) -> Any:
-    return await gateway.clients.search.forward("GET", f"/v1/items/{item_id}")
+                      gateway: GatewayDep,
+                      include_variants: bool = False) -> Any:
+    upstream = await gateway.clients.search.forward("GET", f"/v1/items/{item_id}")
+    if not include_variants or upstream.status_code != 200:
+        return upstream
+    # The search index holds base diagrams only (hits and alternatives count
+    # those); the variants live in the gateway database. Callers that offer
+    # them as reference sources (the Evaluate reference picker) ask for them.
+    body = json.loads(upstream.body)
+    with gateway.session() as db:
+        variants = [
+            {"diagram_id": row.diagram_id, "content": row.content}
+            for row in db.query(DiagramRow)
+            .filter(DiagramRow.item_id == item_id, DiagramRow.tag != "base")
+            .order_by(DiagramRow.version, DiagramRow.diagram_id)
+            .all()
+        ]
+    body["diagrams"] = [*body.get("diagrams", []), *variants]
+    return JSONResponse(body, status_code=200)
 
 
 # --- feedback ---------------------------------------------------------------------------------------

@@ -342,7 +342,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Specification and all base diagram alternatives of an item (search service) */
+        /** Specification and all base diagram alternatives of an item (search service); include_variants appends the item's variant diagrams from the gateway database */
         get: operations["item_detail_v1_items__item_id__get"];
         put?: never;
         post?: never;
@@ -3700,7 +3700,9 @@ export interface operations {
     };
     item_detail_v1_items__item_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                include_variants?: boolean;
+            };
             header?: never;
             path: {
                 item_id: string;
