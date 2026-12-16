@@ -107,7 +107,8 @@ describe("evaluate store: reload persistence", () => {
     expect(r.candidate).toBe("@startuml\n[A]\n@enduml");
     expect(r.generationId).toBe("g-1");
     expect(r.generationName).toBe("Library");
-    expect(r.showReference).toBe(true);
+    // F3: restore brings the reference back, but the card stays collapsed.
+    expect(r.showReference).toBe(false);
     expect(r.reference).toBe("@startuml\n[V1]\n@enduml");
     expect(r.referenceOrigin?.diagramId).toBe("v1_base");
     expect(r.candidateView).toBe("graph");
@@ -163,22 +164,26 @@ describe("evaluate store: request", () => {
     expect(req.reference).toEqual({ text: "@startuml\n[Edited]\n@enduml" });
   });
 
-  it("omits the reference when hidden or empty", async () => {
+  it("omits an empty reference; a collapsed card still carries its reference", async () => {
     const s = await loadStore();
     s.reference = "@startuml\n@enduml";
     s.showReference = false;
-    expect(s.request().reference).toBeNull();
-    s.showReference = true;
+    // F3: showReference is view state (the chevron) — a collapsed card keeps
+    // its reference in the request.
+    expect(s.hasReference()).toBe(true);
+    expect(s.request().reference).not.toBeNull();
     s.reference = "  ";
     expect(s.hasReference()).toBe(false);
     expect(s.request().reference).toBeNull();
   });
 
-  it("removeReference clears text and origin", async () => {
+  it("removeReference clears text and origin without collapsing the card", async () => {
     const s = await loadStore();
     s.setReferenceFromItem(twoDiagrams, "v0_base");
+    s.showReference = true;
     s.removeReference();
-    expect(s.showReference).toBe(false);
+    // F3: the X clears the reference but leaves the chevron alone.
+    expect(s.showReference).toBe(true);
     expect(s.reference).toBe("");
     expect(s.referenceOrigin).toBeNull();
     expect(s.request().reference).toBeNull();
@@ -211,7 +216,8 @@ describe("evaluate store: handoff (G8)", () => {
     expect(mocks.getItem).toHaveBeenCalledWith("se2_exams_20200904");
     expect(s.sourceItem).toBe(twoDiagrams);
     expect(s.referenceOrigin?.diagramId).toBe("v1_base");
-    expect(s.showReference).toBe(true);
+    // F3: the handoff restores the reference without flipping the chevron.
+    expect(s.showReference).toBe(false);
     expect(s.candidate).toBe("@startuml\n[C]\n@enduml");
     expect(s.generationId).toBe("g-1");
     expect(s.generationName).toBe("Gen");
@@ -288,7 +294,8 @@ describe("evaluate store: demo pick and defaults", () => {
     s.setReferenceFromItem(twoDiagrams, "v1_base");
     s.pickDemo(shuffleRenameDiagram);
     expect(s.candidate).toBe("@startuml\n[V0]\n@enduml");
-    expect(s.showReference).toBe(true);
+    // F3: picking keeps the card collapsed; the reference is set underneath.
+    expect(s.showReference).toBe(false);
     expect(s.reference).toBe("@startuml\n[V0-SR]\n@enduml");
     expect(s.referenceOrigin?.diagramId).toBe("v0_shuffle_rename");
     expect(s.request().reference).toEqual({
@@ -390,7 +397,8 @@ describe("evaluate store: snapshot view (D2)", () => {
       }),
     );
     expect(s.reference).toBe("@startuml\n[T]\n@enduml");
-    expect(s.showReference).toBe(true);
+    // F3: restored text, collapsed card.
+    expect(s.showReference).toBe(false);
     expect(mocks.getItem).not.toHaveBeenCalled();
   });
 

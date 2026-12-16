@@ -5,6 +5,7 @@
   import PlantUmlImage from "./PlantUmlImage.svelte";
   import DiagramGraph from "./DiagramGraph.svelte";
   import CopyIcon from "@lucide/svelte/icons/copy";
+  import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import type { Snippet } from "svelte";
   import { toast } from "svelte-sonner";
 
@@ -17,6 +18,10 @@
     placeholder = "@startuml\n[Component] -- Interface_I\n@enduml",
     title,
     actions,
+    subheader,
+    collapsible = false,
+    collapsed = false,
+    onToggleCollapsed,
     class: className = "",
   }: {
     source?: string;
@@ -25,8 +30,20 @@
     placeholder?: string;
     title?: string;
     actions?: Snippet;
+    /** F3: extra control strip under the single-row header (the header itself
+     * stays nowrap, so a labeled select plus its actions would clip at narrow
+     * pane widths); rendered only when provided. */
+    subheader?: Snippet;
+    /** F3: chevron at the header's right edge collapses the card to its
+     * header row (tabs, actions and body hidden); one-way — the owner flips
+     * `collapsed` in `onToggleCollapsed`. */
+    collapsible?: boolean;
+    collapsed?: boolean;
+    onToggleCollapsed?: (collapsed: boolean) => void;
     class?: string;
   } = $props();
+
+  const chromeHidden = $derived(collapsible && collapsed);
 
   async function copy() {
     await navigator.clipboard.writeText(source);
@@ -44,58 +61,101 @@
        phone widths the tabs tightens (px-2) and the title drops a step so the
        card name ("Generated"/"Reference") survives 320px instead of
        truncating to a single letter. -->
-  <div class="flex flex-nowrap items-center gap-2 border-b px-2 py-1.5">
+  <!-- F3/review: like the thinking-steps accordion, the whole header row is
+       the toggle (clicks on its own buttons — tabs, copy — still act on
+       themselves); the chevron carries no hover of its own. Keyboard users
+       get the toggle from the chevron button, so the row handler below is a
+       pointer convenience on a non-interactive div. -->
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="flex flex-nowrap items-center gap-2 px-2 py-1.5 {chromeHidden
+      ? ''
+      : 'border-b'} {collapsible ? 'cursor-pointer' : ''}"
+    onclick={collapsible
+      ? (e) => {
+          if ((e.target as Element).closest("button, a, input, select")) return;
+          onToggleCollapsed?.(!collapsed);
+        }
+      : undefined}
+  >
     {#if title}<span
         class="mr-1 min-w-0 truncate text-xs font-medium sm:text-sm"
         >{title}</span
       >{/if}
-    <Tabs.List class="h-8">
-      <Tabs.Trigger value="code" class="px-2 text-xs sm:px-3">Code</Tabs.Trigger
-      >
-      <Tabs.Trigger value="image" class="px-2 text-xs sm:px-3"
-        >Image</Tabs.Trigger
-      >
-      <Tabs.Trigger value="graph" class="px-2 text-xs sm:px-3"
-        >Graph</Tabs.Trigger
-      >
-    </Tabs.List>
-    <div class="ml-auto flex items-center gap-1">
-      {@render actions?.()}
+    {#if !chromeHidden}
+      <Tabs.List class="h-8">
+        <Tabs.Trigger value="code" class="px-2 text-xs sm:px-3"
+          >Code</Tabs.Trigger
+        >
+        <Tabs.Trigger value="image" class="px-2 text-xs sm:px-3"
+          >Image</Tabs.Trigger
+        >
+        <Tabs.Trigger value="graph" class="px-2 text-xs sm:px-3"
+          >Graph</Tabs.Trigger
+        >
+      </Tabs.List>
+      <div class="ml-auto flex items-center gap-1">
+        {@render actions?.()}
+        <Button
+          size="icon"
+          variant="ghost"
+          class="size-8"
+          aria-label="Copy PlantUML"
+          disabled={!source}
+          onclick={copy}
+        >
+          <CopyIcon class="size-4" />
+        </Button>
+      </div>
+    {/if}
+    {#if collapsible}
       <Button
         size="icon"
         variant="ghost"
-        class="size-8"
-        aria-label="Copy PlantUML"
-        disabled={!source}
-        onclick={copy}
+        class={chromeHidden
+          ? "ml-auto size-8 hover:bg-transparent"
+          : "size-8 hover:bg-transparent"}
+        aria-label={collapsed ? "Expand card" : "Collapse card"}
+        onclick={() => onToggleCollapsed?.(!collapsed)}
       >
-        <CopyIcon class="size-4" />
-      </Button>
-    </div>
-  </div>
-  <div class="relative min-h-0 flex-1">
-    <Tabs.Content value="code" class="h-full">
-      {#if editable}
-        <Textarea
-          bind:value={source}
-          {placeholder}
-          spellcheck={false}
-          aria-label="PlantUML code"
-          class="h-full min-h-64 field-sizing-fixed resize-none rounded-none border-0 font-mono text-xs leading-relaxed shadow-none focus-visible:ring-0"
+        <!-- Accordion parity: caret down while closed, up while open. -->
+        <ChevronDownIcon
+          class="size-4 transition-transform {collapsed ? '' : 'rotate-180'}"
         />
-      {:else}
-        <pre
-          class="h-full min-h-64 overflow-auto p-3 font-mono text-xs leading-relaxed whitespace-pre">{source ||
-            "No diagram yet."}</pre>
-      {/if}
-    </Tabs.Content>
-    <Tabs.Content value="image" class="h-full">
-      <PlantUmlImage {source} onUseGraph={() => (view = "graph")} />
-    </Tabs.Content>
-    <Tabs.Content value="graph" class="h-full">
-      {#if view === "graph"}
-        <DiagramGraph {source} />
-      {/if}
-    </Tabs.Content>
+      </Button>
+    {/if}
   </div>
+  {#if !chromeHidden && subheader}
+    <div class="flex flex-wrap items-center gap-2 border-b px-2 py-1.5">
+      {@render subheader()}
+    </div>
+  {/if}
+  {#if !chromeHidden}
+    <div class="relative min-h-0 flex-1">
+      <Tabs.Content value="code" class="h-full">
+        {#if editable}
+          <Textarea
+            bind:value={source}
+            {placeholder}
+            spellcheck={false}
+            aria-label="PlantUML code"
+            class="h-full min-h-64 field-sizing-fixed resize-none rounded-none border-0 font-mono text-xs leading-relaxed shadow-none focus-visible:ring-0"
+          />
+        {:else}
+          <pre
+            class="h-full min-h-64 overflow-auto p-3 font-mono text-xs leading-relaxed whitespace-pre">{source ||
+              "No diagram yet."}</pre>
+        {/if}
+      </Tabs.Content>
+      <Tabs.Content value="image" class="h-full">
+        <PlantUmlImage {source} onUseGraph={() => (view = "graph")} />
+      </Tabs.Content>
+      <Tabs.Content value="graph" class="h-full">
+        {#if view === "graph"}
+          <DiagramGraph {source} />
+        {/if}
+      </Tabs.Content>
+    </div>
+  {/if}
 </Tabs.Root>

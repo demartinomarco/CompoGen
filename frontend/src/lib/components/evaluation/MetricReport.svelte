@@ -18,11 +18,15 @@
     report,
     metrics,
     pending = [],
+    inputsChanged = false,
   }: {
     report: EvaluationReport;
     metrics: MetricsCatalog | null;
     /** E2: metrics still being computed, shown as placeholders in their group. */
     pending?: string[];
+    /** F3: the inputs diverged from this report — dim the cards so stale
+     * numbers cannot be read as current (the callout above explains why). */
+    inputsChanged?: boolean;
   } = $props();
 
   /** Placeholder results for the pending metrics (family/mode from the catalog). */
@@ -138,7 +142,7 @@
   {/if}
 {/snippet}
 
-<div class="grid gap-4">
+<div class="grid gap-4 {inputsChanged ? 'opacity-60' : ''}">
   {#each [...groups, ...(others.length ? [{ label: "Other", results: others }] : [])] as group (group.label)}
     <section class="grid gap-2">
       <h3

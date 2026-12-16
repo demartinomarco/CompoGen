@@ -157,7 +157,9 @@ class EvaluateState {
   // -- Derived reads (called from the page's $derived) --
 
   hasReference() {
-    return this.showReference && this.reference.trim().length > 0;
+    // F3: the reference exists independently of the card's collapsed state —
+    // showReference only controls the chevron, not whether a reference is set.
+    return this.reference.trim().length > 0;
   }
 
   /** The request the Evaluate button sends; also the staleness baseline. */
@@ -300,9 +302,9 @@ class EvaluateState {
         this.sourceItem = null;
       }
     }
-    if (!this.showReference && req.reference?.text) {
+    if (req.reference?.text) {
+      // Restored reference, card stays collapsed (F3): the chevron opens it.
       this.reference = req.reference.text;
-      this.showReference = true;
     }
     // Staleness baseline: whatever request() now builds from the restored state.
     this.evaluatedKey = JSON.stringify(this.request());
@@ -378,7 +380,8 @@ class EvaluateState {
       diagramId,
       content: diagram.content,
     };
-    this.showReference = true;
+    // F3: setting the source never flips the chevron — the card is expanded
+    // already when the select is reachable, and pickDemo keeps it collapsed.
   }
 
   /** Demo: v0 as "generated"; the reference is the item's v1 architecture when it has one
@@ -398,7 +401,6 @@ class EvaluateState {
     if (reference) {
       this.setReferenceFromItem(item, reference.diagram_id);
     } else {
-      this.showReference = false;
       this.reference = "";
       this.referenceOrigin = null;
     }
@@ -411,7 +413,8 @@ class EvaluateState {
   }
 
   removeReference() {
-    this.showReference = false;
+    // F3: clearing the reference keeps the card's expanded state — the empty
+    // well stays open for pasting a new reference in.
     this.reference = "";
     this.referenceOrigin = null;
   }

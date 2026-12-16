@@ -3,7 +3,6 @@
   import { Button } from "$lib/components/ui/button/index.js";
   import { Textarea } from "$lib/components/ui/textarea/index.js";
   import { Label } from "$lib/components/ui/label/index.js";
-  import { Badge } from "$lib/components/ui/badge/index.js";
   import { Skeleton } from "$lib/components/ui/skeleton/index.js";
   import * as Alert from "$lib/components/ui/alert/index.js";
   import * as Select from "$lib/components/ui/select/index.js";
@@ -27,7 +26,6 @@
   import EraserIcon from "@lucide/svelte/icons/eraser";
   import RotateCcwIcon from "@lucide/svelte/icons/rotate-ccw";
   import PlayIcon from "@lucide/svelte/icons/play";
-  import PlusIcon from "@lucide/svelte/icons/plus";
   import XIcon from "@lucide/svelte/icons/x";
   import SaveIcon from "@lucide/svelte/icons/save";
   import LoaderIcon from "@lucide/svelte/icons/loader-circle";
@@ -68,8 +66,12 @@
   });
 
   const request = $derived(evaluateState.request());
+  // F3: a report still streaming from the current inputs is not stale —
+  // evaluatedKey only catches up when the run finishes (evaluate.svelte.ts),
+  // so comparing mid-stream would flash "inputs changed" on the first run.
   const stale = $derived(
     Boolean(evaluateState.report) &&
+      !evaluateState.running &&
       JSON.stringify(request) !== evaluateState.evaluatedKey,
   );
   const isDefaultConfig = $derived(evaluateState.isDefaultConfig());
@@ -81,6 +83,39 @@
       (!evaluateState.sourceItem ||
         evaluateState.candidate !==
           (evaluateState.sourceItem.diagrams[0]?.content ?? "")),
+  );
+
+  /** F3: human label for a dataset diagram id — kind plus version token
+   * ("base v0", "variant v1"); the underscored raw id is noise, so it stays
+   * out of the selector (review). */
+  function referenceOptionLabel(id: string): string {
+    const kind = /base/.test(id) ? "base" : "variant";
+    const v = /^v(\d+)/.exec(id);
+    return v ? `${kind} v${v[1]}` : kind;
+  }
+  /** The id the reference still matches (null once it diverges: custom). */
+  const referenceSourceId = $derived.by(() => {
+    const origin = evaluateState.referenceOrigin;
+    return origin && origin.content.trim() === evaluateState.reference.trim()
+      ? origin.diagramId
+      : null;
+  });
+  /** F3/review: the source selector only makes sense when the loaded dataset
+   * item carries expert diagrams. The textarea placeholder follows the same
+   * condition, so a custom specification (or no item at all) no longer gets
+   * told to "pick an expert diagram of the source item" that isn't there. */
+  const sourceDiagrams = $derived(evaluateState.sourceItem?.diagrams ?? []);
+  const hasSourceDiagrams = $derived(sourceDiagrams.length > 0);
+  const referencePlaceholder = $derived(
+    hasSourceDiagrams
+      ? "Paste a reference diagram (PlantUML), or pick an expert diagram of the source item."
+      : "Paste a reference diagram (PlantUML).",
+  );
+  /** The control strip (selector + remove) renders only while at least one of
+   * the two controls has a reason to exist: a custom specification without a
+   * reference would otherwise show a bare row holding just a disabled X. */
+  const showReferenceControls = $derived(
+    hasSourceDiagrams || evaluateState.hasReference(),
   );
 
   /** Manual combobox selection: the same flow as a random DemoPicker pick. */
@@ -221,6 +256,61 @@
       </Alert.Root>
     {/if}
 
+    <!-- F3/review: the Reference card's control strip. Declared at the page
+         level (not inside the card) so it can be passed conditionally: a
+         custom specification without a reference gets no strip at all
+         instead of a bare row holding just the disabled X. -->
+    {#snippet refControls()}
+      {#if hasSourceDiagrams}
+        <Label class="text-xs font-medium text-muted-foreground"
+          >Reference source</Label
+        >
+        <Select.Root
+          type="single"
+          value={evaluateState.referenceOrigin?.diagramId ?? ""}
+          onValueChange={(v) =>
+            evaluateState.sourceItem &&
+            evaluateState.setReferenceFromItem(evaluateState.sourceItem, v)}
+        >
+          <!-- No fixed width: with w-28 the base's justify-between
+                 pinned the caret to the right edge and left a dead
+                 gap after the short diagram id; w-fit hugs the
+                 content instead. -->
+          <Select.Trigger size="sm" class="h-8" aria-label="Reference source">
+            {#if referenceSourceId}
+              {referenceOptionLabel(referenceSourceId)}
+            {:else}
+              custom
+            {/if}
+          </Select.Trigger>
+          <!-- min-w-0: the base's min-w-36 (144px) outgrows the
+                 content-width trigger and leaves a dead column right
+                 of the (anchor-pinned) option rows; hug the trigger. -->
+          <Select.Content class="min-w-0">
+            {#each sourceDiagrams as d (d.diagram_id)}
+              <Select.Item
+                value={d.diagram_id}
+                label={referenceOptionLabel(d.diagram_id)}
+              >
+                {referenceOptionLabel(d.diagram_id)}
+              </Select.Item>
+            {/each}
+          </Select.Content>
+        </Select.Root>
+      {/if}
+      <Button
+        size="icon"
+        variant="ghost"
+        class="ml-auto size-8"
+        aria-label="Remove the reference"
+        title="Remove the reference"
+        disabled={!evaluateState.hasReference()}
+        onclick={() => evaluateState.removeReference()}
+      >
+        <XIcon class="size-4" />
+      </Button>
+    {/snippet}
+
     <div
       class="grid min-h-0 flex-1 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)]"
     >
@@ -256,8 +346,8 @@
         aria-label="Diagrams"
       >
         <!-- C12: same fixed band as the other panes — title only. The
-             reference controls live on the row below the generated card, in
-             both states, so the add button never jumps position. -->
+             reference card below is always present (collapsible, collapsed
+             by default), so nothing jumps position between states. -->
         <div
           class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-4 xl:min-h-12 xl:flex-nowrap xl:pt-0"
         >
@@ -282,95 +372,36 @@
               title="Generated"
             />
           </div>
-          <!-- C12: the reference row sits right below the generated card in
-               both states: "+ Reference" while hidden; the expert select +
-               remove (X) once it is shown. The card name lives in the
-               reference card's header, not on this row. -->
-          <div class="flex min-h-6 shrink-0 items-center justify-between gap-2">
-            <div class="ml-auto flex items-center gap-1">
-              {#if evaluateState.showReference}
-                {#if evaluateState.sourceItem && evaluateState.sourceItem.diagrams.length}
-                  <Select.Root
-                    type="single"
-                    value={evaluateState.referenceOrigin?.diagramId ?? ""}
-                    onValueChange={(v) =>
-                      evaluateState.sourceItem &&
-                      evaluateState.setReferenceFromItem(
-                        evaluateState.sourceItem,
-                        v,
-                      )}
-                  >
-                    <!-- No fixed width: with w-28 the base's justify-between
-                         pinned the caret to the right edge and left a dead
-                         gap after the short diagram id; w-fit hugs the
-                         content instead. -->
-                    <Select.Trigger
-                      size="sm"
-                      class="h-8"
-                      aria-label="Expert diagram of the source item"
-                    >
-                      {evaluateState.referenceOrigin &&
-                      evaluateState.referenceOrigin.content.trim() ===
-                        evaluateState.reference.trim()
-                        ? evaluateState.referenceOrigin.diagramId
-                        : "custom"}
-                    </Select.Trigger>
-                    <!-- min-w-0: the base's min-w-36 (144px) outgrows the
-                         content-width trigger and leaves a dead column right
-                         of the (anchor-pinned) option rows; hug the trigger. -->
-                    <Select.Content class="min-w-0">
-                      {#each evaluateState.sourceItem.diagrams as d (d.diagram_id)}
-                        <Select.Item value={d.diagram_id} label={d.diagram_id}
-                          >{d.diagram_id}</Select.Item
-                        >
-                      {/each}
-                    </Select.Content>
-                  </Select.Root>
-                {/if}
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  class="size-8"
-                  aria-label="Remove the reference"
-                  onclick={() => evaluateState.removeReference()}
-                >
-                  <XIcon class="size-4" />
-                </Button>
-              {:else}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  class="h-8 gap-1"
-                  onclick={() => (evaluateState.showReference = true)}
-                >
-                  <PlusIcon class="size-4" /> Reference
-                </Button>
-              {/if}
-            </div>
+          <!-- F3 (revised per review): no add buttons in either pane — the
+               reference card is always here, collapsed by default with its
+               chevron at the header's right; its source select and remove
+               live in the card's header strip, next to what they control. -->
+          <div
+            class={evaluateState.showReference
+              ? "flex min-h-72 flex-1 basis-0 flex-col overflow-hidden rounded-lg border"
+              : "flex shrink-0 flex-col overflow-hidden rounded-lg border"}
+          >
+            <DiagramViewer
+              bind:source={evaluateState.reference}
+              editable
+              bind:view={evaluateState.referenceView}
+              title="Reference"
+              placeholder={referencePlaceholder}
+              collapsible
+              collapsed={!evaluateState.showReference}
+              onToggleCollapsed={(c) => (evaluateState.showReference = !c)}
+              subheader={showReferenceControls ? refControls : undefined}
+            />
           </div>
-          {#if evaluateState.showReference}
-            <div
-              class="flex min-h-72 flex-1 basis-0 flex-col overflow-hidden rounded-lg border"
-            >
-              <DiagramViewer
-                bind:source={evaluateState.reference}
-                editable
-                bind:view={evaluateState.referenceView}
-                title="Reference"
-                placeholder="Paste a reference diagram (PlantUML), or pick an expert diagram of the source item."
-              />
-            </div>
-          {/if}
         </div>
       </section>
 
       <!-- 3. Report -->
       <section class="flex min-h-[40dvh] min-w-0 flex-col" aria-label="Report">
-        <div
-          class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-4 xl:min-h-12 xl:flex-nowrap xl:pt-0"
-        >
+        <!-- F2 pattern (generate): one fixed 48px band, never wraps. The stale
+             state moved into the report body as an actionable callout (F3). -->
+        <div class="flex h-12 shrink-0 items-center gap-2 px-3 md:px-4">
           <span class="text-sm font-medium">Report</span>
-          {#if stale}<Badge variant="outline">inputs changed</Badge>{/if}
           <div class="ml-auto flex gap-2">
             <FeedbackButton
               session={data.session}
@@ -402,11 +433,34 @@
             </Alert.Root>
           {/if}
           {#if evaluateState.report}
+            <!-- F3: a passive "inputs changed" chip let stale metrics read as
+                 current; the callout states it and offers the fix, and the
+                 cards dim behind it. -->
+            {#if stale}
+              <div
+                class="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 dark:border-amber-800 dark:bg-amber-950"
+                role="status"
+              >
+                <p
+                  class="min-w-0 flex-1 text-xs text-amber-800 dark:text-amber-300"
+                >
+                  Inputs changed since this report. Re-run to update.
+                </p>
+                <Button
+                  size="sm"
+                  disabled={evaluateState.running}
+                  onclick={() => evaluateState.runEvaluation()}
+                >
+                  Re-run evaluation
+                </Button>
+              </div>
+            {/if}
             <!-- E2: the report fills in metric by metric while it streams. -->
             <MetricReport
               report={evaluateState.report}
               metrics={data.metrics}
               pending={evaluateState.pendingMetrics}
+              inputsChanged={stale}
             />
           {:else if evaluateState.running}
             <div class="grid gap-3">
@@ -415,6 +469,9 @@
               />
             </div>
           {:else}
+            <!-- F3 (revised per review): no add button here either — the
+                 collapsible Reference card in the Diagrams pane is the
+                 single home for the reference controls. -->
             <p class="text-sm text-muted-foreground">
               Paste or open a diagram and press Evaluate. Add a reference
               diagram to enable the extrinsic metrics (CodeBLEU, reference
