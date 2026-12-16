@@ -7,6 +7,7 @@
   import { Badge } from "$lib/components/ui/badge/index.js";
   import * as Alert from "$lib/components/ui/alert/index.js";
   import * as Tooltip from "$lib/components/ui/tooltip/index.js";
+  import * as DropdownMenu from "$lib/components/ui/dropdown-menu/index.js";
   import ConfigPanel from "$lib/components/config/ConfigPanel.svelte";
   import GenerationConfigForm from "$lib/components/config/GenerationConfigForm.svelte";
   import DiagramViewer from "$lib/components/diagram/DiagramViewer.svelte";
@@ -32,6 +33,7 @@
   import ScaleIcon from "@lucide/svelte/icons/scale";
   import LoaderIcon from "@lucide/svelte/icons/loader-circle";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
+  import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
 
   let { data } = $props();
 
@@ -341,13 +343,14 @@
         class="flex min-h-[40dvh] flex-col border-b lg:min-h-0 lg:border-r lg:border-b-0"
         aria-label="Specification"
       >
-        <!-- C11: fixed header band where the panes sit side by side (lg+), so
-             the spec textarea and the output card share their top edge. The
-             variable parts shrink instead of wrapping into the fixed height. -->
-        <div
-          class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-5 lg:min-h-12 lg:flex-nowrap lg:pt-0"
-        >
-          <Label for="spec" class="text-sm font-medium">Specification</Label>
+        <!-- F2 (audit 2026-12-16): one fixed 48px band per pane (C11's intent,
+             now enforced): both headers share a baseline and their content
+             starts on the same y. The band never wraps — the old flex-wrap
+             let the Output action rail stack into a second row. -->
+        <div class="flex h-12 shrink-0 items-center gap-2 px-3 md:px-5">
+          <Label for="spec" class="shrink-0 text-sm font-medium"
+            >Specification</Label
+          >
           <span class="ml-auto min-w-0 truncate text-xs text-muted-foreground"
             >{generateState.specification.length} chars</span
           >
@@ -380,46 +383,52 @@
         </div>
       </section>
 
-      <!-- @container: the run actions collapse to icons when the pane (not the
-           viewport) is too narrow for the fixed 48px header band. -->
+      <!-- @container: the run actions collapse into a labeled … menu when the
+           pane (not the viewport) is too narrow for the fixed 48px header
+           band (F2). -->
       <section
         class="@container flex min-h-[60dvh] min-w-0 flex-col lg:min-h-0"
         aria-label="Output"
       >
-        <div
-          class="flex flex-wrap items-center gap-2 px-3 pt-3 md:px-5 lg:min-h-12 lg:flex-nowrap lg:pt-0"
-        >
-          <span class="text-sm font-medium">Output</span>
-          <Badge
-            variant={generateState.gen.error ? "destructive" : "outline"}
-            class="gap-1"
-          >
-            {#if generateState.running}
-              <LoaderIcon class="size-3 animate-spin" />{/if}
-            {generateState.gen.status}
-          </Badge>
-          <!-- G15: the auto-generation debounce is observable before it
-               fires — a muted countdown chip (tabular-nums: the digits do
-               not jitter the row) instead of silence. -->
-          {#if generateState.autoPending}
-            <span class="text-xs text-muted-foreground tabular-nums">
-              runs in {generateState.autoIn}s
-            </span>
-          {/if}
-          {#if generateState.gen.tokenUsage?.total_tokens}
-            <span class="min-w-0 truncate text-xs text-muted-foreground">
-              {generateState.gen.tokenUsage.total_tokens} tokens
-              {#if generateState.gen.record?.timings?.total_ms}· {(
-                  generateState.gen.record.timings.total_ms / 1000
-                ).toFixed(1)} s{/if}
-            </span>
-          {/if}
-          <div class="ml-auto flex flex-wrap gap-2">
+        <!-- F2 (audit 2026-12-16): the same fixed 48px band as Specification —
+             title + status left (min-w-0, shrinking, never wrapping), actions
+             right. Below @xl (pane < 576px, e.g. with the settings panel
+             open) Open and Save move into the … menu with labels; the thumbs
+             keep their aria-labels and tooltip. -->
+        <div class="flex h-12 shrink-0 items-center gap-2 px-3 md:px-5">
+          <div class="flex min-w-0 items-center gap-2">
+            <span class="shrink-0 text-sm font-medium">Output</span>
+            <Badge
+              variant={generateState.gen.error ? "destructive" : "outline"}
+              class="shrink-0 gap-1"
+            >
+              {#if generateState.running}
+                <LoaderIcon class="size-3 animate-spin" />{/if}
+              {generateState.gen.status}
+            </Badge>
+            <!-- G15: the auto-generation debounce is observable before it
+                 fires — a muted countdown chip (tabular-nums: the digits do
+                 not jitter the row) instead of silence. -->
+            {#if generateState.autoPending}
+              <span class="shrink-0 text-xs text-muted-foreground tabular-nums">
+                runs in {generateState.autoIn}s
+              </span>
+            {/if}
+            {#if generateState.gen.tokenUsage?.total_tokens}
+              <span class="min-w-0 truncate text-xs text-muted-foreground">
+                {generateState.gen.tokenUsage.total_tokens} tokens
+                {#if generateState.gen.record?.timings?.total_ms}· {(
+                    generateState.gen.record.timings.total_ms / 1000
+                  ).toFixed(1)} s{/if}
+              </span>
+            {/if}
+          </div>
+          <div class="ml-auto flex shrink-0 items-center gap-2">
             <!-- Demo flow (M4): the expert diagram goes to the human evaluation, never to the agent. -->
             <Button
               size="sm"
               variant="outline"
-              class="gap-1.5"
+              class="hidden gap-1.5 @xl:inline-flex"
               disabled={!hasResult || generateState.running}
               onclick={() => generateState.openInEvaluate()}
               title={generateState.sourceItem
@@ -427,7 +436,7 @@
                 : "Open in Evaluate"}
             >
               <ScaleIcon class="size-4" />
-              <span class="sr-only @lg:not-sr-only">Open in Evaluate</span>
+              Open in Evaluate
             </Button>
             <FeedbackButton
               session={data.session}
@@ -439,7 +448,7 @@
             <Button
               size="sm"
               variant="outline"
-              class="gap-1.5"
+              class="hidden gap-1.5 @xl:inline-flex"
               disabled={!hasResult ||
                 generateState.running ||
                 Boolean(generateState.savedId)}
@@ -451,10 +460,40 @@
                   : "Nothing to save yet: the run produced no diagram"}
             >
               <SaveIcon class="size-4" />
-              <span class="sr-only @lg:not-sr-only">
-                {generateState.savedId ? "Saved" : "Save"}
-              </span>
+              {generateState.savedId ? "Saved" : "Save"}
             </Button>
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger>
+                {#snippet child({ props })}
+                  <Button
+                    {...props}
+                    size="icon"
+                    variant="outline"
+                    class="size-7 @xl:hidden"
+                    aria-label="More generation actions"
+                  >
+                    <EllipsisIcon class="size-4" />
+                  </Button>
+                {/snippet}
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Content align="end" class="w-48">
+                <DropdownMenu.Item
+                  disabled={!hasResult || generateState.running}
+                  onclick={() => generateState.openInEvaluate()}
+                >
+                  <ScaleIcon class="size-4" /> Open in Evaluate
+                </DropdownMenu.Item>
+                <DropdownMenu.Item
+                  disabled={!hasResult ||
+                    generateState.running ||
+                    Boolean(generateState.savedId)}
+                  onclick={() => generateState.requestSave(data.session)}
+                >
+                  <SaveIcon class="size-4" />
+                  {generateState.savedId ? "Saved" : "Save"}
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Root>
           </div>
         </div>
 
@@ -479,6 +518,9 @@
             </div>
           {/if}
 
+          <!-- Review (post-F2): the steps trace stays above the card where it
+               was; the card's top edge meets the spec textarea whenever no
+               steps row is present (non-agentic runs). -->
           {#if generateState.gen.steps.length || generateState.running}
             <div class="grid gap-2">
               <button
@@ -506,23 +548,17 @@
                   />
                 </div>
               {/if}
-              {#if hasLive && generateState.gen.steps.length}
-                <!-- G13: agent runs — the current turn's text, below the steps so far. -->
-                {@render liveText(
-                  "max-h-48 rounded-md border border-dashed px-3 py-2",
-                )}
-              {/if}
             </div>
           {/if}
-
           <div class="min-h-80 flex-1 overflow-hidden rounded-lg border">
             {#if hasResult}
               <DiagramViewer
                 source={generateState.gen.diagram}
                 bind:view={generateState.diagramView}
               />
-            {:else if hasLive && !generateState.gen.steps.length}
-              <!-- G13: what the model is writing, as it writes it. -->
+            {:else if hasLive}
+              <!-- G13: what the model is writing, as it writes it — fills the
+                   card for any run, agentic or not. -->
               <div class="h-full min-h-80">
                 {@render liveText("h-full min-h-80 p-3")}
               </div>
