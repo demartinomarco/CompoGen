@@ -16,10 +16,13 @@ comparison is inconclusive (never "stale").
 llama-swap's own ``/v1/models`` lists only the ids. When an entry has no ``file``, the identity is completed
 from the model's llama-server through llama-swap's pass-through (``/upstream/<model>/v1/models``: ``meta`` with
 quantization, size, parameters, vocabulary; ``/upstream/<model>/props``: ``model_path`` → ``file``). That
-request starts the model if it isn't loaded (the evaluation service only asks for its judge / embedding
-models, which it uses anyway). Fetched once per model per TTL; a server without the pass-through (plain
-llama-server, which already reports ``meta``) just keeps the base identity. ``COMPOGEN_MODEL_IDENTITY_UPSTREAM=0``
-turns the pass-through off.
+request **starts the model if it isn't loaded** — so it is only made where the model is going to be used
+anyway (an evaluation decision, a recalibration run): ``served_model_identity(model, upstream=False)``
+returns the base ``/v1/models`` identity without ever completing it, for read-only status paths
+(``/v1/metrics`` runs on every page load and must not start models just to render a calibration badge).
+Fetched once per model per TTL; a server without the pass-through (plain llama-server, which already
+reports ``meta``) just keeps the base identity. ``COMPOGEN_MODEL_IDENTITY_UPSTREAM=0`` turns the
+pass-through off everywhere.
 """
 from __future__ import annotations
 
@@ -132,12 +135,14 @@ class ServedIdentityProvider:
                 self._expires = time.monotonic() + self._failure_ttl
             return self._identities
 
-    def __call__(self, model: str | None) -> dict[str, Any] | None:
+    def __call__(self, model: str | None, *, upstream: bool = True) -> dict[str, Any] | None:
         if not model:
             return None
         identities = self.identities()
         identity = None if identities is None else identities.get(model)
-        if identity is None or "file" in identity or self._details is None:
+        # ``upstream=False``: base identity only — never completes it through the model's server,
+        # because that request starts the model if it isn't loaded.
+        if identity is None or not upstream or "file" in identity or self._details is None:
             return identity
         merged = dict(identity)
         for key, value in self._model_details(model).items():
@@ -219,9 +224,13 @@ def _fetch_upstream_from_env(model: str) -> dict[str, Any] | None:
 _provider: ServedIdentityProvider | None = None
 
 
-def served_model_identity(model: str | None) -> dict[str, Any] | None:
-    """The identity of a llama.cpp model as served now (process-wide cached provider), or None."""
+def served_model_identity(model: str | None, *, upstream: bool = True) -> dict[str, Any] | None:
+    """The identity of a llama.cpp model as served now (process-wide cached provider), or None.
+
+    ``upstream=False`` never completes the identity through the model's own server (which would start
+    the model if it isn't loaded) — for read-only status paths; see the module docstring.
+    """
     global _provider
     if _provider is None:
         _provider = ServedIdentityProvider()
-    return _provider(model)
+    return _provider(model, upstream=upstream)

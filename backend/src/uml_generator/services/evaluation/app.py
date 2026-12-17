@@ -149,7 +149,9 @@ def list_metrics(catalog: ModelCatalog = Depends(get_model_catalog)) -> MetricsC
     llamacpp_judge = judge.model if judge and (not judge.model_host or judge.model_host.value == "llamacpp") else None
 
     def identity(model: str) -> dict | None:  # served identity of the llama.cpp models only
-        return served_model_identity(model) if model in (embedding_model, llamacpp_judge) else None
+        # upstream=False: this endpoint answers every page load (loadCatalog) — a status badge must
+        # never start a model through llama-swap's pass-through (see domains/model_identity.py).
+        return served_model_identity(model, upstream=False) if model in (embedding_model, llamacpp_judge) else None
 
     return metrics_catalog(
         judge_model=judge.model if judge else None,
@@ -247,7 +249,12 @@ def list_calibrations() -> list[dict[str, Any]]:
     version = current_dataset_version()
 
     def entry(e: Any) -> dict[str, Any]:
-        identity = served_model_identity(e.model) if e.backend == CalibrationBackend.LLAMACPP_GGUF else None
+        # upstream=False: status listing only — never start a model through the pass-through.
+        identity = (
+            served_model_identity(e.model, upstream=False)
+            if e.backend == CalibrationBackend.LLAMACPP_GGUF
+            else None
+        )
         reason = stale_reason(e, model_identity=identity, dataset_version=version)
         return {**e.model_dump(mode="json"), "calibration_status": "stale" if reason else "calibrated",
                 "calibration_reason": reason}

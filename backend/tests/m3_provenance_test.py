@@ -129,6 +129,22 @@ def test_entries_that_already_report_a_file_are_not_completed() -> None:
     assert provider(MODEL)["file"] == "X-Q4_K_M.gguf"
 
 
+def test_base_identity_never_asks_the_model_server() -> None:
+    # upstream=False (read-only status paths): completing the identity through the model's server
+    # would start the model if it isn't loaded — a status badge must never do that.
+    def details(model: str):
+        raise AssertionError("upstream details must not be fetched")
+
+    provider = ServedIdentityProvider(lambda: [{"id": MODEL}, {"id": "plain"}], ttl=60, failure_ttl=60,
+                                      details=details)
+    assert provider(MODEL, upstream=False) == {"served_model": MODEL}
+    assert provider("plain", upstream=False) == {"served_model": "plain"}
+    # entries that already report a file need no completion either way
+    provider2 = ServedIdentityProvider(lambda: [{"id": MODEL, "meta": {"model_path": "/m/X-Q4_K_M.gguf"}}],
+                                       details=details)
+    assert provider2(MODEL, upstream=False)["file"] == "X-Q4_K_M.gguf"
+
+
 def test_upstream_details_from_llama_swap(monkeypatch: pytest.MonkeyPatch) -> None:
     from uml_generator.domains import model_identity
 
@@ -240,3 +256,24 @@ def test_metrics_catalog_and_calibrations_endpoint_expose_status(monkeypatch) ->
     stale = pi("llamacpp-gguf", MODEL)
     assert stale.status_code == 409 and "dataset version" in stale.json()["detail"]
     assert pi("st-hf", "Qwen/Qwen3-Embedding-4B").status_code == 200  # ICSA: dataset version unknown
+
+
+def test_status_endpoints_ask_identity_without_starting_models(monkeypatch) -> None:
+    # /v1/metrics answers every frontend page load and /v1/calibrations lists the calibration
+    # status; neither may complete the served identity through llama-swap's pass-through — that
+    # request starts the judge/embedding models just to render a status badge.
+    from uml_generator.domains import model_identity
+    from uml_generator.services.evaluation import app as evaluation_app
+
+    recorded: list[tuple[str | None, bool]] = []
+
+    def fake(model, *, upstream=True):
+        recorded.append((model, upstream))
+        return None
+
+    monkeypatch.setattr(model_identity, "served_model_identity", fake)
+    client = TestClient(evaluation_app.app)
+    assert client.get("/v1/metrics").status_code == 200
+    assert client.get("/v1/calibrations").status_code == 200
+    assert recorded, "the status endpoints never queried the identity"
+    assert all(upstream is False for _, upstream in recorded), recorded
