@@ -59,7 +59,8 @@
     ta.style.opacity = "0";
     document.body.appendChild(ta);
     ta.select();
-    let ok = false;
+    // Uninitialized: try/catch always assigns, and a seed value here is dead.
+    let ok: boolean;
     try {
       ok = document.execCommand("copy");
     } catch {
@@ -191,7 +192,11 @@
         {/if}
       </Tabs.Content>
       <Tabs.Content value="image" class="h-full">
-        <PlantUmlImage {source} onUseGraph={() => (view = "graph")} />
+        <PlantUmlImage
+          {source}
+          filename={title}
+          onUseGraph={() => (view = "graph")}
+        />
       </Tabs.Content>
       <Tabs.Content value="graph" class="h-full">
         {#if view === "graph"}

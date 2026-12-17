@@ -7,9 +7,19 @@
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
   import ZoomOutIcon from "@lucide/svelte/icons/zoom-out";
   import MaximizeIcon from "@lucide/svelte/icons/maximize";
+  import DownloadIcon from "@lucide/svelte/icons/download";
 
-  let { source, onUseGraph }: { source: string; onUseGraph?: () => void } =
-    $props();
+  let {
+    source,
+    filename,
+    onUseGraph,
+  }: {
+    source: string;
+    /** Preferred download name (without extension); falls back to the
+     * @startuml line's token, then "diagram". */
+    filename?: string;
+    onUseGraph?: () => void;
+  } = $props();
 
   /** Pan/zoom of the rendered image (panzoom scale + translation). */
   type ImageViewport = { scale: number; x: number; y: number };
@@ -40,6 +50,37 @@
       );
     }
     return entry.blobUrl;
+  }
+
+  /** Download name: the explicit prop, then the @startuml line's token, then
+   * "diagram" — sanitized so any diagram title survives as a file name. */
+  function downloadName(): string {
+    const raw =
+      filename?.trim() ||
+      source.match(/@startuml\s+([^\r\n]+)/)?.[1]?.trim() ||
+      "diagram";
+    const safe = raw
+      .replace(/[^\w.-]+/g, "-")
+      .replace(/-{2,}/g, "-")
+      .replace(/^[-.]+|[-.]+$/g, "");
+    return `${safe || "diagram"}.svg`;
+  }
+
+  /** Save the rendered SVG — the same bytes the viewer shows — to disk. */
+  async function download() {
+    const entry = renderCache.get(source);
+    const text =
+      entry === undefined ? await fetch(url).then((r) => r.text()) : entry.svg;
+    const href = URL.createObjectURL(
+      new Blob([text], { type: "image/svg+xml" }),
+    );
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = downloadName();
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
   }
 
   function persistRenderCache() {
@@ -269,6 +310,15 @@
       </div>
     </div>
     <div class="absolute top-2 right-2 flex gap-1">
+      <Button
+        size="icon"
+        variant="outline"
+        class="mr-1.5 size-8"
+        aria-label="Download diagram as SVG"
+        onclick={download}
+      >
+        <DownloadIcon class="size-4" />
+      </Button>
       <Button
         size="icon"
         variant="outline"
