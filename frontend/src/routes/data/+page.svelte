@@ -239,7 +239,9 @@
 <div
   class="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 px-3 py-4 md:px-6"
 >
-  <div class="flex items-baseline justify-between">
+  <!-- F11: the count rides with the section title at the table's left edge
+       instead of floating alone at the container's right margin. -->
+  <div class="flex items-baseline gap-3">
     <h2 class="text-base font-semibold">
       {data.isAdmin ? "All saved generations" : "My saved generations"}
     </h2>
@@ -268,9 +270,19 @@
       {link}
     />
   {:else if data.items.length === 0}
-    <p class="text-sm text-muted-foreground">
-      Nothing saved yet. Generate a diagram and press <strong>Save</strong>.
-    </p>
+    <!-- F11: compact empty state with the next action instead of a loose
+         sentence: the way out of an empty table is the workbench that
+         fills it. -->
+    <div
+      class="flex flex-col gap-3 rounded-lg border border-dashed p-4 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <p class="text-sm text-muted-foreground">
+        Nothing saved yet. Generate a diagram and press <strong>Save</strong>.
+      </p>
+      <Button size="sm" variant="outline" class="shrink-0" href="/generate"
+        >Go to Generate</Button
+      >
+    </div>
   {:else}
     <TableScrollWrapper label="Saved generations">
       <!-- table-fixed + stepped min-width: the trailing Feedback/Actions
@@ -410,7 +422,7 @@
     />
   {/if}
 
-  <div class="mt-4 flex items-baseline justify-between">
+  <div class="mt-4 flex items-baseline gap-3">
     <h2 class="text-base font-semibold">
       {data.isAdmin ? "All saved evaluations" : "My saved evaluations"}
     </h2>
@@ -432,9 +444,16 @@
         {link}
       />
     {:else if data.evaluations.length === 0}
-      <p class="text-sm text-muted-foreground">
-        Nothing saved yet. Evaluate a diagram and press <strong>Save</strong>.
-      </p>
+      <div
+        class="flex flex-col gap-3 rounded-lg border border-dashed p-4 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <p class="text-sm text-muted-foreground">
+          Nothing saved yet. Evaluate a diagram and press <strong>Save</strong>.
+        </p>
+        <Button size="sm" variant="outline" class="shrink-0" href="/evaluate"
+          >Go to Evaluate</Button
+        >
+      </div>
     {:else}
       <TableScrollWrapper label="Saved evaluations">
         <!-- Same table-fixed skeleton as the generations table above: the
@@ -539,7 +558,7 @@
   {#if data.isAdmin && !data.pending}
     <!-- D10: rated searches exist only as feedback rows; View reopens the
          search in /search's snapshot view (D3). -->
-    <div class="mt-4 flex items-baseline justify-between">
+    <div class="mt-4 flex items-baseline gap-3">
       <h2 class="text-base font-semibold">Rated searches</h2>
       <span class="text-xs text-muted-foreground"
         >{data.searchFeedbackTotal} rated</span

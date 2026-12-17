@@ -73,9 +73,21 @@
 </script>
 
 {#if items.length === 0}
-  <p class="text-sm text-muted-foreground">
-    Nothing saved or rated by anyone yet.
-  </p>
+  <!-- F11: compact empty state with the next action (see F11 on the
+       generations table): the workbench that creates content is the way out. -->
+  <div
+    class="flex flex-col gap-3 rounded-lg border border-dashed p-4 sm:flex-row sm:items-center sm:justify-between"
+  >
+    <p class="text-sm text-muted-foreground">
+      Nothing saved or rated by anyone yet.
+    </p>
+    <Button
+      size="sm"
+      variant="outline"
+      class="shrink-0"
+      onclick={() => goto("/evaluate")}>Go to Evaluate</Button
+    >
+  </div>
 {:else}
   <TableScrollWrapper label="All saved evaluations">
     <!-- Shared admin skeleton as AdminGenerationsTable (table-fixed): the
@@ -87,7 +99,7 @@
           <Table.Head>Metrics</Table.Head>
           <Table.Head class="w-24">User</Table.Head>
           <Table.Head class="hidden w-40 lg:table-cell">Reference</Table.Head>
-          <Table.Head class="w-20">Feedback</Table.Head>
+          <Table.Head class="w-24">Feedback</Table.Head>
           <!-- pr-[18px]: 8px cell padding + 10px sm-button padding, so the
                header text lines up with the Open button's label edge. -->
           <Table.Head class="w-28 text-right pr-[18px]">Actions</Table.Head>
@@ -131,28 +143,41 @@
               {/if}
             </Table.Cell>
             <Table.Cell>
-              <span class="inline-flex items-center gap-1">
-                {#if row.rating === "up"}
+              <!-- F11: verdict in words, not just a glyph; the Open button's
+                  mechanics (fixed-height inline-flex, centred icon + word —
+                  see the generations table): rated rows label themselves, an
+                  unrated row explains itself on hover. -->
+              {#if row.rating === "up"}
+                <span
+                  class="inline-flex h-8 items-center gap-1 text-xs text-green-700 dark:text-green-400"
+                >
                   <ThumbsUpIcon
                     class="size-4 text-green-600"
                     aria-label="Liked by the owner"
                   />
-                {:else if row.rating === "down"}
+                  Liked
+                </span>
+              {:else if row.rating === "down"}
+                <span
+                  class="inline-flex h-8 items-center gap-1 text-xs text-red-700 dark:text-red-400"
+                >
                   <ThumbsDownIcon
                     class="size-4 text-red-600"
                     aria-label="Disliked by the owner"
                   />
-                {:else}
-                  <span
-                    class="inline-flex items-center gap-1 opacity-30"
-                    aria-label="Not rated"
-                  >
-                    <ThumbsUpIcon class="size-4" /><ThumbsDownIcon
-                      class="size-4"
-                    />
-                  </span>
-                {/if}
-              </span>
+                  Disliked
+                </span>
+              {:else}
+                <span
+                  class="inline-flex h-8 items-center gap-1 opacity-30"
+                  aria-label="Not rated"
+                  title="Not rated"
+                >
+                  <ThumbsUpIcon class="size-4" /><ThumbsDownIcon
+                    class="size-4"
+                  />
+                </span>
+              {/if}
             </Table.Cell>
             <Table.Cell class="text-right whitespace-nowrap">
               <Button
