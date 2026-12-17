@@ -132,6 +132,17 @@
   }
 }
 
+/* F20 (audit 2026-12-16): the navbar is sticky (56px, z-40) and page content
+   scrolls under it. Programmatic reveals — keyboard focus, scrollIntoView,
+   find-in-page, anchor jumps — park the target at the very top of the
+   scrollport, hidden behind the header. scroll-padding-top on the root
+   scrollport keeps every such reveal clear of it: 4rem = the 56px navbar
+   plus 8px of air. Inert on the pinned routes (their document does not
+   scroll); the pane scrollers carry no sticky header of their own. */
+html {
+  scroll-padding-top: 4rem;
+}
+
 /* Toasts (C4): neutral popover-colored cards like the rest of the UI — the type
    is carried by the colored icon (see ui/sonner/sonner.svelte), not the background.
    The selector outranks sonner's own [data-sonner-toast][data-styled] rule. */
