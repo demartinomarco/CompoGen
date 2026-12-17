@@ -143,6 +143,25 @@ def test_feedback_on_saved_and_unsaved_targets(client, alice, bob) -> None:
                        headers=alice).status_code == 422
 
 
+def test_feedback_delete_undoes_a_like(client, alice, bob) -> None:
+    gid = save(client, alice, "g")["id"]
+    bid = save(client, bob, "g")["id"]
+    assert client.post("/v1/feedback", json={"target_type": "generation", "target_id": gid, "rating": "up"},
+                       headers=alice).status_code == 201
+    assert client.post("/v1/feedback", json={"target_type": "generation", "target_id": bid, "rating": "up"},
+                       headers=bob).status_code == 201
+    # Re-clicking the active thumb deletes the row (the undo) — one user's row only.
+    ok = client.request("DELETE", "/v1/feedback",
+                        params={"target_type": "generation", "target_id": gid}, headers=alice)
+    assert ok.status_code == 204
+    assert client.get("/v1/feedback", headers=alice).headers["x-total-count"] == "0"
+    assert len(client.get("/v1/feedback", headers=bob).json()) == 1
+    # Idempotent: deleting a row that is already gone still succeeds.
+    assert client.request("DELETE", "/v1/feedback",
+                          params={"target_type": "generation", "target_id": gid},
+                          headers=alice).status_code == 204
+
+
 def test_search_feedback_needs_snapshot_and_is_never_linked(client, alice) -> None:
     snap = {"query": "order", "mode": "hybrid", "hits": [{"id": "d1", "score": 0.9}]}
     ok = client.post("/v1/feedback", json={"target_type": "search", "target_id": "s-1", "rating": "up",

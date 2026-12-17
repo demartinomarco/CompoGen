@@ -31,6 +31,11 @@ export const feedbackState = {
     ratings.set(id, rating);
   },
 
+  /** Forgets a rating the user just withdrew (the server row is gone). */
+  forget(id: string) {
+    ratings.delete(id);
+  },
+
   /**
    * Loads the feedback of `userId` once (concurrent callers share the load); anonymous
    * sessions clear the map. Callers may invoke this from every button — it is idempotent.

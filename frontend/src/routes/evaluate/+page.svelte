@@ -16,7 +16,7 @@
   import ItemCombobox from "$lib/components/items/ItemCombobox.svelte";
   import { Separator } from "$lib/components/ui/separator/index.js";
   import { getEvaluateState } from "$lib/stores/evaluate.svelte";
-  import { getItem } from "$lib/api/client";
+  import { api, getItem, unwrap } from "$lib/api/client";
   import { stripQueryParams } from "$lib/url";
   import {
     takeEvaluateHandoff,
@@ -35,6 +35,23 @@
   let { data } = $props();
 
   const evaluateState = getEvaluateState();
+
+  /** Undo a save: delete the saved evaluation row (the workbench keeps the report);
+   * the success toast is the confirmation — no popup for an undo. */
+  async function unsaveEvaluation() {
+    const id = evaluateState.savedEvaluationId;
+    if (!id) return;
+    try {
+      const result = await api.DELETE("/v1/evaluations/{evaluation_id}", {
+        params: { path: { evaluation_id: id } },
+      });
+      if (!result.response.ok) unwrap(result);
+      evaluateState.savedEvaluationId = null;
+      toast.success("Saved evaluation removed");
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
 
   onMount(() => {
     // Rehydrate the client state (sessionStorage snapshot) before anything
@@ -474,9 +491,11 @@
               class="gap-1.5"
               disabled={!evaluateState.report ||
                 evaluateState.running ||
-                evaluateState.saving ||
-                Boolean(evaluateState.savedEvaluationId)}
-              onclick={() => evaluateState.saveEvaluation(data.session)}
+                evaluateState.saving}
+              onclick={() =>
+                evaluateState.savedEvaluationId
+                  ? unsaveEvaluation()
+                  : evaluateState.saveEvaluation(data.session)}
             >
               <SaveIcon class="size-4" />
               {evaluateState.savedEvaluationId ? "Saved" : "Save"}

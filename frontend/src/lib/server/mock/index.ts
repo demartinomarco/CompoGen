@@ -465,6 +465,21 @@ route("POST", "/v1/feedback", async (ctx) => {
   else state.feedback.push(feedback);
   return json(feedback, 201);
 });
+route("DELETE", "/v1/feedback", (ctx) => {
+  const denied = requireSaver(ctx);
+  if (denied) return denied;
+  const type = ctx.url.searchParams.get("target_type") ?? "";
+  const id = ctx.url.searchParams.get("target_id") ?? "";
+  const state = mockState();
+  const i = state.feedback.findIndex(
+    (f) =>
+      f.user_id === ctx.user!.id &&
+      f.target_type === type &&
+      f.target_id === id,
+  );
+  if (i >= 0) state.feedback.splice(i, 1);
+  return noContent();
+});
 route("GET", "/v1/feedback", (ctx) => {
   const denied = requireSaver(ctx);
   if (denied) return denied;

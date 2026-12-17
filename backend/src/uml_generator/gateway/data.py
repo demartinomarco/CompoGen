@@ -447,6 +447,26 @@ def create_feedback(db: Session, user_id: str, body: FeedbackCreate) -> Feedback
     return row
 
 
+def delete_feedback(db: Session, user_id: str, target_type: str, target_id: str) -> bool:
+    """Remove one of the user's feedback rows — the undo behind re-clicking an active thumb.
+
+    Idempotent by design: a missing row is not an error, so the button that sent it can
+    always be clicked again. Returns whether a row was removed.
+    """
+    row = db.scalar(
+        select(FeedbackRow).where(
+            FeedbackRow.user_id == user_id,
+            FeedbackRow.target_type == target_type,
+            FeedbackRow.target_id == target_id,
+        )
+    )
+    if row is None:
+        return False
+    db.delete(row)
+    db.flush()
+    return True
+
+
 def to_feedback(row: FeedbackRow) -> Feedback:
     return Feedback(id=row.id, user_id=row.user_id, created_at=row.created_at, target_type=row.target_type,
                     target_id=row.target_id, rating=row.rating, comment=row.comment, snapshot=row.snapshot,

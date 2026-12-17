@@ -380,6 +380,16 @@ def list_own_feedback(principal: Saver, gateway: GatewayDep, response: Response,
         return [data.to_feedback(r) for r in rows]
 
 
+@router.delete("/v1/feedback", status_code=204, response_class=Response, response_model=None,
+               responses=_SAVER, tags=["feedback"],
+               summary="Remove one of the user's feedback rows (undo a like; idempotent)")
+def delete_feedback(target_type: Annotated[FeedbackTargetType, Query()],
+                    target_id: Annotated[str, Query(min_length=1, max_length=128)],
+                    principal: Saver, gateway: GatewayDep) -> None:
+    with gateway.session() as db:
+        data.delete_feedback(db, _uid(principal), target_type.value, target_id)
+
+
 # --- auth -------------------------------------------------------------------------------------------
 
 

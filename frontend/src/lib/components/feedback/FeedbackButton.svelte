@@ -19,7 +19,8 @@
    * The pressed state comes from the shared feedback store (loaded from `GET /v1/feedback`), so a like
    * survives reloads, tab switches and — after a save — the switch from the record id to the saved id:
    * the server adopts pre-save feedback onto the saved row, and the button still resolves it through the
-   * record id until the store reloads.
+   * record id until the store reloads. Clicking the active thumb again withdraws the rating
+   * (`DELETE /v1/feedback`): re-clicking is the undo.
    */
   let {
     session,
@@ -93,7 +94,25 @@
 
   async function send(rating: FeedbackRating) {
     const id = effectiveId;
-    if (!allowed || !id || busy || current === rating) return;
+    if (!allowed || !id || busy) return;
+    if (current === rating) {
+      // Re-clicking the active thumb withdraws the rating — the undo: the
+      // row is deleted server-side, not re-sent.
+      busy = true;
+      try {
+        const result = await api.DELETE("/v1/feedback", {
+          params: { query: { target_type: targetType, target_id: id } },
+        });
+        if (!result.response.ok) unwrap(result);
+        feedbackState.forget(id);
+        toast.success("Feedback removed");
+      } catch (e) {
+        toast.error((e as Error).message);
+      } finally {
+        busy = false;
+      }
+      return;
+    }
     busy = true;
     try {
       unwrap(

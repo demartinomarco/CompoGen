@@ -372,6 +372,37 @@ describe("mock gateway: search and feedback", () => {
     ).toBe(2);
   });
 
+  it("deletes feedback (undo by re-click), idempotently", async () => {
+    const token = await login("user");
+    const created = await req("POST", "/v1/feedback", {
+      token,
+      body: {
+        target_type: "search",
+        target_id: "s-del",
+        rating: "up",
+        snapshot: { q: 1 },
+      },
+    });
+    expect(created.status).toBe(201);
+    const del = await req(
+      "DELETE",
+      "/v1/feedback?target_type=search&target_id=s-del",
+      { token },
+    );
+    expect(del.status).toBe(204);
+    const list = (await (
+      await req("GET", "/v1/feedback", { token })
+    ).json()) as Array<{ target_id: string }>;
+    expect(list.some((f) => f.target_id === "s-del")).toBe(false);
+    expect(
+      (
+        await req("DELETE", "/v1/feedback?target_type=search&target_id=s-del", {
+          token,
+        })
+      ).status,
+    ).toBe(204);
+  });
+
   it("updates the row when feedback for the same target is sent again", async () => {
     const token = await login("user");
     const first = await req("POST", "/v1/feedback", {

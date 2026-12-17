@@ -23,7 +23,7 @@
   import { takeGenerateSnapshotHandoff } from "$lib/stores/handoff";
   import { stripQueryParams } from "$lib/url";
   import { itemViewer } from "$lib/stores/item-viewer.svelte";
-  import { getItem } from "$lib/api/client";
+  import { api, getItem, unwrap } from "$lib/api/client";
   import { toast } from "svelte-sonner";
   import SlidersIcon from "@lucide/svelte/icons/sliders-horizontal";
   import EraserIcon from "@lucide/svelte/icons/eraser";
@@ -156,6 +156,23 @@
     // The data page's `?from=` marker describes a handoff the clear just
     // discarded; the URL returns to its pristine state too.
     stripQueryParams("from");
+  }
+
+  /** Undo a save: delete the saved row (the workbench keeps the result); the
+   * success toast is the confirmation — no popup for an undo. */
+  async function unsaveGeneration() {
+    const id = generateState.savedId;
+    if (!id) return;
+    try {
+      const result = await api.DELETE("/v1/generations/{generation_id}", {
+        params: { path: { generation_id: id } },
+      });
+      if (!result.response.ok) unwrap(result);
+      generateState.savedId = null;
+      toast.success("Saved generation removed");
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
   }
 
   /** Manual combobox selection: the same flow as a random DemoPicker pick. */
@@ -523,7 +540,7 @@
             <span
               class="hidden @xl:inline-flex"
               title={generateState.savedId
-                ? "Saved"
+                ? "Saved: click to remove the saved row"
                 : hasResult
                   ? "Save"
                   : "Nothing to save yet: the run produced no diagram"}
@@ -532,10 +549,11 @@
                 size="sm"
                 variant="outline"
                 class="gap-1.5"
-                disabled={!hasResult ||
-                  generateState.running ||
-                  Boolean(generateState.savedId)}
-                onclick={() => generateState.requestSave(data.session)}
+                disabled={!hasResult || generateState.running}
+                onclick={() =>
+                  generateState.savedId
+                    ? unsaveGeneration()
+                    : generateState.requestSave(data.session)}
               >
                 <SaveIcon class="size-4" />
                 {generateState.savedId ? "Saved" : "Save"}
@@ -563,10 +581,11 @@
                   <ScaleIcon class="size-4" /> Open in Evaluate
                 </DropdownMenu.Item>
                 <DropdownMenu.Item
-                  disabled={!hasResult ||
-                    generateState.running ||
-                    Boolean(generateState.savedId)}
-                  onclick={() => generateState.requestSave(data.session)}
+                  disabled={!hasResult || generateState.running}
+                  onclick={() =>
+                    generateState.savedId
+                      ? unsaveGeneration()
+                      : generateState.requestSave(data.session)}
                 >
                   <SaveIcon class="size-4" />
                   {generateState.savedId ? "Saved" : "Save"}

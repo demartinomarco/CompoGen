@@ -364,7 +364,8 @@ export interface paths {
         put?: never;
         /** Thumbs up/down on a generation, evaluation or search hit */
         post: operations["create_feedback_v1_feedback_post"];
-        delete?: never;
+        /** Remove one of the user's feedback rows (undo a like; idempotent) */
+        delete: operations["delete_feedback_v1_feedback_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3841,6 +3842,54 @@ export interface operations {
             };
             /** @description Not found (or owned by another user). */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_feedback_v1_feedback_delete: {
+        parameters: {
+            query: {
+                target_type: components["schemas"]["FeedbackTargetType"];
+                target_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Login required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not authorized (pending user or not an admin). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
