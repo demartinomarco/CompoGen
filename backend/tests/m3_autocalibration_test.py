@@ -68,8 +68,10 @@ def make(directory: Path, identities: dict[str, dict | None], **kwargs) -> tuple
     return calibrator, runners
 
 
-def test_first_start_recalibrates_entries_without_provenance_then_nothing(calibration_dir: Path) -> None:
+def test_first_start_recalibrates_stale_entries_then_nothing(calibration_dir: Path) -> None:
     identities = {EMBEDDING: identity("emb"), JUDGE: identity("judge")}
+    shipped_path = calibration_path("judge", JUDGE, auto._package_calibration_dir())
+    shipped_before = shipped_path.read_bytes()
     calibrator, runners = make(calibration_dir, identities)
 
     assert calibrator.run_once() == "up_to_date"
@@ -79,8 +81,7 @@ def test_first_start_recalibrates_entries_without_provenance_then_nothing(calibr
     found = contracts.find_calibration(contracts.MetricId.GRAPH_SIMILARITY, model=EMBEDDING,
                                        backend=auto.BACKEND)
     assert found is not None and found[1].model_identity == identity("emb")
-    shipped = json.loads(calibration_path("judge", JUDGE, auto._package_calibration_dir()).read_text())
-    assert all(e.get("model_identity") is None for e in shipped["entries"])
+    assert shipped_path.read_bytes() == shipped_before
 
     # already calibrated with this configuration: nothing runs
     assert calibrator.run_once() == "up_to_date"
