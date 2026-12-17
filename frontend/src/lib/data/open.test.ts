@@ -4,6 +4,7 @@
  * rebuild, search snapshot pass-through).
  */
 import { describe, expect, it } from "vitest";
+import { formatDateTime } from "../datetime";
 import {
   adminEvaluationLabel,
   adminGenerationLabel,
@@ -37,7 +38,7 @@ describe("open: labels", () => {
     expect(
       adminGenerationLabel("Shop", "alice", "2026-12-01T10:00:00Z"),
     ).toMatchInlineSnapshot(
-      `"Saved generation 'Shop' by alice · ${new Date("2026-12-01T10:00:00Z").toLocaleString()}"`,
+      `"Saved generation 'Shop' by alice · ${formatDateTime("2026-12-01T10:00:00Z", true)}"`,
     );
     expect(adminGenerationLabel(null, "bob", "x")).toContain("unnamed' by bob");
     expect(adminEvaluationLabel("alice", "2026-12-01T10:00:00Z")).toMatch(

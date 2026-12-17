@@ -7,6 +7,7 @@
   import MetricReport from "$lib/components/evaluation/MetricReport.svelte";
   import DatasetItemButton from "$lib/components/items/DatasetItemButton.svelte";
   import { safeSnippet } from "$lib/snippet";
+  import { formatTime } from "$lib/datetime";
   import { toolView } from "$lib/generation/toolResults";
 
   let {
@@ -45,7 +46,7 @@
 <div class="grid min-w-0 gap-3 text-card-foreground">
   {#if step.timestamp}
     <div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
-      {@render field("Time", new Date(step.timestamp).toLocaleTimeString())}
+      {@render field("Time", formatTime(step.timestamp, true))}
       {#if step.type === "tool_result"}
         <span
           class="rounded-md px-2 py-1 text-xs font-medium {resultClass(step)}"

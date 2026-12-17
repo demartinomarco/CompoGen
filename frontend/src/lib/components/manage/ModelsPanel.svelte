@@ -10,6 +10,7 @@
   import * as Tooltip from "$lib/components/ui/tooltip/index.js";
   import * as Table from "$lib/components/ui/table/index.js";
   import * as DropdownMenu from "$lib/components/ui/dropdown-menu/index.js";
+  import { formatTime } from "$lib/datetime";
   import TableScrollWrapper from "$lib/components/data/TableScrollWrapper.svelte";
   import ModelEditDialog from "./ModelEditDialog.svelte";
   import SearchIcon from "@lucide/svelte/icons/search";
@@ -174,7 +175,7 @@
   }
 
   function fmtTime(date: string | null | undefined): string {
-    return date ? new Date(date).toLocaleTimeString() : "–";
+    return formatTime(date);
   }
 
   /** Capability chips in the compact mono style of the picker's selector chips. */

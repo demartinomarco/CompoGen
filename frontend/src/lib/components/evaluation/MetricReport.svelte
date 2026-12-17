@@ -13,6 +13,7 @@
   import LoaderIcon from "@lucide/svelte/icons/loader-circle";
   import { staleNotice } from "$lib/evaluation/calibration";
   import { booleanOutcome, isBooleanMetric } from "$lib/evaluation/display";
+  import { formatDateTime } from "$lib/datetime";
 
   let {
     report,
@@ -393,6 +394,6 @@
   {/if}
   <p class="text-xs text-muted-foreground">
     {#if report.calibration_version}Calibration {report.calibration_version} ·{/if}
-    {report.created_at ? new Date(report.created_at).toLocaleString() : ""}
+    {formatDateTime(report.created_at)}
   </p>
 </div>

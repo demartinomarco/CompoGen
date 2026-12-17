@@ -15,6 +15,7 @@
   import AdminEvaluationsTable from "$lib/components/data/AdminEvaluationsTable.svelte";
   import AdminSearchTable from "$lib/components/data/AdminSearchTable.svelte";
   import { api, unwrap } from "$lib/api/client";
+  import { formatDateTime } from "$lib/datetime";
   import {
     setEvaluateHandoff,
     setEvaluationSnapshotHandoff,
@@ -340,8 +341,10 @@
                 title={item.source_item_id ?? undefined}
                 >{item.source_item_id ?? "–"}</Table.Cell
               >
-              <Table.Cell class="text-xs"
-                >{new Date(item.created_at).toLocaleString()}</Table.Cell
+              <Table.Cell
+                class="text-xs"
+                title={formatDateTime(item.created_at, true)}
+                >{formatDateTime(item.created_at)}</Table.Cell
               >
               <Table.Cell>
                 <FeedbackButton
@@ -479,8 +482,10 @@
           <Table.Body>
             {#each data.evaluations as item (item.id)}
               <Table.Row>
-                <Table.Cell class="text-xs"
-                  >{new Date(item.created_at).toLocaleString()}</Table.Cell
+                <Table.Cell
+                  class="text-xs"
+                  title={formatDateTime(item.created_at, true)}
+                  >{formatDateTime(item.created_at)}</Table.Cell
                 >
                 <Table.Cell
                   class="truncate text-xs"
@@ -505,9 +510,10 @@
                     size="sm"
                     variant="ghost"
                     class="h-8 gap-1"
-                    aria-label="Open evaluation from {new Date(
+                    aria-label="Open evaluation from {formatDateTime(
                       item.created_at,
-                    ).toLocaleString()}"
+                      true,
+                    )}"
                     onclick={() => openEvaluation(item)}
                   >
                     <FolderOpenIcon class="size-4" /><span
@@ -518,9 +524,10 @@
                     size="sm"
                     variant="ghost"
                     class="h-8 gap-1"
-                    aria-label="Preview evaluation from {new Date(
+                    aria-label="Preview evaluation from {formatDateTime(
                       item.created_at,
-                    ).toLocaleString()}"
+                      true,
+                    )}"
                     onclick={() => viewEvaluation(item)}
                   >
                     <EyeIcon class="size-4" /><span class="hidden sm:inline"
@@ -531,9 +538,10 @@
                     size="icon"
                     variant="ghost"
                     class="size-8 text-destructive"
-                    aria-label="Delete evaluation from {new Date(
+                    aria-label="Delete evaluation from {formatDateTime(
                       item.created_at,
-                    ).toLocaleString()}"
+                      true,
+                    )}"
                     onclick={() => (evDeleteTarget = item)}
                   >
                     <Trash2Icon class="size-4" />
@@ -644,7 +652,7 @@
       <Dialog.Title>Saved evaluation</Dialog.Title>
       <Dialog.Description>
         {evViewer
-          ? new Date(evViewer.created_at).toLocaleString() +
+          ? formatDateTime(evViewer.created_at) +
             (evViewer.generation_id ? " · linked to a saved generation" : "")
           : ""}
       </Dialog.Description>

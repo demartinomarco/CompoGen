@@ -2,6 +2,7 @@
   import { goto } from "$app/navigation";
   import * as Table from "$lib/components/ui/table/index.js";
   import { Button } from "$lib/components/ui/button/index.js";
+  import { formatDateTime } from "$lib/datetime";
   import { Badge } from "$lib/components/ui/badge/index.js";
   import PaginationBar from "./PaginationBar.svelte";
   import TableScrollWrapper from "./TableScrollWrapper.svelte";
@@ -108,8 +109,10 @@
       <Table.Body>
         {#each items as row (row.id)}
           <Table.Row>
-            <Table.Cell class="text-xs"
-              >{new Date(row.created_at).toLocaleString()}</Table.Cell
+            <Table.Cell
+              class="text-xs"
+              title={formatDateTime(row.created_at, true)}
+              >{formatDateTime(row.created_at)}</Table.Cell
             >
             <Table.Cell>
               <span class="flex min-w-0 items-center gap-1.5">

@@ -9,6 +9,7 @@
   import * as Tabs from "$lib/components/ui/tabs/index.js";
   import * as Dialog from "$lib/components/ui/dialog/index.js";
   import * as DropdownMenu from "$lib/components/ui/dropdown-menu/index.js";
+  import { formatDateTime } from "$lib/datetime";
   import type { UserPublic } from "$lib/api/schema";
   import ModelsPanel from "$lib/components/manage/ModelsPanel.svelte";
   import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
@@ -51,7 +52,7 @@
   }
 
   function fmt(date: string | null | undefined) {
-    return date ? new Date(date).toLocaleString() : "–";
+    return formatDateTime(date);
   }
 </script>
 

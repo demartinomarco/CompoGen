@@ -12,14 +12,14 @@ import type {
   SavedEvaluation,
 } from "$lib/api/schema";
 import type { SearchSnapshotHandoff } from "$lib/stores/handoff";
+import { formatDateTime } from "$lib/datetime";
 
 /** A search-feedback row (D10) with the owner's username joined in server-side. */
 export type SearchFeedbackRow = Feedback & { username: string };
 
 /** ISO timestamp → locale date+time for banner labels (falls back to the raw string). */
 export function when(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+  return formatDateTime(iso, true);
 }
 
 // -- Labels --------------------------------------------------------------------------------
