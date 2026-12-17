@@ -217,7 +217,12 @@
                 <Select.Trigger id="search-mode" size="sm" class="w-32"
                   >{effectiveMode ?? "–"}</Select.Trigger
                 >
-                <Select.Content>
+                <!-- C10 pins the list to the trigger width; the shared popover's
+                     `min-w-36` floor would otherwise make it wider than the
+                     w-32 trigger, leaving a bare strip beside the items. Drop the
+                     floor here so the list (and the green selected bar) fill the
+                     popover exactly. -->
+                <Select.Content class="min-w-0">
                   {#each modes as m (m)}
                     <Select.Item value={m} label={m}>{m}</Select.Item>
                   {/each}
@@ -339,7 +344,7 @@
                 <div
                   class="flex w-32 shrink-0 flex-col items-center gap-1.5 border-l px-2 py-2"
                 >
-                  <span class="text-xs text-muted-foreground">Similarity</span>
+                  <span class="text-xs text-muted-foreground">Score</span>
                   <span
                     class="font-mono text-sm text-foreground tabular-nums"
                     title="Higher is closer to the query."
@@ -352,7 +357,7 @@
                       compact
                       session={data.session}
                       targetType="search"
-                      targetId={hit.id}
+                      targetId={searchState.hitFeedbackId(hit)}
                       snapshot={searchState.hitSnapshot(hit, i)}
                     />
                   {/key}

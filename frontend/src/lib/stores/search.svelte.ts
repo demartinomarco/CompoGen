@@ -46,6 +46,17 @@ const SNIPPET_CAP = 500;
 const CONFIG_KEY = "compogen.search.config.v1";
 const SNAPSHOT_KEY = "compogen.search.session.v1";
 
+/**
+ * Stable 32-bit string hash (djb2) rendered in base36. Used to fold the search
+ * parameters into the feedback target id so a like is bound to the exact query
+ * that produced it (see {@link SearchState.hitFeedbackId}).
+ */
+function djb2(text: string): number {
+  let hash = 5381;
+  for (let i = 0; i < text.length; i++) hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
+  return hash >>> 0;
+}
+
 /** D3: the page shows a rated search as it was seen ("snapshot view"). The loaded
  *  inputs are kept for the deviation check: any edit drops the banner (the
  *  content stays, but it is no longer the snapshot). */
@@ -421,6 +432,23 @@ class SearchState {
     } finally {
       this.loading = false;
     }
+  }
+
+  /**
+   * Feedback target id for one hit, bound to the search that surfaced it: the
+   * parameters that decide ranking (query, target, query type, mode, dataset
+   * filter) hashed, plus the hit id. A like stored under this id only restores
+   * for the same user re-running the same query/parameters and getting the same
+   * result — liking a hit under one query must not light it up under another.
+   * Falls back to the bare hit id when no search has run yet.
+   */
+  hitFeedbackId(hit: SearchHit): string {
+    const c = this.searchContext;
+    if (!c) return hit.id;
+    const params = djb2(
+      JSON.stringify([c.query, c.target, c.query_type, c.mode, c.datasets]),
+    ).toString(36);
+    return `${params}:${hit.id}`;
   }
 
   /**
