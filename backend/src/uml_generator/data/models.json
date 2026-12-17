@@ -16,9 +16,7 @@
   },
   "discovery": {
     "ttl_seconds": 300,
-    "embedding_patterns": [
-      "*embed*"
-    ],
+    "embedding_patterns": ["*embed*"],
     "exclude_patterns": [
       "*asr*",
       "*tts*",
@@ -43,16 +41,13 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "context_size": 262144,
       "thinking_off_alias": "qwen3.5-9b:instant",
       "notes": "Thinking on by default; chat_template_kwargs.enable_thinking=false turns it off (same as the :instant alias).",
       "probe": {
         "status": "verified",
-        "at": "2026-12-10T18:11:08+00:00",
+        "at": "2026-12-17T17:32:02+00:00",
         "served_by": "unsloth/Qwen3.5-9B-MTP-GGUF:Q8_0",
         "observed": {
           "system": true,
@@ -76,10 +71,7 @@
       "supports_thinking": false,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "context_size": 32768,
       "display_name": "Qwen2.5 7B Instruct",
       "quantization": "Q8_0"
@@ -92,10 +84,7 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "context_size": 262144,
       "thinking_off_alias": "qwen3.6-27b:instant",
       "unverified": true,
@@ -110,23 +99,20 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "context_size": 262144,
       "thinking_off_alias": "qwen3.8-27b:instant",
       "unverified": false,
       "probe": {
         "status": "verified",
-        "at": "2026-12-10T18:11:08+00:00",
-        "served_by": "unsloth/Qwen3.8-27B-GGUF:UD-Q6_K_XL",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "qwen3.8-27b",
         "observed": {
           "system": true,
           "tools": true,
           "thinking": "toggle",
           "gcd_off": "ok",
-          "gcd_on": "HTTP 200",
+          "gcd_on": "ok",
           "gcd": true,
           "text_format": true
         }
@@ -142,15 +128,12 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "context_size": 262144,
       "notes": "Thinking off by default; chat_template_kwargs.enable_thinking=true turns it on (same as the :thinking alias).",
       "probe": {
         "status": "verified",
-        "at": "2026-12-10T18:11:08+00:00",
+        "at": "2026-12-17T17:32:02+00:00",
         "served_by": "unsloth/gemma-4-12B-it-GGUF:Q8_0",
         "observed": {
           "system": true,
@@ -174,15 +157,12 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "context_size": 262144,
       "unverified": false,
       "probe": {
         "status": "verified",
-        "at": "2026-12-10T18:11:08+00:00",
+        "at": "2026-12-17T17:32:02+00:00",
         "served_by": "unsloth/gemma-4-26B-A4B-it-GGUF:Q8_0",
         "observed": {
           "system": true,
@@ -205,15 +185,12 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "context_size": 262144,
       "unverified": false,
       "probe": {
         "status": "verified",
-        "at": "2026-12-10T18:11:08+00:00",
+        "at": "2026-12-17T17:32:02+00:00",
         "served_by": "unsloth/gemma-4-31B-it-GGUF:UD-Q6_K_XL",
         "observed": {
           "system": true,
@@ -236,10 +213,7 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": false,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "context_size": 131072,
       "notes": "Reasoning cannot be turned off (enable_thinking=false is ignored). A request grammar makes the server fail (HTTP 500), so no GCD.",
       "display_name": "gpt-oss 20B",
@@ -253,10 +227,7 @@
       "supports_thinking": false,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "context_size": 131072,
       "display_name": "Llama 3.1 8B Instruct",
       "quantization": "Q8_0"
@@ -269,7 +240,7 @@
       "context_size": 8192,
       "probe": {
         "status": "verified",
-        "at": "2026-12-10T18:11:08+00:00",
+        "at": "2026-12-17T17:32:02+00:00",
         "served_by": "embeddinggemma-2",
         "observed": {
           "embedding_dims": 768
@@ -290,7 +261,7 @@
       "notes": "Expects 'query: ' / 'passage: ' input prefixes.",
       "probe": {
         "status": "verified",
-        "at": "2026-12-10T18:11:08+00:00",
+        "at": "2026-12-17T17:32:02+00:00",
         "served_by": "nemotron-3.5-embed-8b",
         "observed": {
           "embedding_dims": 4096
@@ -309,9 +280,7 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": false,
-      "prompt_formats": [
-        "chat"
-      ],
+      "prompt_formats": ["chat"],
       "context_size": 400000,
       "unverified": true
     },
@@ -324,9 +293,7 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": false,
-      "prompt_formats": [
-        "chat"
-      ],
+      "prompt_formats": ["chat"],
       "unverified": true
     },
     {
@@ -338,9 +305,7 @@
       "supports_thinking": false,
       "supports_tools": true,
       "supports_gcd": false,
-      "prompt_formats": [
-        "chat"
-      ],
+      "prompt_formats": ["chat"],
       "unverified": true
     },
     {
@@ -351,22 +316,19 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "unverified": false,
       "context_size": 262144,
       "probe": {
         "status": "verified",
-        "at": "2026-12-10T18:11:08+00:00",
-        "served_by": "unsloth/Qwen4-35B-A3B-GGUF:UD-Q6_K_XL",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "qwen4-35b-a3b",
         "observed": {
           "system": true,
           "tools": true,
           "thinking": "toggle",
           "gcd_off": "ok",
-          "gcd_on": "HTTP 200",
+          "gcd_on": "ok",
           "gcd": true,
           "text_format": true
         }
@@ -380,16 +342,29 @@
       "group": "llm",
       "name": "LLM-jp 4.1 32B-A3B Thinking (BF16)",
       "visible": false,
-      "supports_system_prompt": true,
-      "supports_thinking": false,
-      "supports_tools": false,
-      "supports_gcd": true,
-      "prompt_formats": [
-        "chat"
-      ],
-      "unverified": true,
+      "supports_system_prompt": false,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": false,
+      "prompt_formats": ["chat", "text"],
+      "unverified": false,
       "display_name": "LLM-jp 4.1 32B-A3B Thinking",
-      "quantization": "BF16"
+      "quantization": "BF16",
+      "context_size": 65536,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "llm-jp/llm-jp-4.1-32b-a3b-thinking-gguf:BF16",
+        "observed": {
+          "system": false,
+          "tools": true,
+          "thinking": "always",
+          "gcd_off": "HTTP 500: The model produced output that does not match the expected peg-native format",
+          "gcd_on": "HTTP 500: The model produced output that does not match the expected peg-native format",
+          "gcd": false,
+          "text_format": true
+        }
+      }
     },
     {
       "model": "qwen3.8-flash-next-fast",
@@ -401,10 +376,7 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "context_size": 262144,
       "unverified": false,
       "probe": {
@@ -434,27 +406,25 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "unverified": false,
       "probe": {
         "status": "verified",
-        "at": "2026-12-10T18:11:08+00:00",
-        "served_by": "unsloth/Qwen3.8-Flash-Next-GGUF:UD-Q4_K_XL",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "qwen3.8-flash-next",
         "observed": {
           "system": true,
           "tools": true,
           "thinking": "toggle",
           "gcd_off": "ok",
-          "gcd_on": "HTTP 200",
+          "gcd_on": "ok",
           "gcd": true,
           "text_format": true
         }
       },
       "display_name": "Qwen3.8 Flash Next",
-      "quantization": "UD-Q4_K_XL, MTP"
+      "quantization": "UD-Q4_K_XL, MTP",
+      "context_size": 262144
     },
     {
       "model": "qwen3.8-27b-fast",
@@ -466,10 +436,7 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "unverified": false,
       "probe": {
         "status": "verified",
@@ -498,14 +465,11 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "unverified": false,
       "probe": {
         "status": "verified",
-        "at": "2026-12-10T18:11:08+00:00",
+        "at": "2026-12-17T17:32:02+00:00",
         "served_by": "unsloth/Qwen3.6-35B-A3B-MTP-GGUF:Q8_0",
         "observed": {
           "system": true,
@@ -518,7 +482,8 @@
         }
       },
       "display_name": "Qwen3.6 35B-A3B",
-      "quantization": "Q8_0, MTP, 16-slot"
+      "quantization": "Q8_0, MTP, 16-slot",
+      "context_size": 262144
     },
     {
       "model": "gemma4-e4b-it",
@@ -528,15 +493,12 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "unverified": false,
       "context_size": 131072,
       "probe": {
         "status": "verified",
-        "at": "2026-12-10T18:11:08+00:00",
+        "at": "2026-12-17T17:32:02+00:00",
         "served_by": "unsloth/gemma-4-E4B-it-GGUF:Q8_0",
         "observed": {
           "system": true,
@@ -559,15 +521,12 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "unverified": false,
       "probe": {
         "status": "verified",
-        "at": "2026-12-10T18:11:08+00:00",
-        "served_by": "ggml-org/Inkling-2-Mini-GGUF:Q8_0",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "inkling-2-mini",
         "observed": {
           "system": true,
           "tools": true,
@@ -590,10 +549,7 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "unverified": false,
       "probe": {
         "status": "verified",
@@ -620,14 +576,11 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": false,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "unverified": false,
       "probe": {
         "status": "verified",
-        "at": "2026-12-10T18:11:08+00:00",
+        "at": "2026-12-17T17:32:02+00:00",
         "served_by": "unsloth/Muse-Glimmer-30B-GGUF:Q8_0",
         "observed": {
           "system": false,
@@ -651,15 +604,12 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "unverified": false,
       "context_size": 131072,
       "probe": {
         "status": "verified",
-        "at": "2026-12-10T18:11:08+00:00",
+        "at": "2026-12-17T17:32:02+00:00",
         "served_by": "Nanbeige/Nanbeige4.3-3B-GGUF:Q8_0",
         "observed": {
           "system": true,
@@ -682,14 +632,11 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "unverified": false,
       "probe": {
         "status": "verified",
-        "at": "2026-12-10T18:11:08+00:00",
+        "at": "2026-12-17T17:32:02+00:00",
         "served_by": "ggml-org/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF",
         "observed": {
           "system": true,
@@ -713,14 +660,11 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "unverified": false,
       "probe": {
         "status": "verified",
-        "at": "2026-12-10T18:11:08+00:00",
+        "at": "2026-12-17T17:32:02+00:00",
         "served_by": "ggml-org/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-GGUF",
         "observed": {
           "system": true,
@@ -735,6 +679,54 @@
       "context_size": 262144,
       "display_name": "Nemotron 3.5 Super VL 120B-A12B",
       "quantization": "NVFP4, MTP"
+    },
+    {
+      "model": "deepseek-v4.1-flash",
+      "model_host": "llamacpp",
+      "group": "deepseek",
+      "name": "DeepSeek-V4.1-Flash-1214 (Basalt Native MXFP4/MXFP8, DSpark)",
+      "visible": true,
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 1048576,
+      "unverified": false,
+      "display_name": "DeepSeek V4.1 Flash 1214",
+      "quantization": "Native MXFP4/MXFP8, DSpark",
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "deepseek-v4.1-flash",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "toggle",
+          "gcd_off": "ok",
+          "gcd_on": "ok",
+          "gcd": true,
+          "text_format": true
+        }
+      }
+    },
+    {
+      "model": "unlimited-svg",
+      "group": "unlimited",
+      "name": "Unlimited-SVG 3B-A0.5B (BF16)",
+      "supports_system_prompt": true,
+      "supports_thinking": false,
+      "supports_tools": false,
+      "supports_gcd": true,
+      "prompt_formats": ["chat"],
+      "unverified": true,
+      "context_size": 32768,
+      "probe": {
+        "status": "load_failed",
+        "at": "2026-12-17T17:32:02+00:00",
+        "error": "HTTP 500: unspecific error: upstream command exited prematurely"
+      },
+      "visible": false
     }
   ],
   "families": [
@@ -745,10 +737,7 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat",
-        "text"
-      ],
+      "prompt_formats": ["chat", "text"],
       "unverified": true
     },
     {
@@ -758,9 +747,7 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat"
-      ],
+      "prompt_formats": ["chat"],
       "unverified": true
     },
     {
@@ -770,9 +757,7 @@
       "supports_thinking": true,
       "supports_tools": true,
       "supports_gcd": true,
-      "prompt_formats": [
-        "chat"
-      ],
+      "prompt_formats": ["chat"],
       "unverified": true
     }
   ]
