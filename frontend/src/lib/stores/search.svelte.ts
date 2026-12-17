@@ -53,7 +53,8 @@ const SNAPSHOT_KEY = "compogen.search.session.v1";
  */
 function djb2(text: string): number {
   let hash = 5381;
-  for (let i = 0; i < text.length; i++) hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
+  for (let i = 0; i < text.length; i++)
+    hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
   return hash >>> 0;
 }
 

@@ -51,15 +51,12 @@ function event(
 async function run(e: ReturnType<typeof event>) {
   type Chunk = { html: string; done: boolean };
   let pageChunk: ((chunk: Chunk) => string) | null = null;
-  const resolve = vi.fn(
-    async (_event: unknown, options?: ResolveOptions) => {
-      pageChunk =
-        (options?.transformPageChunk as
-          | ((chunk: Chunk) => string)
-          | undefined) ?? null;
-      return new Response("page");
-    },
-  );
+  const resolve = vi.fn(async (_event: unknown, options?: ResolveOptions) => {
+    pageChunk =
+      (options?.transformPageChunk as ((chunk: Chunk) => string) | undefined) ??
+      null;
+    return new Response("page");
+  });
   const response = await handle({ event: e as never, resolve });
   return { response, resolve, pageChunk: () => pageChunk };
 }
@@ -176,9 +173,9 @@ describe("theme cookie", () => {
       const e = event("/", { theme: mode });
       const { pageChunk } = await run(e);
       expect(e.locals.theme).toBe(mode);
-      expect(pageChunk()!({ html: '<html class="%theme%">', done: false })).toBe(
-        `<html class="${mode}">`,
-      );
+      expect(
+        pageChunk()!({ html: '<html class="%theme%">', done: false }),
+      ).toBe(`<html class="${mode}">`);
     }
   });
 
