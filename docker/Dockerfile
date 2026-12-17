@@ -64,6 +64,9 @@ COPY README.md ./
 RUN pip_install() { /opt/venv/bin/pip install --no-deps --no-build-isolation "$@"; } \
     && cd backend && pip_install -e . \
     && chmod -R a+rX /opt/compogen
+# NLTK data of notebooks/data_analysis.ipynb (tokenizer, syllable dictionary of textstat): Level 1 runs offline
+ENV NLTK_DATA=/opt/nltk_data
+RUN /opt/venv/bin/python -m nltk.downloader -q -d /opt/nltk_data punkt_tab cmudict && chmod -R a+rX /opt/nltk_data
 
 # models, working directories and the Hugging Face cache are volumes (see docker/compose.yaml)
 ENV PATH=/opt/venv/bin:$PATH \

@@ -6,7 +6,10 @@ Runs the cells in order in one namespace, from the notebook's own directory (the
 notebooks use paths relative to it, e.g. ../results). IPython magics and shell escapes are
 skipped. Figures are rendered with the non-interactive Agg backend.
 
-Usage: run_notebook.py NOTEBOOK [--cwd DIR]
+--stop-at HEADING stops before the first markdown cell whose text starts with HEADING (e.g. to
+run only the CPU part of a notebook).
+
+Usage: run_notebook.py NOTEBOOK [--cwd DIR] [--stop-at HEADING]
 """
 
 from __future__ import annotations
@@ -19,10 +22,17 @@ import time
 from pathlib import Path
 
 
-def code_cells(path: Path) -> list[str]:
+def code_cells(path: Path, stop_at: str | None = None) -> list[str]:
     if path.suffix == ".ipynb":
         notebook = json.loads(path.read_text(encoding="utf-8"))
-        return ["".join(c["source"]) for c in notebook["cells"] if c["cell_type"] == "code"]
+        cells = []
+        for cell in notebook["cells"]:
+            source = "".join(cell["source"])
+            if stop_at and cell["cell_type"] == "markdown" and source.lstrip("# ").startswith(stop_at):
+                break
+            if cell["cell_type"] == "code":
+                cells.append(source)
+        return cells
     # percent-format script: the whole file is valid Python
     return [path.read_text(encoding="utf-8")]
 
@@ -38,6 +48,8 @@ def main() -> None:
     parser.add_argument("notebook", type=Path)
     parser.add_argument("--cwd", type=Path, default=None,
                         help="Working directory (default: the notebook's directory).")
+    parser.add_argument("--stop-at", metavar="HEADING",
+                        help="Stop before the first markdown cell starting with HEADING (.ipynb only).")
     args = parser.parse_args()
 
     notebook = args.notebook.resolve()
@@ -46,7 +58,7 @@ def main() -> None:
     sys.path.insert(0, os.getcwd())
 
     namespace: dict = {"__name__": "__main__", "display": print}
-    cells = code_cells(notebook)
+    cells = code_cells(notebook, args.stop_at)
     start = time.time()
     for index, source in enumerate(cells):
         try:

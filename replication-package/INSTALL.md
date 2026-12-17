@@ -55,8 +55,9 @@ pip install --no-deps -e backend
 The scripts use `.venv/bin/python` at the repository root if it exists, else `python3` on the `PATH`;
 set `PYTHON=/path/to/python` to choose another interpreter.
 
-For Level 1 alone, the light set is enough: `pip install -r replication-package/requirements-analysis.txt`
-(pandas, matplotlib, scipy, scikit-learn) and run `reproduce_analysis.sh`; it does not import the backend.
+Level 1 needs no GPU and no models, but it uses the backend package (the text-complexity notebook parses
+the reference diagrams) and NLTK data (`punkt_tab`, `cmudict`), which `reproduce_analysis.sh` downloads once
+if missing. The Docker images include the NLTK data, so Level 1 runs there without network access.
 
 ## Check the installation (~1 minute)
 

@@ -65,15 +65,19 @@ shipped outputs aside, and recomputes them:
 
 1. `calibration.ipynb`: raw calibration judgements and scores (`results/evaluation/*.tar*`) →
    decision thresholds, TPR/FPR and F1 of every metric (`results/evaluation/calibration_*.csv`);
-2. `icsa2027_analysis.py`: evaluation results (`results/generation/*.csv`) + calibration →
+2. `data_analysis.ipynb` (text-complexity section): specifications → readability measures
+   (`results/data_analysis/`); its embedding cross-similarity section is exploratory and needs a GPU, so it is skipped;
+3. `icsa2027_analysis.py`: evaluation results (`results/generation/*.csv`) + calibration →
    RQ1–RQ4 tables and figures, robustness checks (`results/icsa2027/`);
-3. `icsa2027_human_evaluation.py`: survey export → RQ5 tables (`results/icsa2027/`);
-4. `compare_results.py`: every recomputed CSV/JSON against the shipped one (relative tolerance 1e-6).
+4. `icsa2027_human_evaluation.py`: survey export → RQ5 tables (`results/icsa2027/`);
+5. `compare_results.py`: every recomputed CSV/JSON against the shipped one (relative tolerance 1e-6).
 
 Expected output (end):
 
 ```
 5/5 files match (rtol=1e-06, atol=1e-09).
+...
+2/2 files match (rtol=1e-06, atol=1e-09).
 ...
 37/37 files match (rtol=1e-06, atol=1e-09).
 Level 1: all recomputed outputs match the shipped ones.
@@ -186,8 +190,6 @@ end runs the same notebooks as Level 1 on the new results.
 
 ## Known limitations
 
-- **Text-complexity measures** (`results/data_analysis/`) are used as shipped: the notebook that computed
-  them (`backend/notebooks/data_analysis.ipynb`) also contains exploratory cells that no longer run.
 - **Timing logs of the original runs** (`results/generation/gen_log.csv`, `eval_log.csv`,
   `eval_timing.csv`) are shipped for reference; a re-run measures generation time from its own plan log.
 - **API models** change or disappear over time (`gpt-5.2-2025-12-11`, `gemini-3.1-flash-lite`,

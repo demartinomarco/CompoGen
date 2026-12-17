@@ -4,7 +4,8 @@ Paths are relative to the `results/` folder: the one inside `backend/results.tar
 the one Level 1 recomputes (`work/level1/results/`, see [README.md](README.md)). All files in
 `results/icsa2027/` are written by `backend/notebooks/icsa2027_analysis.py` (A) or
 `backend/notebooks/icsa2027_human_evaluation.py` (H); the calibration files in `results/evaluation/` by
-`backend/notebooks/calibration.ipynb` (C).
+`backend/notebooks/calibration.ipynb` (C); the text-complexity files in `results/data_analysis/` by
+`backend/notebooks/data_analysis.ipynb` (D).
 
 ## Tables and figures
 
@@ -14,7 +15,7 @@ the one Level 1 recomputes (`work/level1/results/`, see [README.md](README.md)).
 | Table "Evaluation metrics" (`tab:evaluation_metrics`) | Calibrated F1 on the expert diagrams, selection with F1 ≥ 0.7 | `icsa2027/calibration_selection.csv` (from `evaluation/calibration_results.csv`) | A (C) |
 | Table "Structural indicators" (`tab:heuristics_catalogue`) | Catalogue of the architecture heuristics | definitions in `backend/src/uml_generator/evalutation/heuristics.py` | – |
 | Table "Data overview" (`tab:data_overview`) | System subjects and reference diagrams | `backend/resources/data/` (SE II exams, LiSSA) | – |
-| Table "Data statistics" (`tab:data_stats`) | Specification text complexity; size and structure of the reference diagrams | `data_analysis/text_complexity.csv`, `icsa2027/data_diagram_complexity.csv` | `data_analysis.ipynb`, A |
+| Table "Data statistics" (`tab:data_stats`) | Specification text complexity; size and structure of the reference diagrams | `data_analysis/text_complexity.csv`, `icsa2027/data_diagram_complexity.csv` | D, A |
 | Table "Selected LLMs" (`tab:llm-generation`) | Models and their settings | `backend/src/uml_generator/presets/generation/{llama_cpp,remote_runner}.py`, [`models.tsv`](models.tsv) | – |
 | Fig. "RQ1" (`fig:rq1-eval`) | π_valid, judge-based and embedding-based shares per model, 95% CIs | `icsa2027/rq1_effectiveness_column.pdf` (also `rq1_effectiveness.pdf`); data `icsa2027/rq1_effectiveness.csv` | A |
 | RQ1 text | Per family / per dataset estimates, robustness checks, judge agreement | `icsa2027/rq1_effectiveness_family.csv`, `rq1_effectiveness_dataset.csv`, `robustness_family_judges.csv`, `robustness_strict_judge.csv`, `judge_agreement.csv`, `summary.json` | A |
@@ -40,5 +41,5 @@ the one Level 1 recomputes (`work/level1/results/`, see [README.md](README.md)).
 | `generation/gen_log.csv`, `eval_log.csv`, `eval_timing.csv` | Logs of the original runs (not read by the analysis) | original runs only |
 | `evaluation/evaluation_*_calibration.tar*` | Raw calibration evaluations (metrics and judges on expert diagrams and their variants) | `calibration` → export |
 | `evaluation/calibration_*.csv` | Thresholds, TPR/FPR and F1 of every metric variant (k-fold, bootstrap) | C |
-| `data_analysis/text_complexity*.csv` | Readability measures of the specifications | `backend/notebooks/data_analysis.ipynb` (used as shipped) |
+| `data_analysis/text_complexity*.csv` | Readability measures of the specifications | `backend/notebooks/data_analysis.ipynb`, text-complexity section (recomputed by Level 1) |
 | `survey/survey_*_responses_*.csv` | LimeSurvey export of the human evaluation (8 participants) | human study (used as shipped) |

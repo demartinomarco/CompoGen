@@ -60,7 +60,7 @@ python replication-package/scripts/compare_subset.py --run replication-package/w
 ```
 
 Without the `calibration` stage, the analysis uses the shipped calibration archives (it says so).
-The human-evaluation survey export and the text-complexity measures are taken from `results.tar.gz`.
+The human-evaluation survey export is taken from `results.tar.gz`.
 
 ## Expected differences
 

@@ -303,9 +303,8 @@ def stage_analysis(args):
     work = args.workdir
     results = work / "results"
     shipped = shipped_results()
-    # inputs that are not re-generated: the human-evaluation survey export (human data)
-    # and the text-complexity measures of the specifications (notebooks/data_analysis.ipynb)
-    for folder in ("survey", "data_analysis"):
+    # input that is not re-generated: the human-evaluation survey export (human data)
+    for folder in ("survey",):
         if not (results / folder).exists():
             shutil.copytree(shipped / folder, results / folder)
     if not any((results / "evaluation").glob("evaluation_*_calibration.tar*")):
@@ -314,9 +313,11 @@ def stage_analysis(args):
             shutil.copy2(archive, results / "evaluation" / archive.name)
     notebooks = work / "notebooks"
     notebooks.mkdir(exist_ok=True)
-    for name in ("calibration.ipynb", "icsa2027_analysis.py", "icsa2027_human_evaluation.py"):
+    for name in ("calibration.ipynb", "data_analysis.ipynb", "icsa2027_analysis.py", "icsa2027_human_evaluation.py"):
         shutil.copy2(BACKEND / "notebooks" / name, notebooks / name)
-        run([sys.executable, str(SCRIPTS / "run_notebook.py"), str(notebooks / name)], cwd=notebooks)
+        # data_analysis: text complexity only; its embedding cross-similarity section is exploratory
+        stop = ["--stop-at", "Cross-Similarity Analysis"] if name == "data_analysis.ipynb" else []
+        run([sys.executable, str(SCRIPTS / "run_notebook.py"), str(notebooks / name), *stop], cwd=notebooks)
     print(f"\nPaper outputs: {results / 'icsa2027'}\n"
           f"Compare with the paper's: python {SCRIPTS / 'compare_results.py'} "
           f"{shipped / 'icsa2027'} {results / 'icsa2027'}  (differences are expected: LLM outputs vary)")
