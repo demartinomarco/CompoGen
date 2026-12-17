@@ -212,7 +212,7 @@
               <ToggleGroup.Item value="diagram">Diagram</ToggleGroup.Item>
             </ToggleGroup.Root>
           </div>
-          {#if modes.length > 1}
+          {#if modes.length > 0}
             <div class="grid gap-1.5">
               <Label for="search-mode" class="text-xs text-muted-foreground"
                 >Mode</Label
@@ -222,7 +222,14 @@
                 value={effectiveMode ?? ""}
                 onValueChange={(v) => (searchState.mode = v as SearchMode)}
               >
-                <Select.Trigger id="search-mode" size="sm" class="w-32"
+                <!-- A single-method combination still shows the mode, disabled
+                     rather than hidden: the user can see which method will run
+                     even though there is nothing to choose. -->
+                <Select.Trigger
+                  id="search-mode"
+                  size="sm"
+                  class="w-32"
+                  disabled={modes.length <= 1}
                   >{effectiveMode ?? "–"}</Select.Trigger
                 >
                 <!-- C10 pins the list to the trigger width; the shared popover's
@@ -237,6 +244,25 @@
                 </Select.Content>
               </Select.Root>
             </div>
+          {/if}
+          <!-- The submit action rides on the same row as the filters, right
+               aligned, sized to match the sm controls so the row shares one
+               height and baseline. -->
+          <Button
+            type="submit"
+            size="sm"
+            class="ml-auto gap-1.5 max-sm:h-11"
+            disabled={!searchState.query.trim() ||
+              searchState.loading ||
+              noDatasetsSelected}
+          >
+            <SearchIcon class="size-4" /> Search
+          </Button>
+          {#if modes.length === 1}
+            <p class="w-full text-xs text-muted-foreground">
+              Only one search method is available for this selection — searches
+              will use {effectiveMode}.
+            </p>
           {/if}
         </div>
         <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
@@ -254,15 +280,6 @@
               ? 'font-mono text-xs'
               : 'text-sm'}"
           />
-          <Button
-            type="submit"
-            class="gap-1.5 max-sm:h-11"
-            disabled={!searchState.query.trim() ||
-              searchState.loading ||
-              noDatasetsSelected}
-          >
-            <SearchIcon class="size-4" /> Search
-          </Button>
         </div>
         <!-- F4: the disabled Search button states its reason in visible text
              instead of leaving a dead button unexplained. -->
