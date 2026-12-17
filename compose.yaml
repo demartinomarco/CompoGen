@@ -1,0 +1,453 @@
+# CompoGen stack (PLAN §3.1, M7). See Docker/README.md.
+#
+#   cp .env.example .env            # then fill in the values
+#   docker compose up -d --build    # http://localhost:${WEB_PORT:-3000}
+#
+# Only `web` is published. Everything else is reachable only on the compose networks.
+# Values come from the root .env (compose interpolation). Service-to-service URLs are fixed here
+# (http://<service>:8000); the *_SERVICE_URL / *_URL entries of .env are for running services outside
+# compose.
+#
+# Profiles:
+#   local-llm  adds the bundled `llm` container (llama-swap + llama-server). Without it the backend uses
+#              the external LLAMA_CPP_BASE_URL from .env. To point the backend at the bundled container use
+#              the override file:  docker compose -f compose.yaml -f Docker/compose.local-llm.yaml up -d
+#              (or set COMPOSE_PROFILES=local-llm and LLAMA_CPP_BASE_URL=http://llm:8080/v1 in .env).
+
+name: ${COMPOSE_PROJECT_NAME:-compogen}
+
+x-python-build: &python-build
+  context: ./backend
+  # `host` works around hosts whose bridge-network DNS is broken (Docker/README.md, troubleshooting).
+  network: ${COMPOGEN_BUILD_NETWORK:-default}
+  additional_contexts:
+    python-base: service:python-base
+
+# Environment shared by the Python services. Keys without a value in .env reach the services as empty
+# strings, which the code treats as "unset".
+x-backend-env: &backend-env
+  # LLM endpoints (PLAN §3.2)
+  LLAMA_CPP_BASE_URL: ${LLAMA_CPP_BASE_URL:-}
+  LLAMA_CPP_API_KEY: ${LLAMA_CPP_API_KEY:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+  # Model catalog (PLAN §3.6)
+  COMPOGEN_MODELS_PATH: ${COMPOGEN_MODELS_PATH:-}
+  COMPOGEN_MODELS_TTL_SECONDS: ${COMPOGEN_MODELS_TTL_SECONDS:-}
+  COMPOGEN_MODEL_DISCOVERY: ${COMPOGEN_MODEL_DISCOVERY:-}
+  DEFAULT_GENERATION_MODEL: ${DEFAULT_GENERATION_MODEL:-}
+  DEFAULT_JUDGE_MODEL: ${DEFAULT_JUDGE_MODEL:-}
+  DEFAULT_EMBEDDING_MODEL: ${DEFAULT_EMBEDDING_MODEL:-}
+  # Internal topology
+  API_URL: http://api:8000
+  GENERATION_SERVICE_URL: http://generation:8000
+  EVALUATION_SERVICE_URL: http://evaluation:8000
+  SEARCH_SERVICE_URL: http://search:8000
+  MCP_SERVICE_URL: http://mcp:8000/mcp
+  ELASTICSEARCH_URL: http://elasticsearch:9200
+  REDIS_URL: redis://redis:6379/0
+  # Remote embeddings: persistent cache (set per service below), retrieval model (M1)
+  RETRIEVAL_EMBEDDING_MODEL: ${RETRIEVAL_EMBEDDING_MODEL:-}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  UVICORN_LOG_LEVEL: ${LOG_LEVEL:-info}
+
+# Gateway settings (M5): the api service and the init-db job.
+x-gateway-env: &gateway-env
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-compogen}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-compogen}
+  # The init-db job migrates first; auto-migration at start-up is a no-op then.
+  GATEWAY_AUTO_MIGRATE: ${GATEWAY_AUTO_MIGRATE:-1}
+  DATASET_ROOT: ${DATASET_ROOT:-resources/data}
+  ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+  ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-1}
+  SESSION_SECRET: ${SESSION_SECRET:-}
+  SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
+  SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-compogen_session}
+  RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-1}
+  RATE_LIMIT_ANONYMOUS: ${RATE_LIMIT_ANONYMOUS:-20/minute;200/day}
+  RATE_LIMIT_USER: ${RATE_LIMIT_USER:-60/minute;2000/day}
+  RATE_LIMIT_AUTH: ${RATE_LIMIT_AUTH:-10/minute}
+  GENERATION_TIMEOUT_SECONDS: ${GENERATION_TIMEOUT_SECONDS:-600}
+  SERVICE_TIMEOUT_SECONDS: ${SERVICE_TIMEOUT_SECONDS:-120}
+  MAX_REQUEST_BYTES: ${MAX_REQUEST_BYTES:-}
+
+# Search service settings (M2): the search service and the init-search job.
+x-search-env: &search-env
+  SEARCH_INDEX_PREFIX: ${SEARCH_INDEX_PREFIX:-}
+  SEARCH_EMBEDDING_MODEL: ${SEARCH_EMBEDDING_MODEL:-}
+  SEARCH_AUTO_INDEX: ${SEARCH_AUTO_INDEX:-}
+  SEARCH_INDEX_RETRY_SECONDS: ${SEARCH_INDEX_RETRY_SECONDS:-}
+  SEARCH_STRUCTURAL_CANDIDATES: ${SEARCH_STRUCTURAL_CANDIDATES:-}
+  SEARCH_STRUCTURAL_STEPS: ${SEARCH_STRUCTURAL_STEPS:-}
+  SEARCH_STRUCTURAL_TIMEOUT_S: ${SEARCH_STRUCTURAL_TIMEOUT_S:-}
+  SEARCH_STRUCTURAL_WORKERS: ${SEARCH_STRUCTURAL_WORKERS:-}
+  SEARCH_STRUCTURAL_MAX_BACKLOG: ${SEARCH_STRUCTURAL_MAX_BACKLOG:-}
+  EMBEDDING_CACHE_PATH: /data/embedding-cache/search.sqlite
+
+x-python-service: &python-service
+  restart: unless-stopped
+  networks: [services]
+  # Healthcheck (GET /health), user, port 8000 and command come from Docker/python-base/Dockerfile.
+
+services:
+  # --- build-only: shared base image of the Python services (never started) -------------------------
+  python-base:
+    profiles: [build-base]
+    image: ${COMPOGEN_IMAGE_PREFIX:-compogen}/python-base:${COMPOGEN_IMAGE_TAG:-latest}
+    build:
+      context: ./backend
+      dockerfile: ../Docker/python-base/Dockerfile
+      network: ${COMPOGEN_BUILD_NETWORK:-default}
+
+  # --- web app ------------------------------------------------------------------------------------------
+  web:
+    image: ${COMPOGEN_IMAGE_PREFIX:-compogen}/web:${COMPOGEN_IMAGE_TAG:-latest}
+    build:
+      context: ./frontend
+      dockerfile: ../Docker/web/Dockerfile
+      network: ${COMPOGEN_BUILD_NETWORK:-default}
+    restart: unless-stopped
+    ports:
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:3000"
+    environment:
+      # Read at run time ($env/dynamic). The BFF proxies /api/v1/* to the gateway and overwrites
+      # X-Forwarded-For with the client address (the api trusts it, see FORWARDED_ALLOW_IPS).
+      API_URL: http://api:8000
+      PLANTUML_SERVER_URL: http://plantuml:8080
+      # Never the built-in mock gateway in the stack (MOCK_API in .env is for `npm run dev`).
+      MOCK_API: "0"
+      # Secure flag of the session cookie (default on). Set 0 only for plain-HTTP access from a host
+      # other than localhost.
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-}
+      PUBLIC_GITHUB_URL: ${PUBLIC_GITHUB_URL:-}
+      PUBLIC_PROJECT_URL: ${PUBLIC_PROJECT_URL:-}
+      PUBLIC_DOCS_URL: ${PUBLIC_DOCS_URL:-}
+      # adapter-node: public URL of the app (CSRF origin check of form actions).
+      ORIGIN: ${WEB_ORIGIN:-http://localhost:${WEB_PORT:-3000}}
+      BODY_SIZE_LIMIT: ${WEB_BODY_SIZE_LIMIT:-1M}
+    networks: [edge, render]
+    depends_on:
+      api:
+        condition: service_healthy
+      plantuml:
+        condition: service_healthy
+
+  # --- Python services ----------------------------------------------------------------------------------
+  api:
+    <<: *python-service
+    image: ${COMPOGEN_IMAGE_PREFIX:-compogen}/api:${COMPOGEN_IMAGE_TAG:-latest}
+    build:
+      <<: *python-build
+      dockerfile: ../Docker/api/Dockerfile
+      args:
+        REQUIREMENT_GROUPS: ${API_REQUIREMENT_GROUPS:-}
+        COMPOGEN_CODE_VERSION: ${COMPOGEN_CODE_VERSION:-unknown}
+    environment:
+      <<: [*backend-env, *gateway-env]
+      # uvicorn: trust X-Forwarded-For from the web BFF (client IPs for the rate limits). `*` is safe only
+      # because the api isn't published (only containers of this project reach it) AND the BFF overwrites
+      # X-Forwarded-For with the real client address instead of appending to a client-supplied header;
+      # otherwise anonymous users could spoof their IP and dodge the per-IP limits. If you publish the api,
+      # set FORWARDED_ALLOW_IPS to the web container's address.
+      UVICORN_PROXY_HEADERS: "true"
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-*}
+      # The model catalog overlay on the shared model-catalog volume (admin edits and probe
+      # results persist; seeded from the packaged default by init-db on the first up).
+      COMPOGEN_MODELS_PATH: ${COMPOGEN_MODELS_PATH:-/data/model-catalog/models.json}
+    volumes:
+      - model-catalog:/data/model-catalog
+    # Local development: publish the gateway on the loopback so a host `npm run dev` can use the real
+    # backend (API_URL=http://localhost:8000, MOCK_API=0). Loopback-only; see the FORWARDED_ALLOW_IPS
+    # caveat above before publishing this anywhere else.
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks: [edge, services, data]
+    depends_on:
+      init-db:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      generation:
+        condition: service_healthy
+      evaluation:
+        condition: service_healthy
+      search:
+        condition: service_healthy
+
+  generation:
+    <<: *python-service
+    image: ${COMPOGEN_IMAGE_PREFIX:-compogen}/generation:${COMPOGEN_IMAGE_TAG:-latest}
+    build:
+      <<: *python-build
+      dockerfile: ../Docker/generation/Dockerfile
+      args:
+        # generation.txt includes the MCP client of the agentic tools (M4). AGENTIC_TOOL_BACKEND=inprocess
+        # is refused by the service (not leak-safe; offline CLI only).
+        REQUIREMENT_GROUPS: ${GENERATION_REQUIREMENT_GROUPS:-generation}
+        PIP_EXTRA_INDEX_URL: ${GENERATION_PIP_EXTRA_INDEX_URL:-}
+        COMPOGEN_CODE_VERSION: ${COMPOGEN_CODE_VERSION:-unknown}
+    environment:
+      <<: *backend-env
+      EMBEDDING_CACHE_PATH: /data/embedding-cache/generation.sqlite
+      # RAG / similarity few-shot retrieval through the search service. Set
+      # GENERATION_SEARCH_SERVICE_URL= (empty) in .env to use the in-process retrieval instead (M1).
+      SEARCH_SERVICE_URL: ${GENERATION_SEARCH_SERVICE_URL-http://search:8000}
+      # Agentic tools: the mcp service at MCP_SERVICE_URL (default) or the in-process tools (M4).
+      AGENTIC_TOOL_BACKEND: ${AGENTIC_TOOL_BACKEND:-mcp}
+      # Shared model catalog overlay (C23): constraint resolution sees the admin's edits.
+      COMPOGEN_MODELS_PATH: ${COMPOGEN_MODELS_PATH:-/data/model-catalog/models.json}
+    volumes:
+      - embedding-cache:/data/embedding-cache
+      - model-catalog:/data/model-catalog
+    depends_on:
+      search:
+        condition: service_healthy
+      mcp:
+        condition: service_healthy
+
+  evaluation:
+    <<: *python-service
+    image: ${COMPOGEN_IMAGE_PREFIX:-compogen}/evaluation:${COMPOGEN_IMAGE_TAG:-latest}
+    build:
+      <<: *python-build
+      dockerfile: ../Docker/evaluation/Dockerfile
+      args:
+        COMPOGEN_CODE_VERSION: ${COMPOGEN_CODE_VERSION:-unknown}
+    environment:
+      <<: *backend-env
+      EMBEDDING_CACHE_PATH: /data/embedding-cache/evaluation.sqlite
+      # Per-metric time budget and graph-similarity worker processes (default half the CPUs, max 8).
+      COMPOGEN_EVAL_METRIC_TIMEOUT_SECONDS: ${COMPOGEN_EVAL_METRIC_TIMEOUT_SECONDS:-}
+      COMPOGEN_EVAL_GRAPH_WORKERS: ${COMPOGEN_EVAL_GRAPH_WORKERS:-}
+      # Automatic recalibration (startup + periodic check) into the persistent calibrations volume.
+      COMPOGEN_CALIBRATION_DIR: /data/calibrations
+      COMPOGEN_AUTO_CALIBRATION: ${COMPOGEN_AUTO_CALIBRATION:-}
+      COMPOGEN_AUTO_CALIBRATION_INTERVAL_SECONDS: ${COMPOGEN_AUTO_CALIBRATION_INTERVAL_SECONDS:-}
+      COMPOGEN_AUTO_CALIBRATION_CONCURRENCY: ${COMPOGEN_AUTO_CALIBRATION_CONCURRENCY:-}
+      COMPOGEN_MODEL_IDENTITY_UPSTREAM: ${COMPOGEN_MODEL_IDENTITY_UPSTREAM:-}
+      # Shared model catalog overlay (C23): the judge/embedding pickers and metric defaults see the
+      # admin's edits. The catalog is read at start-up, so the seed step must have run first.
+      COMPOGEN_MODELS_PATH: ${COMPOGEN_MODELS_PATH:-/data/model-catalog/models.json}
+    volumes:
+      - embedding-cache:/data/embedding-cache
+      - calibrations:/data/calibrations
+      - model-catalog:/data/model-catalog
+    depends_on:
+      init-db:
+        condition: service_completed_successfully
+
+  search:
+    <<: *python-service
+    image: ${COMPOGEN_IMAGE_PREFIX:-compogen}/search:${COMPOGEN_IMAGE_TAG:-latest}
+    build:
+      <<: *python-build
+      dockerfile: ../Docker/search/Dockerfile
+      args:
+        COMPOGEN_CODE_VERSION: ${COMPOGEN_CODE_VERSION:-unknown}
+    environment:
+      <<: [*backend-env, *search-env]
+    volumes:
+      - embedding-cache:/data/embedding-cache
+    networks: [services, data]
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+  mcp:
+    <<: *python-service
+    image: ${COMPOGEN_IMAGE_PREFIX:-compogen}/mcp:${COMPOGEN_IMAGE_TAG:-latest}
+    build:
+      <<: *python-build
+      dockerfile: ../Docker/mcp/Dockerfile
+      args:
+        REQUIREMENT_GROUPS: mcp
+        COMPOGEN_CODE_VERSION: ${COMPOGEN_CODE_VERSION:-unknown}
+    environment:
+      <<: *backend-env
+      # The tools call these services (also in x-backend-env; listed here as the service's contract).
+      SEARCH_SERVICE_URL: http://search:8000
+      EVALUATION_SERVICE_URL: http://evaluation:8000
+      MCP_EVALUATION_TIMEOUT_SECONDS: ${MCP_EVALUATION_TIMEOUT_SECONDS:-}
+    depends_on:
+      search:
+        condition: service_healthy
+      evaluation:
+        condition: service_healthy
+
+  # --- one-shot init jobs (idempotent; run on every `up`) ----------------------------------------------
+  # Each step runs only if the module exists in the image (Docker/init/run-steps.sh), so a step whose
+  # command isn't merged yet is skipped instead of failing the job.
+  init-db:
+    image: ${COMPOGEN_IMAGE_PREFIX:-compogen}/api:${COMPOGEN_IMAGE_TAG:-latest}
+    restart: "no"
+    # Built by the api / search services; never pulled from a registry.
+    pull_policy: never
+    entrypoint: ["sh", "/opt/compogen/run-steps.sh"]
+    command:
+      - uml_generator.tools.gateway_migrate        # Alembic upgrade head (M5)
+      - uml_generator.tools.gateway_seed           # datasets, items, diagrams (M5)
+      # No gateway_create_admin step: it needs --username and an interactive / stdin password.
+      # gateway_migrate already creates ADMIN_USERNAME / ADMIN_PASSWORD when no admin exists.
+      - uml_generator.tools.import_calibrations    # checks the packaged calibration sets (M3; fails if none)
+      - uml_generator.tools.seed_model_catalog     # first start: copy the packaged overlay to the volume (C23)
+    environment:
+      <<: [*backend-env, *gateway-env]
+      # The model catalog overlay lives on the shared model-catalog volume (seeded below on first up).
+      COMPOGEN_MODELS_PATH: ${COMPOGEN_MODELS_PATH:-/data/model-catalog/models.json}
+    volumes:
+      - ./Docker/init/run-steps.sh:/opt/compogen/run-steps.sh:ro
+      - model-catalog:/data/model-catalog
+    networks: [data]
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Optional prebuild of the search index (the search service builds/refreshes it at startup; running both
+  # races). Not started by `docker compose up`: `docker compose --profile prebuild-index up --no-deps init-search`.
+  init-search:
+    image: ${COMPOGEN_IMAGE_PREFIX:-compogen}/search:${COMPOGEN_IMAGE_TAG:-latest}
+    profiles: ["prebuild-index"]
+    restart: "no"
+    # Built by the api / search services; never pulled from a registry.
+    pull_policy: never
+    entrypoint: ["sh", "/opt/compogen/run-steps.sh"]
+    command:
+      - uml_generator.tools.build_search_index     # Elasticsearch indices + alias (M2)
+    environment:
+      <<: [*backend-env, *search-env]
+    volumes:
+      - ./Docker/init/run-steps.sh:/opt/compogen/run-steps.sh:ro
+      - embedding-cache:/data/embedding-cache
+    networks: [services, data]
+    healthcheck:
+      disable: true
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+  # --- infrastructure (upstream images) ---------------------------------------------------------------
+  plantuml:
+    image: plantuml/plantuml-server:${PLANTUML_SERVER_TAG:-jetty}
+    restart: unless-stopped
+    environment:
+      # No file / URL / environment access from diagram sources (!include, %getenv, ...): the web app
+      # filters them too, the sandbox profile is the second line of defence against SSRF / disclosure.
+      PLANTUML_SECURITY_PROFILE: SANDBOX
+    # Internal network shared with web only: no route to the internet or to the other services.
+    # Ports cannot be published on an internal network; a host `npm run dev` reaches the renderer at
+    # the container IP on `compogen_render` (e.g. PLANTUML_SERVER_URL=http://172.20.0.2:8080, check
+    # with: docker inspect compogen-plantuml-1 --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}').
+    networks: [render]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-compogen}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: ${POSTGRES_DB:-compogen}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:${ELASTICSEARCH_VERSION:-8.19.7}
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      # Only reachable on the internal `data` network.
+      xpack.security.enabled: "false"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.ml.enabled: "false"
+      # Indices are only created explicitly (with their mappings): a write racing a concurrent rebuild of the
+      # same version (init-search vs the search startup build) fails instead of auto-creating an unmapped index.
+      action.auto_create_index: "false"
+      ES_JAVA_OPTS: -Xms${ELASTICSEARCH_HEAP:-512m} -Xmx${ELASTICSEARCH_HEAP:-512m}
+      # Disk watermarks stay on; set ELASTICSEARCH_DISK_THRESHOLD_ENABLED=false on nearly full dev disks.
+      cluster.routing.allocation.disk.threshold_enabled: ${ELASTICSEARCH_DISK_THRESHOLD_ENABLED:-true}
+    ulimits:
+      memlock: {soft: -1, hard: -1}
+      nofile: {soft: 65536, hard: 65536}
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null"]
+      interval: 15s
+      timeout: 10s
+      start_period: 60s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # --- optional bundled LLM endpoint (profile local-llm) -----------------------------------------------
+  llm:
+    profiles: [local-llm]
+    image: ${COMPOGEN_IMAGE_PREFIX:-compogen}/llm:${LLAMA_SWAP_TAG:-cpu}
+    build:
+      context: ./Docker/llm
+      network: ${COMPOGEN_BUILD_NETWORK:-default}
+      args:
+        LLAMA_SWAP_TAG: ${LLAMA_SWAP_TAG:-cpu}
+    restart: unless-stopped
+    environment:
+      LLAMA_CPP_API_KEY: ${LLAMA_CPP_API_KEY:-}
+      LLM_CHAT_MODEL_FILE: ${LLM_CHAT_MODEL_FILE:-}
+      LLM_CHAT_CTX_SIZE: ${LLM_CHAT_CTX_SIZE:-}
+      LLM_EMBEDDING_MODEL_FILE: ${LLM_EMBEDDING_MODEL_FILE:-}
+      LLM_EMBEDDING_CTX_SIZE: ${LLM_EMBEDDING_CTX_SIZE:-}
+      LLM_GPU_LAYERS: ${LLM_GPU_LAYERS:-}
+      LLM_THREADS: ${LLM_THREADS:-}
+      LLM_CONFIG: ${LLM_CONFIG:-}
+    volumes:
+      - ${LLM_MODELS_DIR:-./models}:/models:ro
+    networks: [services]
+
+networks:
+  # web and api (web is published here).
+  edge: {}
+  # web and plantuml only; internal: plantuml has no outbound traffic.
+  render:
+    internal: true
+  # Python services and the optional llm container. Not internal: the services reach external LLM
+  # endpoints and provider APIs.
+  services: {}
+  # Data stores: no outbound traffic.
+  data:
+    internal: true
+
+volumes:
+  postgres-data: {}
+  elasticsearch-data: {}
+  embedding-cache: {}
+  calibrations: {}
+  # The model catalog overlay (C23): admin edits (visibility, display names, capabilities) and
+  # capability-probe results persist here instead of in the image. Seeded from the packaged
+  # default on first up by the init-db step uml_generator.tools.seed_model_catalog.
+  model-catalog: {}

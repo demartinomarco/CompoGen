@@ -69,6 +69,8 @@ class InferenceClient(ABC):
             Events representing the thinking process, final output, and metadata.
         """
         result = self.generate(config, request)
+        # Read right after the call, in the same thread (clients keep it per thread).
+        info = self.generation_info()
 
         for thought in result.thoughts:
             yield GenerationStreamEvent(
@@ -84,7 +86,7 @@ class InferenceClient(ABC):
         )
 
         yield output_event(selected, result=True)
-        yield metadata_event(result.metadata)
+        yield metadata_event(result.metadata, generation_info=info)
 
     def generate_with_tools(
         self,
@@ -146,6 +148,7 @@ class InferenceClient(ABC):
             tool_executor=tool_executor,
             max_tool_iterations=max_tool_iterations,
         )
+        info = self.generation_info()
 
         from uml_generator.inference.streaming import step_event
 
@@ -161,7 +164,7 @@ class InferenceClient(ABC):
             result=True,
             duration=output.duration,
         )
-        yield metadata_event(output.metadata)
+        yield metadata_event(output.metadata, generation_info=info)
 
     def generation_info(self) -> dict[str, Any] | None:
         """Details of what served the last generation (e.g. the loaded model), if known."""

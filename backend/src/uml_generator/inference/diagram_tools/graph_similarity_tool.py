@@ -10,7 +10,7 @@ similarity metrics.
 from typing import Any
 
 from uml_generator.domains.inference import ToolSpec
-from uml_generator.evalutation.graph_similarity_pair import compute_graph_similarity_pair
+from uml_generator.evalutation.embedding_cache import EmbedderFactory
 from uml_generator.inference.diagram_tools.base import DiagramTool
 from uml_generator.inference.diagram_tools.context import DiagramToolContext
 from uml_generator.inference.diagram_tools.schemas import (
@@ -28,6 +28,16 @@ class GraphSimilarityCheckTool(DiagramTool):
     """
 
     name = "graph_similarity_check"
+
+    def __init__(self, embedder_factory: EmbedderFactory | None = None) -> None:
+        """Initializes the tool.
+
+        Args:
+            embedder_factory: Returns the embedder of a model name for the node matching.
+                Defaults to the cached in-process `CodeEmbedding` (ICSA CLI); services pass
+                the remote factory (`get_remote_embedding`).
+        """
+        self._embedder_factory = embedder_factory
 
     def spec(self) -> ToolSpec:
         """Returns the tool specification.
@@ -74,10 +84,21 @@ class GraphSimilarityCheckTool(DiagramTool):
             )
 
         try:
+            # torch and isographs (the `[evaluation]` dependencies) are imported on first use
+            from uml_generator.evalutation.graph_similarity_pair import (
+                compute_graph_similarity_pair,
+            )
+
+            embedder = (
+                self._embedder_factory(context.embedding_model)
+                if self._embedder_factory is not None
+                else None
+            )
             score = compute_graph_similarity_pair(
                 candidate_diagram=diagram,
                 reference_diagram=context.reference_diagram,
                 embedding_model=context.embedding_model,
+                embedder=embedder,
             )
         except Exception as exc:
             return self._error(f"{type(exc).__name__}: {exc}")

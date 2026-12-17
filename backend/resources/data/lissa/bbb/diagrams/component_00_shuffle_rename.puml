@@ -1,0 +1,26 @@
+@startuml
+[Telephony Event Socket Layer] -- Telephony_Event_Socket_Layer_I
+[Real Time Media Relay] -- Real_Time_Media_Relay_I
+[Browser Frontend Application] -- Browser_Frontend_Application_I
+[Session Capture Archive] --( In_Memory_Data_Store_I
+[Document Transform Pipeline] --( BigBlueButton_Browser_Portal_I
+[In Memory Data Store] -- In_Memory_Data_Store_I
+[Telephony Event Socket Layer] --( In_Memory_Message_Broker_I
+[Telephony Gateway] -- Telephony_Gateway_I
+[Document Transform Pipeline] --( In_Memory_Message_Broker_I
+[Telephony Event Socket Layer] --( Telephony_Gateway_I
+[BigBlueButton Browser Portal] --( In_Memory_Message_Broker_I
+[Document Transform Pipeline] -- Document_Transform_Pipeline_I
+[Media Processing Engine] --( Real_Time_Media_Relay_I
+[Real Time Media Relay] --( In_Memory_Message_Broker_I
+[Static Content Host] --( In_Memory_Message_Broker_I
+[External Platform Connectors] -- External_Platform_Connectors_I
+[Session Capture Archive] -- Session_Capture_Archive_I
+[External Platform Connectors] --( In_Memory_Message_Broker_I
+[Browser Frontend Application] --( Static_Content_Host_I
+[In Memory Message Broker] -- In_Memory_Message_Broker_I
+[Static Content Host] -- Static_Content_Host_I
+[BigBlueButton Browser Portal] -- BigBlueButton_Browser_Portal_I
+[External Platform Connectors] --( In_Memory_Data_Store_I
+[Media Processing Engine] -- Media_Processing_Engine_I
+@enduml

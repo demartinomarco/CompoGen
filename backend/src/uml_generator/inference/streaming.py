@@ -86,16 +86,24 @@ def output_event(
     return GenerationStreamEvent(type="output", data=data)
 
 
-def metadata_event(metadata: GenerationMetadata) -> GenerationStreamEvent:
+def metadata_event(
+    metadata: GenerationMetadata,
+    generation_info: dict[str, Any] | None = None,
+) -> GenerationStreamEvent:
     """Creates a streaming event containing generation metadata.
 
     Args:
         metadata: The metadata associated with the generation.
+        generation_info: What served this generation (endpoint, model), if known. Carried in the
+            event so concurrent requests on a shared client don't read each other's info.
 
     Returns:
         A GenerationStreamEvent of type 'metadata'.
     """
-    return GenerationStreamEvent(type="metadata", data={"metadata": metadata})
+    data: dict[str, Any] = {"metadata": metadata}
+    if generation_info is not None:
+        data["generation_info"] = generation_info
+    return GenerationStreamEvent(type="metadata", data=data)
 
 
 def done_event() -> GenerationStreamEvent:

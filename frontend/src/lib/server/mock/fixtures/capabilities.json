@@ -1,0 +1,668 @@
+{
+ "models": [
+  {
+   "location": "local",
+   "model_host": "llamacpp",
+   "group": "qwen",
+   "name": "Qwen3.5 9B (Q8_0)",
+   "model": "qwen3.5-9b",
+   "supports_system_prompt": true,
+   "supports_thinking": true,
+   "supports_tools": true,
+   "supports_gcd": true,
+   "prompt_formats": [
+    "chat",
+    "text"
+   ],
+   "context_size": 262144,
+   "embedding": false,
+   "available": true,
+   "unverified": false,
+   "visible": true,
+   "display_name": null,
+   "thinking_off_alias": "qwen3.5-9b:instant",
+   "notes": "Thinking on by default; chat_template_kwargs.enable_thinking=false turns it off (same as the :instant alias)."
+  },
+  {
+   "location": "local",
+   "model_host": "llamacpp",
+   "group": "qwen",
+   "name": "Qwen2.5 7B Instruct (Q8_0)",
+   "model": "qwen2.5-7b-instruct",
+   "supports_system_prompt": true,
+   "supports_thinking": false,
+   "supports_tools": true,
+   "supports_gcd": true,
+   "prompt_formats": [
+    "chat",
+    "text"
+   ],
+   "context_size": 32768,
+   "embedding": false,
+   "available": true,
+   "unverified": false,
+   "visible": true,
+   "display_name": null,
+   "thinking_off_alias": null,
+   "notes": null
+  },
+  {
+   "location": "local",
+   "model_host": "llamacpp",
+   "group": "qwen",
+   "name": "Qwen3.6 27B (UD-Q6_K_XL)",
+   "model": "qwen3.6-27b",
+   "supports_system_prompt": true,
+   "supports_thinking": true,
+   "supports_tools": true,
+   "supports_gcd": true,
+   "prompt_formats": [
+    "chat",
+    "text"
+   ],
+   "context_size": 262144,
+   "embedding": false,
+   "available": true,
+   "unverified": true,
+   "visible": true,
+   "display_name": null,
+   "thinking_off_alias": "qwen3.6-27b:instant",
+   "notes": null
+  },
+  {
+   "location": "local",
+   "model_host": "llamacpp",
+   "group": "qwen",
+   "name": "Qwen3.8 27B (UD-Q6_K_XL)",
+   "model": "qwen3.8-27b",
+   "supports_system_prompt": true,
+   "supports_thinking": true,
+   "supports_tools": true,
+   "supports_gcd": true,
+   "prompt_formats": [
+    "chat",
+    "text"
+   ],
+   "context_size": 262144,
+   "embedding": false,
+   "available": true,
+   "unverified": true,
+   "visible": true,
+   "display_name": null,
+   "thinking_off_alias": "qwen3.8-27b:instant",
+   "notes": null
+  },
+  {
+   "location": "local",
+   "model_host": "llamacpp",
+   "group": "gemma",
+   "name": "Gemma 4 12B it QAT (UD-Q4_K_XL)",
+   "model": "gemma4-12b-it",
+   "supports_system_prompt": true,
+   "supports_thinking": true,
+   "supports_tools": true,
+   "supports_gcd": true,
+   "prompt_formats": [
+    "chat",
+    "text"
+   ],
+   "context_size": 262144,
+   "embedding": false,
+   "available": true,
+   "unverified": false,
+   "visible": true,
+   "display_name": null,
+   "thinking_off_alias": null,
+   "notes": "Thinking off by default; chat_template_kwargs.enable_thinking=true turns it on (same as the :thinking alias)."
+  },
+  {
+   "location": "local",
+   "model_host": "llamacpp",
+   "group": "gemma",
+   "name": "Gemma 4 26B A4B it QAT (UD-Q4_K_XL)",
+   "model": "gemma4-26b-a4b-it",
+   "supports_system_prompt": true,
+   "supports_thinking": true,
+   "supports_tools": true,
+   "supports_gcd": true,
+   "prompt_formats": [
+    "chat",
+    "text"
+   ],
+   "context_size": 262144,
+   "embedding": false,
+   "available": true,
+   "unverified": true,
+   "visible": true,
+   "display_name": null,
+   "thinking_off_alias": null,
+   "notes": null
+  },
+  {
+   "location": "local",
+   "model_host": "llamacpp",
+   "group": "gemma",
+   "name": "Gemma 4 31B it QAT (UD-Q4_K_XL)",
+   "model": "gemma4-31b-it",
+   "supports_system_prompt": true,
+   "supports_thinking": true,
+   "supports_tools": true,
+   "supports_gcd": true,
+   "prompt_formats": [
+    "chat",
+    "text"
+   ],
+   "context_size": 262144,
+   "embedding": false,
+   "available": true,
+   "unverified": true,
+   "visible": true,
+   "display_name": null,
+   "thinking_off_alias": null,
+   "notes": null
+  },
+  {
+   "location": "local",
+   "model_host": "llamacpp",
+   "group": "gpt-oss",
+   "name": "gpt-oss 20B (MXFP4)",
+   "model": "gpt-oss-20b",
+   "supports_system_prompt": true,
+   "supports_thinking": true,
+   "supports_tools": true,
+   "supports_gcd": false,
+   "prompt_formats": [
+    "chat",
+    "text"
+   ],
+   "context_size": 131072,
+   "embedding": false,
+   "available": true,
+   "unverified": false,
+   "visible": true,
+   "display_name": null,
+   "thinking_off_alias": null,
+   "notes": "Reasoning cannot be turned off (enable_thinking=false is ignored). A request grammar makes the server fail (HTTP 500), so no GCD."
+  },
+  {
+   "location": "local",
+   "model_host": "llamacpp",
+   "group": "llama",
+   "name": "Llama 3.1 8B Instruct (Q8_0)",
+   "model": "llama3.1-8b-instruct",
+   "supports_system_prompt": true,
+   "supports_thinking": false,
+   "supports_tools": true,
+   "supports_gcd": true,
+   "prompt_formats": [
+    "chat",
+    "text"
+   ],
+   "context_size": 131072,
+   "embedding": false,
+   "available": true,
+   "unverified": false,
+   "visible": true,
+   "display_name": null,
+   "thinking_off_alias": null,
+   "notes": null
+  },
+  {
+   "location": "local",
+   "model_host": "llamacpp",
+   "group": "gemma",
+   "name": "Embedding Gemma 2 (BF16)",
+   "model": "embeddinggemma-2",
+   "supports_system_prompt": false,
+   "supports_thinking": false,
+   "supports_tools": false,
+   "supports_gcd": false,
+   "prompt_formats": [],
+   "context_size": 8192,
+   "embedding": true,
+   "available": true,
+   "unverified": false,
+   "visible": true,
+   "display_name": null,
+   "thinking_off_alias": null,
+   "notes": null
+  },
+  {
+   "location": "local",
+   "model_host": "llamacpp",
+   "group": "nemotron",
+   "name": "Nemotron 3.5 Embed 8B (Q8_0)",
+   "model": "nemotron-3.5-embed-8b",
+   "supports_system_prompt": false,
+   "supports_thinking": false,
+   "supports_tools": false,
+   "supports_gcd": false,
+   "prompt_formats": [],
+   "context_size": 8192,
+   "embedding": true,
+   "available": true,
+   "unverified": true,
+   "visible": true,
+   "display_name": null,
+   "thinking_off_alias": null,
+   "notes": "Expects 'query: ' / 'passage: ' input prefixes."
+  },
+  {
+   "location": "local",
+   "model_host": "llamacpp",
+   "group": "qwen",
+   "name": "Qwen4 35B-A3B (UD-Q6_K_XL, MTP)",
+   "model": "qwen4-35b-a3b",
+   "supports_system_prompt": true,
+   "supports_thinking": true,
+   "supports_tools": true,
+   "supports_gcd": true,
+   "prompt_formats": [
+    "chat",
+    "text"
+   ],
+   "context_size": 262144,
+   "embedding": false,
+   "available": true,
+   "unverified": false,
+   "visible": true,
+   "display_name": null,
+   "thinking_off_alias": null,
+   "notes": null
+  }
+ ],
+ "defaults": {
+  "generation": {
+   "role": "generation",
+   "model": "qwen3.5-9b",
+   "model_host": "llamacpp",
+   "requested": "qwen3.5-9b",
+   "source": "models.json",
+   "fallback": false,
+   "available": true,
+   "calibration_status": "not_applicable",
+   "provisional_metrics": [],
+   "message": null
+  },
+  "judge": {
+   "role": "judge",
+   "model": "qwen3.5-9b",
+   "model_host": "llamacpp",
+   "requested": "qwen3.5-9b",
+   "source": "models.json",
+   "fallback": false,
+   "available": true,
+   "calibration_status": "calibrated",
+   "provisional_metrics": [],
+   "message": null
+  },
+  "embedding": {
+   "role": "embedding",
+   "model": "embeddinggemma-2",
+   "model_host": "llamacpp",
+   "requested": "embeddinggemma-2",
+   "source": "models.json",
+   "fallback": false,
+   "available": true,
+   "calibration_status": "calibrated",
+   "provisional_metrics": [],
+   "message": null
+  }
+ },
+ "catalog_status": {
+  "source": "overlay",
+  "endpoint_configured": false,
+  "endpoint_reachable": null,
+  "fetched_at": "2026-12-10T16:59:47.423639Z",
+  "ttl_seconds": 300.0,
+  "excluded_models": [],
+  "message": "Mock catalog (static overlay)."
+ },
+ "rules": [
+  {
+   "id": "model_known",
+   "kind": "violation",
+   "fields": [
+    "model.host",
+    "model.model",
+    "model.location"
+   ],
+   "requires": [],
+   "description": "The model must be in the catalog (discovered from the endpoint, or an API model whose key is set) with the same host and location."
+  },
+  {
+   "id": "model_can_generate",
+   "kind": "violation",
+   "fields": [
+    "model.model"
+   ],
+   "requires": [
+    "!embedding"
+   ],
+   "description": "Embedding models cannot be used for generation."
+  },
+  {
+   "id": "prompt_format_supported",
+   "kind": "violation",
+   "fields": [
+    "prompting.format"
+   ],
+   "requires": [
+    "prompt_formats"
+   ],
+   "description": "The prompt format must be one of the model's prompt_formats (default: chat when supported, else text)."
+  },
+  {
+   "id": "text_only_model",
+   "kind": "violation",
+   "fields": [
+    "prompting.system_prompt",
+    "prompting.cot.enabled",
+    "agentic.enabled"
+   ],
+   "requires": [
+    "prompt_formats"
+   ],
+   "description": "Text-only (pre-trained) models: no system prompt, no CoT, no agentic mode."
+  },
+  {
+   "id": "system_prompt_supported",
+   "kind": "violation",
+   "fields": [
+    "prompting.system_prompt"
+   ],
+   "requires": [
+    "supports_system_prompt"
+   ],
+   "description": "A system prompt needs chat format and a model with supports_system_prompt (default: the model's flag for chat, false for text)."
+  },
+  {
+   "id": "cot_requires_thinking",
+   "kind": "violation",
+   "fields": [
+    "prompting.cot.enabled"
+   ],
+   "requires": [
+    "supports_thinking"
+   ],
+   "description": "CoT is native thinking and needs supports_thinking. There is no prompt-level fallback."
+  },
+  {
+   "id": "cot_requires_chat",
+   "kind": "violation",
+   "fields": [
+    "prompting.cot.enabled",
+    "prompting.format"
+   ],
+   "requires": [],
+   "description": "CoT (native thinking) needs the chat prompt format: thinking is switched on through the chat template, which text completion does not use."
+  },
+  {
+   "id": "agentic_requires_tools",
+   "kind": "violation",
+   "fields": [
+    "agentic.enabled"
+   ],
+   "requires": [
+    "supports_tools"
+   ],
+   "description": "Agentic mode needs a model with supports_tools."
+  },
+  {
+   "id": "agentic_requires_chat",
+   "kind": "violation",
+   "fields": [
+    "agentic.enabled",
+    "prompting.format"
+   ],
+   "requires": [],
+   "description": "Agentic mode needs the chat prompt format."
+  },
+  {
+   "id": "agentic_thinking_requires_thinking",
+   "kind": "violation",
+   "fields": [
+    "agentic.thinking"
+   ],
+   "requires": [
+    "supports_thinking"
+   ],
+   "description": "Thinking between the agent's tool calls needs a model with native thinking (supports_thinking). Leave it unset to follow the model."
+  },
+  {
+   "id": "agentic_tools_known",
+   "kind": "violation",
+   "fields": [
+    "agentic.tools"
+   ],
+   "requires": [],
+   "description": "agentic.tools must be agent tools listed in `agent_tools` (MCP tools)."
+  },
+  {
+   "id": "reference_matches_excluded_item",
+   "kind": "violation",
+   "fields": [
+    "agentic.reference_diagram"
+   ],
+   "requires": [],
+   "description": "The agent's reference diagram must not be (a near-copy of) a diagram of an item excluded for this generation (source item, near-duplicates); checked server-side (domains/reference_guard.py)."
+  },
+  {
+   "id": "gcd_requires_llamacpp",
+   "kind": "violation",
+   "fields": [
+    "prompting.gcd"
+   ],
+   "requires": [
+    "model_host=llamacpp",
+    "supports_gcd"
+   ],
+   "description": "Grammar-constrained decoding only for llama.cpp models with supports_gcd. API models use grammar prompting instead."
+  },
+  {
+   "id": "gcd_not_with_cot",
+   "kind": "violation",
+   "fields": [
+    "prompting.gcd",
+    "prompting.cot.enabled"
+   ],
+   "requires": [],
+   "description": "GCD cannot be combined with CoT (the grammar constrains output from the first token)."
+  },
+  {
+   "id": "gcd_not_with_agentic",
+   "kind": "violation",
+   "fields": [
+    "prompting.gcd",
+    "agentic.enabled"
+   ],
+   "requires": [],
+   "description": "GCD cannot be combined with agentic mode (tool calls are not grammar-conformant)."
+  },
+  {
+   "id": "max_tokens_within_context",
+   "kind": "violation",
+   "fields": [
+    "decoding.max_tokens"
+   ],
+   "requires": [
+    "context_size"
+   ],
+   "description": "decoding.max_tokens must not exceed the model's context_size (when known)."
+  },
+  {
+   "id": "source_item_known",
+   "kind": "violation",
+   "fields": [
+    "source_item_id"
+   ],
+   "requires": [],
+   "description": "source_item_id must be a dataset item id (<dataset>_<item>). Checked by the generation service, which has the dataset store."
+  },
+  {
+   "id": "agentic_excludes_prompting",
+   "kind": "coercion",
+   "fields": [
+    "prompting.few_shot.enabled",
+    "prompting.rag.enabled",
+    "prompting.cot.enabled"
+   ],
+   "requires": [],
+   "description": "Agentic mode turns few-shot, RAG and CoT off: the agent searches the dataset for examples with its tools, and reasons with native thinking between tool calls (agentic.thinking)."
+  },
+  {
+   "id": "few_shot_k_zero",
+   "kind": "coercion",
+   "fields": [
+    "prompting.few_shot.enabled"
+   ],
+   "requires": [],
+   "description": "Few-shot enabled with k = 0 is turned off."
+  },
+  {
+   "id": "few_shot_selection_follows_rag",
+   "kind": "coercion",
+   "fields": [
+    "prompting.few_shot.selection"
+   ],
+   "requires": [],
+   "description": "Few-shot selection is random without RAG and equal to the RAG mode (lexical/semantic) with RAG."
+  },
+  {
+   "id": "few_shot_k_range",
+   "kind": "schema",
+   "fields": [
+    "prompting.few_shot.k"
+   ],
+   "requires": [],
+   "description": "few_shot.k in [0, 3]."
+  },
+  {
+   "id": "rag_k_range",
+   "kind": "schema",
+   "fields": [
+    "prompting.rag.k"
+   ],
+   "requires": [],
+   "description": "rag.k in [1, 5]."
+  },
+  {
+   "id": "agentic_max_iterations_range",
+   "kind": "schema",
+   "fields": [
+    "agentic.max_iterations"
+   ],
+   "requires": [],
+   "description": "agentic.max_iterations in [1, 16]."
+  }
+ ],
+ "limits": {
+  "few_shot_k_min": 0,
+  "few_shot_k_max": 3,
+  "rag_k_min": 1,
+  "rag_k_max": 5,
+  "agentic_max_iterations_max": 16,
+  "default_max_tokens": 4096,
+  "default_max_tokens_thinking": 16384
+ },
+ "search_modes": [
+  {
+   "target": "specifications",
+   "query_type": "text",
+   "modes": [
+    "lexical",
+    "semantic"
+   ],
+   "default": "lexical"
+  },
+  {
+   "target": "specifications",
+   "query_type": "diagram",
+   "modes": [
+    "semantic"
+   ],
+   "default": "semantic"
+  },
+  {
+   "target": "diagrams",
+   "query_type": "diagram",
+   "modes": [
+    "semantic",
+    "structural"
+   ],
+   "default": "semantic"
+  },
+  {
+   "target": "diagrams",
+   "query_type": "text",
+   "modes": [
+    "semantic"
+   ],
+   "default": "semantic"
+  }
+ ],
+ "agent_tools": [
+  {
+   "id": "search_specifications",
+   "label": "Search specifications",
+   "description": "Find dataset systems whose specification matches a text query (lexical or semantic); returns their specification excerpt and expert diagram."
+  },
+  {
+   "id": "search_diagrams",
+   "label": "Search diagrams",
+   "description": "Find expert diagrams similar to a text query or to a PlantUML diagram (semantic or structural)."
+  },
+  {
+   "id": "evaluate_diagram",
+   "label": "Evaluate diagram",
+   "description": "Check a candidate PlantUML diagram: syntax, semantic fit to the target specification, structural heuristics (default suite or selected metrics); reference-based metrics only when the user provided a reference diagram."
+  },
+  {
+   "id": "list_metrics",
+   "label": "List metrics",
+   "description": "List the metrics evaluate_diagram can compute."
+  }
+ ],
+ "agent_metrics": [
+  {
+   "id": "syntax",
+   "needs_user_reference": false,
+   "note": null
+  },
+  {
+   "id": "codebleu",
+   "needs_user_reference": true,
+   "note": "Available when the user provides a reference diagram."
+  },
+  {
+   "id": "embedding_spec",
+   "needs_user_reference": false,
+   "note": null
+  },
+  {
+   "id": "llm_judge_spec",
+   "needs_user_reference": false,
+   "note": null
+  },
+  {
+   "id": "embedding_reference",
+   "needs_user_reference": true,
+   "note": "Available when the user provides a reference diagram."
+  },
+  {
+   "id": "llm_judge_reference",
+   "needs_user_reference": true,
+   "note": "Available when the user provides a reference diagram."
+  },
+  {
+   "id": "graph_similarity",
+   "needs_user_reference": true,
+   "note": "Available when the user provides a reference diagram."
+  },
+  {
+   "id": "heuristics",
+   "needs_user_reference": false,
+   "note": null
+  }
+ ]
+}

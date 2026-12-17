@@ -1,0 +1,33 @@
+@startuml
+[Media Management] --( Packaging_I
+[Download Load Balancer] -- Download_I
+[User DB Adapter] -- User_DB_I
+[Audio Watermarking] --( Download_I
+[Facade] --( User_Management_I
+[Media Access] --( File_Storage_I
+[Media Access] -- Download_I
+[Parallel Watermarking] -- Download_I
+[User DB Adapter] --( DB_I
+[Download Load Balancer] --( Download_I
+[File Storage] -- File_Storage_I
+[Facade] --( Media_Management_I
+[Reencoding] --( Download_I
+[User Management] --( User_DB_I
+[Download Load Balancer] --( Download_I
+[Packaging] -- Packaging_I
+[Cache] --( Download_I
+[Parallel Watermarking] --( Download_I
+[Media Management] --( Download_I
+[Tag Watermarking] -- Download_I
+[Media Management] -- Media_Management_I
+[User Management] -- User_Management_I
+[Reencoding] -- Download_I
+[Media Access] -- Media_Access_I
+[Facade] -- Facade_I
+[Media Access] --( DB_I
+[DB] -- DB_I
+[Audio Watermarking] -- Download_I
+[Cache] -- Download_I
+[Tag Watermarking] --( Download_I
+[Media Management] --( Media_Access_I
+@enduml

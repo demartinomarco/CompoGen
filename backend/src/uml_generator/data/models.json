@@ -1,0 +1,764 @@
+{
+  "version": 2,
+  "$comment": [
+    "Capability overlay of the dynamic model catalog (PLAN 3.6), parsed by uml_generator.domains.capabilities.",
+    "llama.cpp models are discovered from GET {LLAMA_CPP_BASE_URL}/v1/models; 'models' (exact id) and 'families'",
+    "(glob pattern, first match wins) add display names and capability flags. Discovered ids without an entry get",
+    "conservative defaults and unverified=true. Exact llama.cpp entries are also the offline fallback (available=false).",
+    "API models (model_host openai/gemini/mistral) are a static allow-list, listed only when the provider key is set.",
+    "unverified=true: capability flags taken from the endpoint metadata, not tested against the endpoint.",
+    "The ICSA replication CLI does not read this file (its model names are hard-coded in presets/generation/)."
+  ],
+  "defaults": {
+    "generation_model": "qwen3.5-9b",
+    "judge_model": "qwen3.5-9b",
+    "embedding_model": "embeddinggemma-2"
+  },
+  "discovery": {
+    "ttl_seconds": 300,
+    "embedding_patterns": ["*embed*"],
+    "exclude_patterns": [
+      "*asr*",
+      "*tts*",
+      "*ocr*",
+      "*speech*",
+      "*voice*",
+      "*whisper*",
+      "*transcri*",
+      "*rerank*",
+      "clef-*",
+      "haas-*",
+      "irodori*",
+      "qwen3-forced-aligner"
+    ]
+  },
+  "models": [
+    {
+      "model": "qwen3.5-9b",
+      "group": "qwen",
+      "name": "Qwen3.5 9B (Q8_0)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 262144,
+      "thinking_off_alias": "qwen3.5-9b:instant",
+      "notes": "Thinking on by default; chat_template_kwargs.enable_thinking=false turns it off (same as the :instant alias).",
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "unsloth/Qwen3.5-9B-MTP-GGUF:Q8_0",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "toggle",
+          "gcd_off": "ok",
+          "gcd_on": "HTTP 200",
+          "gcd": true,
+          "text_format": true
+        }
+      },
+      "unverified": false,
+      "display_name": "Qwen3.5 9B",
+      "quantization": "Q8_0"
+    },
+    {
+      "model": "qwen2.5-7b-instruct",
+      "group": "qwen",
+      "name": "Qwen2.5 7B Instruct (Q8_0)",
+      "supports_system_prompt": true,
+      "supports_thinking": false,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 32768,
+      "display_name": "Qwen2.5 7B Instruct",
+      "quantization": "Q8_0"
+    },
+    {
+      "model": "qwen3.6-27b",
+      "group": "qwen",
+      "name": "Qwen3.6 27B (UD-Q6_K_XL)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 262144,
+      "thinking_off_alias": "qwen3.6-27b:instant",
+      "unverified": true,
+      "display_name": "Qwen3.6 27B",
+      "quantization": "UD-Q6_K_XL"
+    },
+    {
+      "model": "qwen3.8-27b",
+      "group": "qwen",
+      "name": "Qwen3.8 27B (UD-Q6_K_XL)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 262144,
+      "thinking_off_alias": "qwen3.8-27b:instant",
+      "unverified": false,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "qwen3.8-27b",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "toggle",
+          "gcd_off": "ok",
+          "gcd_on": "ok",
+          "gcd": true,
+          "text_format": true
+        }
+      },
+      "display_name": "Qwen3.8 27B",
+      "quantization": "UD-Q6_K_XL"
+    },
+    {
+      "model": "gemma4-12b-it",
+      "group": "gemma",
+      "name": "Gemma 4 12B it QAT (UD-Q4_K_XL)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 262144,
+      "notes": "Thinking off by default; chat_template_kwargs.enable_thinking=true turns it on (same as the :thinking alias).",
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "unsloth/gemma-4-12B-it-GGUF:Q8_0",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "toggle",
+          "gcd_off": "ok",
+          "gcd_on": "ok",
+          "gcd": true,
+          "text_format": true
+        }
+      },
+      "unverified": false,
+      "display_name": "Gemma 4 12B it QAT",
+      "quantization": "UD-Q4_K_XL"
+    },
+    {
+      "model": "gemma4-26b-a4b-it",
+      "group": "gemma",
+      "name": "Gemma 4 26B A4B it QAT (UD-Q4_K_XL)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 262144,
+      "unverified": false,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "unsloth/gemma-4-26B-A4B-it-GGUF:Q8_0",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "toggle",
+          "gcd_off": "ok",
+          "gcd_on": "ok",
+          "gcd": true,
+          "text_format": true
+        }
+      },
+      "display_name": "Gemma 4 26B A4B it QAT",
+      "quantization": "UD-Q4_K_XL"
+    },
+    {
+      "model": "gemma4-31b-it",
+      "group": "gemma",
+      "name": "Gemma 4 31B it QAT (UD-Q4_K_XL)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 262144,
+      "unverified": false,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "unsloth/gemma-4-31B-it-GGUF:UD-Q6_K_XL",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "toggle",
+          "gcd_off": "ok",
+          "gcd_on": "ok",
+          "gcd": true,
+          "text_format": true
+        }
+      },
+      "display_name": "Gemma 4 31B it QAT",
+      "quantization": "UD-Q4_K_XL"
+    },
+    {
+      "model": "gpt-oss-20b",
+      "group": "gpt-oss",
+      "name": "gpt-oss 20B (MXFP4)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": false,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 131072,
+      "notes": "Reasoning cannot be turned off (enable_thinking=false is ignored). A request grammar makes the server fail (HTTP 500), so no GCD.",
+      "display_name": "gpt-oss 20B",
+      "quantization": "MXFP4"
+    },
+    {
+      "model": "llama3.1-8b-instruct",
+      "group": "llama",
+      "name": "Llama 3.1 8B Instruct (Q8_0)",
+      "supports_system_prompt": true,
+      "supports_thinking": false,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 131072,
+      "display_name": "Llama 3.1 8B Instruct",
+      "quantization": "Q8_0"
+    },
+    {
+      "model": "embeddinggemma-2",
+      "group": "gemma",
+      "name": "Embedding Gemma 2 (BF16)",
+      "embedding": true,
+      "context_size": 8192,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "embeddinggemma-2",
+        "observed": {
+          "embedding_dims": 768
+        }
+      },
+      "unverified": false,
+      "prompt_formats": [],
+      "display_name": "Embedding Gemma 2",
+      "quantization": "BF16"
+    },
+    {
+      "model": "nemotron-3.5-embed-8b",
+      "group": "nemotron",
+      "name": "Nemotron 3.5 Embed 8B (Q8_0)",
+      "embedding": true,
+      "context_size": 8192,
+      "unverified": false,
+      "notes": "Expects 'query: ' / 'passage: ' input prefixes.",
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "nemotron-3.5-embed-8b",
+        "observed": {
+          "embedding_dims": 4096
+        }
+      },
+      "prompt_formats": [],
+      "display_name": "Nemotron 3.5 Embed 8B",
+      "quantization": "Q8_0"
+    },
+    {
+      "model": "gpt-5.6-luna",
+      "model_host": "openai",
+      "group": "openai",
+      "name": "GPT-5.6 Luna",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": false,
+      "prompt_formats": ["chat"],
+      "context_size": 400000,
+      "unverified": true
+    },
+    {
+      "model": "gemini-3.1-flash-lite",
+      "model_host": "gemini",
+      "group": "gemini",
+      "name": "Gemini 3.1 Flash Lite",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": false,
+      "prompt_formats": ["chat"],
+      "unverified": true
+    },
+    {
+      "model": "mistral-large-2512",
+      "model_host": "mistral",
+      "group": "mistral",
+      "name": "Mistral Large (2512)",
+      "supports_system_prompt": true,
+      "supports_thinking": false,
+      "supports_tools": true,
+      "supports_gcd": false,
+      "prompt_formats": ["chat"],
+      "unverified": true
+    },
+    {
+      "model": "qwen4-35b-a3b",
+      "group": "qwen",
+      "name": "Qwen4 35B-A3B (UD-Q6_K_XL, MTP)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "unverified": false,
+      "context_size": 262144,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "qwen4-35b-a3b",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "toggle",
+          "gcd_off": "ok",
+          "gcd_on": "ok",
+          "gcd": true,
+          "text_format": true
+        }
+      },
+      "display_name": "Qwen4 35B-A3B",
+      "quantization": "UD-Q6_K_XL, MTP"
+    },
+    {
+      "model": "llm-jp-4.1-32b-a3b",
+      "model_host": "llamacpp",
+      "group": "llm",
+      "name": "LLM-jp 4.1 32B-A3B Thinking (BF16)",
+      "visible": false,
+      "supports_system_prompt": false,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": false,
+      "prompt_formats": ["chat", "text"],
+      "unverified": false,
+      "display_name": "LLM-jp 4.1 32B-A3B Thinking",
+      "quantization": "BF16",
+      "context_size": 65536,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "llm-jp/llm-jp-4.1-32b-a3b-thinking-gguf:BF16",
+        "observed": {
+          "system": false,
+          "tools": true,
+          "thinking": "always",
+          "gcd_off": "HTTP 500: The model produced output that does not match the expected peg-native format",
+          "gcd_on": "HTTP 500: The model produced output that does not match the expected peg-native format",
+          "gcd": false,
+          "text_format": true
+        }
+      }
+    },
+    {
+      "model": "qwen3.8-flash-next-fast",
+      "model_host": "llamacpp",
+      "group": "qwen",
+      "name": "Qwen3.8 Flash Next fast (UD-Q4_K_XL, DFlash2)",
+      "visible": true,
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 262144,
+      "unverified": false,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-10T18:11:08+00:00",
+        "served_by": "unsloth/Qwen3.8-Flash-Next-GGUF:UD-Q4_K_XL",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "toggle",
+          "gcd_off": "ok",
+          "gcd_on": "HTTP 200",
+          "gcd": true,
+          "text_format": true
+        }
+      },
+      "display_name": "Qwen3.8 Flash Next fast",
+      "quantization": "UD-Q4_K_XL, DFlash2"
+    },
+    {
+      "model": "qwen3.8-flash-next",
+      "model_host": "llamacpp",
+      "group": "qwen",
+      "name": "Qwen3.8 Flash Next (UD-Q4_K_XL, MTP)",
+      "visible": true,
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "unverified": false,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "qwen3.8-flash-next",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "toggle",
+          "gcd_off": "ok",
+          "gcd_on": "ok",
+          "gcd": true,
+          "text_format": true
+        }
+      },
+      "display_name": "Qwen3.8 Flash Next",
+      "quantization": "UD-Q4_K_XL, MTP",
+      "context_size": 262144
+    },
+    {
+      "model": "qwen3.8-27b-fast",
+      "model_host": "llamacpp",
+      "group": "qwen",
+      "name": "Qwen3.8 27B fast (UD-Q4_K_XL, DFlash2)",
+      "visible": true,
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "unverified": false,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-10T18:11:08+00:00",
+        "served_by": "unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "toggle",
+          "gcd_off": "ok",
+          "gcd_on": "HTTP 200",
+          "gcd": true,
+          "text_format": true
+        }
+      },
+      "display_name": "Qwen3.8 27B fast",
+      "quantization": "UD-Q4_K_XL, DFlash2"
+    },
+    {
+      "model": "qwen3.6-35b-a3b",
+      "model_host": "llamacpp",
+      "group": "qwen",
+      "name": "Qwen3.6 35B-A3B (Q8_0, MTP, 16-slot)",
+      "visible": true,
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "unverified": false,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "unsloth/Qwen3.6-35B-A3B-MTP-GGUF:Q8_0",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "toggle",
+          "gcd_off": "ok",
+          "gcd_on": "HTTP 200",
+          "gcd": true,
+          "text_format": true
+        }
+      },
+      "display_name": "Qwen3.6 35B-A3B",
+      "quantization": "Q8_0, MTP, 16-slot",
+      "context_size": 262144
+    },
+    {
+      "model": "gemma4-e4b-it",
+      "group": "gemma",
+      "name": "Gemma 4 E4B it (Q8_0, MTP, 16-slot)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "unverified": false,
+      "context_size": 131072,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "unsloth/gemma-4-E4B-it-GGUF:Q8_0",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "toggle",
+          "gcd_off": "ok",
+          "gcd_on": "ok",
+          "gcd": true,
+          "text_format": true
+        }
+      },
+      "display_name": "Gemma 4 E4B it",
+      "quantization": "Q8_0, MTP, 16-slot"
+    },
+    {
+      "model": "inkling-2-mini",
+      "group": "inkling",
+      "name": "Inkling 2 Mini (Q8_0, DFlash2)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "unverified": false,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "inkling-2-mini",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "always",
+          "gcd_off": "ok",
+          "gcd_on": "ok",
+          "gcd": true,
+          "text_format": true
+        }
+      },
+      "context_size": 262144,
+      "display_name": "Inkling 2 Mini",
+      "quantization": "Q8_0, DFlash2"
+    },
+    {
+      "model": "inkling-2-mini-fast",
+      "group": "inkling",
+      "name": "Inkling 2 Mini fast (Native NVFP4, DFlash2)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "unverified": false,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-10T18:11:08+00:00",
+        "served_by": "ggml-org/Inkling-2-Mini-GGUF:NVFP4",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "always",
+          "gcd_off": "ok",
+          "gcd_on": "ok",
+          "gcd": true,
+          "text_format": true
+        }
+      },
+      "display_name": "Inkling 2 Mini fast",
+      "quantization": "Native NVFP4, DFlash2"
+    },
+    {
+      "model": "muse-glimmer-30b",
+      "group": "muse",
+      "name": "Muse Glimmer 30B (Q8_0, DFlash2)",
+      "supports_system_prompt": false,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": false,
+      "prompt_formats": ["chat", "text"],
+      "unverified": false,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "unsloth/Muse-Glimmer-30B-GGUF:Q8_0",
+        "observed": {
+          "system": false,
+          "tools": true,
+          "thinking": "always",
+          "gcd_off": "HTTP 500: The model produced output that does not match the expected peg-native format",
+          "gcd_on": "HTTP 500: The model produced output that does not match the expected peg-native format",
+          "gcd": false,
+          "text_format": true
+        }
+      },
+      "context_size": 131072,
+      "display_name": "Muse Glimmer 30B",
+      "quantization": "Q8_0, DFlash2"
+    },
+    {
+      "model": "nanbeige4.3-3b",
+      "group": "nanbeige",
+      "name": "Nanbeige 4.3 3B (Q8_0, DFlash2)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "unverified": false,
+      "context_size": 131072,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "Nanbeige/Nanbeige4.3-3B-GGUF:Q8_0",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "toggle",
+          "gcd_off": "ok",
+          "gcd_on": "HTTP 200",
+          "gcd": true,
+          "text_format": true
+        }
+      },
+      "display_name": "Nanbeige 4.3 3B",
+      "quantization": "Q8_0, DFlash2"
+    },
+    {
+      "model": "nemotron-3.5-lightning-30b",
+      "group": "nemotron",
+      "name": "Nemotron 3.5 Lightning 30B-A3B (NVFP4, MTP, 16-slot)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "unverified": false,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "ggml-org/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "toggle",
+          "gcd_off": "ok",
+          "gcd_on": "HTTP 200",
+          "gcd": true,
+          "text_format": true
+        }
+      },
+      "context_size": 262144,
+      "display_name": "Nemotron 3.5 Lightning 30B-A3B",
+      "quantization": "NVFP4, MTP, 16-slot"
+    },
+    {
+      "model": "nemotron-3.5-super-vl-120b",
+      "group": "nemotron",
+      "name": "Nemotron 3.5 Super VL 120B-A12B (NVFP4, MTP)",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "unverified": false,
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "ggml-org/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-GGUF",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "toggle",
+          "gcd_off": "ok",
+          "gcd_on": "HTTP 200",
+          "gcd": true,
+          "text_format": true
+        }
+      },
+      "context_size": 262144,
+      "display_name": "Nemotron 3.5 Super VL 120B-A12B",
+      "quantization": "NVFP4, MTP"
+    },
+    {
+      "model": "deepseek-v4.1-flash",
+      "model_host": "llamacpp",
+      "group": "deepseek",
+      "name": "DeepSeek-V4.1-Flash-1214 (Basalt Native MXFP4/MXFP8, DSpark)",
+      "visible": true,
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "context_size": 1048576,
+      "unverified": false,
+      "display_name": "DeepSeek V4.1 Flash 1214",
+      "quantization": "Native MXFP4/MXFP8, DSpark",
+      "probe": {
+        "status": "verified",
+        "at": "2026-12-17T17:32:02+00:00",
+        "served_by": "deepseek-v4.1-flash",
+        "observed": {
+          "system": true,
+          "tools": true,
+          "thinking": "toggle",
+          "gcd_off": "ok",
+          "gcd_on": "ok",
+          "gcd": true,
+          "text_format": true
+        }
+      }
+    },
+    {
+      "model": "unlimited-svg",
+      "group": "unlimited",
+      "name": "Unlimited-SVG 3B-A0.5B (BF16)",
+      "supports_system_prompt": true,
+      "supports_thinking": false,
+      "supports_tools": false,
+      "supports_gcd": true,
+      "prompt_formats": ["chat"],
+      "unverified": true,
+      "context_size": 32768,
+      "probe": {
+        "status": "load_failed",
+        "at": "2026-12-17T17:32:02+00:00",
+        "error": "HTTP 500: unspecific error: upstream command exited prematurely"
+      },
+      "visible": false
+    }
+  ],
+  "families": [
+    {
+      "pattern": "qwen3.8-*",
+      "group": "qwen",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat", "text"],
+      "unverified": true
+    },
+    {
+      "pattern": "qwen3.*",
+      "group": "qwen",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat"],
+      "unverified": true
+    },
+    {
+      "pattern": "gemma4-*-it",
+      "group": "gemma",
+      "supports_system_prompt": true,
+      "supports_thinking": true,
+      "supports_tools": true,
+      "supports_gcd": true,
+      "prompt_formats": ["chat"],
+      "unverified": true
+    }
+  ]
+}

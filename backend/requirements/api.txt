@@ -1,0 +1,11 @@
+# HTTP layer of the FastAPI apps (uml-api and the service apps).
+fastapi~=0.115.0
+uvicorn[standard]~=0.34.0
+# Gateway (M5): database, migrations, password hashing, rate limiting, downstream HTTP clients.
+sqlalchemy~=2.0.58
+alembic~=1.20.1
+psycopg[binary]~=3.3.9
+argon2-cffi~=25.1.0
+limits~=5.8.0
+redis~=8.2.0
+httpx~=0.28.1

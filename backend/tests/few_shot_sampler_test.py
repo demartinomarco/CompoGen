@@ -95,4 +95,4 @@ def test_sampling_behavior():
 
         assert any(output != "base v1" for output in outputs)
     finally:
-        dataset_store._DATASET_STORE = old_storeA
+        dataset_store._DATASET_STORE = old_store

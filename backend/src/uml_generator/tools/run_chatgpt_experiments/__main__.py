@@ -5,8 +5,15 @@ This script loads environment variables and initiates remote experiments
 using the OpenAI model host.
 """
 from uml_generator.domains.models import ModelHost
-from dotenv import load_dotenv
+from uml_generator.env import load_project_env
 from uml_generator.presets.generation.remote_runner import run_remote_experiments
 
-load_dotenv()
-run_remote_experiments([ModelHost.OPENAI])
+
+def main() -> None:
+    """Runs the tool."""
+    load_project_env()
+    run_remote_experiments([ModelHost.OPENAI])
+
+
+if __name__ == "__main__":
+    main()

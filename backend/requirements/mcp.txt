@@ -1,0 +1,4 @@
+# MCP server and client (PLAN M4): the official MCP Python SDK (FastMCP, streamable HTTP).
+# The mcp image installs it for the server; generation.txt repeats the pin for the agentic MCP client.
+# 1.x: mcp 2.x needs a newer starlette than fastapi~=0.115 allows.
+mcp==1.30.0

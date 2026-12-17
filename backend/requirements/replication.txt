@@ -1,0 +1,10 @@
+# ICSA replication only: in-process llama-cpp-python generation, sentence-transformers
+# embeddings (4-bit with bitsandbytes) and the analysis notebooks. Service images never
+# install this file (PLAN rule 10).
+transformers~=4.56.2
+accelerate~=1.13.0
+bitsandbytes~=0.49.2
+llama-cpp-python==0.3.20
+sentence-transformers~=5.4.1
+nltk~=3.9.4
+textstat~=0.7.13

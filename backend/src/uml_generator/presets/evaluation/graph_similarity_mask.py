@@ -13,8 +13,8 @@ from uml_generator.domains.evaluation_payloads import MaskResult
 from uml_generator.domains.models import Experiment
 from uml_generator.evalutation.graph_similarity import GraphSimilarityMask
 from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
-from uml_generator.evalutation.plantuml_parser import Parser, ParserError
 from uml_generator.evalutation.plantuml_parser.graph import Graph
+from uml_generator.evalutation.single_diagram import parse_graph  # noqa: F401 (re-exported)
 from uml_generator.evalutation.preparators import GroupEvaluationPreparator
 from uml_generator.evalutation.types import Evaluator
 from uml_generator.evalutation.units import EvaluationUnit, GroupEvaluationUnit
@@ -93,25 +93,6 @@ def make_mask_preparator(embedding_model: str) -> GroupEvaluationPreparator:
         group_by=group_id_for_generated_evaluation,
         make_config=make_mask_config(embedding_model),
     )
-
-
-def parse_graph(text: str) -> Graph | None:
-    """Extracts and parses a PlantUML graph from text.
-
-    Args:
-        text: The text potentially containing PlantUML code.
-
-    Returns:
-        The parsed Graph object if successful, otherwise None.
-    """
-    try:
-        plantuml = PlantUMLExtractor.extract(text)
-        return Parser(text=plantuml).parse().to_graph()
-    except ParserError:
-        return None
-    except Exception as exc:
-        print(f"Failed to parse graph: {exc}")
-        return None
 
 
 def _compute_mask_for_experiment(

@@ -8,7 +8,7 @@ from __future__ import annotations
 import argparse
 
 import uvicorn
-from dotenv import load_dotenv
+from uml_generator.env import load_project_env
 
 
 def main() -> None:
@@ -24,7 +24,7 @@ def main() -> None:
     parser.add_argument("--reload", action="store_true")
     args = parser.parse_args()
 
-    load_dotenv()
+    load_project_env()
     uvicorn.run(
         "uml_generator.api.app:app",
         host=args.host,

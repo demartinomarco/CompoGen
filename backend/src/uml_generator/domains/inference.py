@@ -156,6 +156,7 @@ class TokenUsage:
 
 
 StreamEventType = Literal[
+    "delta",
     "messages",
     "thinking",
     "output",

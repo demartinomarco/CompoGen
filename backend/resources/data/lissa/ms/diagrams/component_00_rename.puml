@@ -1,0 +1,33 @@
+@startuml
+[Transient Buffer Tier] -- Retrieval_I
+[Transient Buffer Tier] --( Retrieval_I
+[Metadata Label Embedding] -- Retrieval_I
+[Metadata Label Embedding] --( Retrieval_I
+[Content Retrieval] -- Content_Query_I
+[Content Retrieval] -- Retrieval_I
+[Content Retrieval] --( Asset_Vault_I
+[Content Retrieval] --( Data_Repository_I
+[Relational Data Repository] -- Data_Repository_I
+[Binary Asset Vault] -- Asset_Vault_I
+[Account Persistence Bridge] -- Account_Persistence_I
+[Account Persistence Bridge] --( Data_Repository_I
+[Multithreaded Marking Pipeline] -- Retrieval_I
+[Multithreaded Marking Pipeline] --( Retrieval_I
+[Delivery Traffic Splitter] -- Retrieval_I
+[Delivery Traffic Splitter] --( Retrieval_I
+[Delivery Traffic Splitter] --( Retrieval_I
+[Catalog Curation] -- Catalog_Curation_I
+[Catalog Curation] --( Retrieval_I
+[Catalog Curation] --( Archive_Bundling_I
+[Catalog Curation] --( Content_Query_I
+[Identity Administration] -- Identity_Administration_I
+[Identity Administration] --( Account_Persistence_I
+[Sonic Ownership Marking] -- Retrieval_I
+[Sonic Ownership Marking] --( Retrieval_I
+[Unified Entry Point] -- Unified_Entry_Point_I
+[Unified Entry Point] --( Catalog_Curation_I
+[Unified Entry Point] --( Identity_Administration_I
+[Archive Bundling] -- Archive_Bundling_I
+[Bitrate Transcoding] -- Retrieval_I
+[Bitrate Transcoding] --( Retrieval_I
+@enduml

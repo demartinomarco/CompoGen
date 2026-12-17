@@ -42,10 +42,14 @@ get along, so we shut typescript up by casting `value` to `never`.
       />
     </span>
     {#each thumbItems as thumb (thumb.index)}
+      <!-- G17: 16px thumb (was 12px) — the visible grab target on the dense
+           k / max-iterations controls. The inert-while-disabled variant keys
+           off aria-disabled: the thumb is a span (no :disabled state exists),
+           and bits-ui marks it aria-disabled when the slider is disabled. -->
       <SliderPrimitive.Thumb
         data-slot="slider-thumb"
         index={thumb.index}
-        class="border-ring ring-ring/50 relative size-3 rounded-full border bg-white transition-[color,box-shadow] after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 focus-visible:outline-hidden active:ring-3 block shrink-0 select-none disabled:pointer-events-none disabled:opacity-50"
+        class="border-ring ring-ring/50 relative size-4 rounded-full border bg-white transition-[color,box-shadow] after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 focus-visible:outline-hidden active:ring-3 block shrink-0 select-none aria-disabled:pointer-events-none disabled:opacity-50"
       />
     {/each}
   {/snippet}

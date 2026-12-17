@@ -6,4 +6,11 @@ specifically targeting the LlamaCPP model host.
 from uml_generator.domains.models import ModelHost
 from uml_generator.presets.evaluation.llm_evaluator import run_llm_evaluations
 
-run_llm_evaluations([ModelHost.LLAMACPP])
+
+def main() -> None:
+    """Runs the tool."""
+    run_llm_evaluations([ModelHost.LLAMACPP])
+
+
+if __name__ == "__main__":
+    main()

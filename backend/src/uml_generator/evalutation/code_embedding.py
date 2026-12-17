@@ -1,16 +1,58 @@
 """
 This module provides functionality for generating and comparing code embeddings
 using sentence-transformers, specifically optimized for 4-bit quantization.
+
+`CodeEmbedding` is the in-process backend used by the ICSA replication CLI (backend id
+`st-hf`). Services use `RemoteEmbeddingClient` (`inference/clients/remote_embedding_client.py`,
+backend id `llamacpp-gguf`), which implements the same `TextEmbedder` interface. The heavy
+imports (torch, sentence-transformers, transformers) happen only when a `CodeEmbedding` is
+created, so importing this module does not need the `[replication]` dependencies.
 """
+from __future__ import annotations
 
 import logging
-
-import torch
-from sentence_transformers import SentenceTransformer, util
-from transformers import BitsAndBytesConfig
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 from uml_generator.domains.models import Experiment
 from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
+
+if TYPE_CHECKING:
+    import torch
+
+
+@runtime_checkable
+class TextEmbedder(Protocol):
+    """Interface of the embedding backends used by the metrics.
+
+    `encode` follows `SentenceTransformer.encode` for the arguments the metrics use.
+    """
+
+    def encode(
+        self,
+        sentences: str | list[str],
+        *,
+        convert_to_tensor: bool = False,
+        show_progress_bar: bool = False,
+        normalize_embeddings: bool = False,
+    ) -> Any:
+        """Embeds one text (1-D result) or a list of texts (2-D result)."""
+        ...
+
+    def embed(self, text: str) -> Any:
+        """Embeds one text."""
+        ...
+
+    def similarity(self, code1: str, code2: str) -> float:
+        """Cosine similarity of two texts."""
+        ...
+
+    def compute_embedding_matrix(
+        self,
+        experiments: list[Experiment],
+        references: list[str],
+    ) -> list[list[float]]:
+        """Cosine similarities between references (rows) and generated diagrams (columns)."""
+        ...
 
 
 class CodeEmbedding:
@@ -21,6 +63,8 @@ class CodeEmbedding:
     efficiently compute embeddings for code snippets and diagrams.
     """
 
+    backend_id = "st-hf"
+
     def __init__(self, model_name):
         """
         Initializes the CodeEmbedding instance with a specified model.
@@ -28,8 +72,14 @@ class CodeEmbedding:
         Args:
             model_name (str): The name or path of the sentence-transformer model to load.
         """
+        import torch
+        from sentence_transformers import SentenceTransformer
+        from transformers import BitsAndBytesConfig
+
         logger = logging.getLogger(__name__)
         logger.info(f"Loading embedding model (4-bit): {model_name}")
+
+        self.model_name = model_name
 
         bnb_config = BitsAndBytesConfig(
             load_in_4bit=True,
@@ -46,7 +96,34 @@ class CodeEmbedding:
             },
         )
 
-    def embed(self, text: str):
+    def encode(
+        self,
+        sentences: str | list[str],
+        *,
+        convert_to_tensor: bool = False,
+        show_progress_bar: bool = False,
+        normalize_embeddings: bool = False,
+    ) -> Any:
+        """
+        Embeds one text or a list of texts with the underlying SentenceTransformer.
+
+        Args:
+            sentences: The text or texts to embed.
+            convert_to_tensor: Whether to return a torch tensor.
+            show_progress_bar: Whether to show a progress bar.
+            normalize_embeddings: Whether to L2-normalise the embeddings.
+
+        Returns:
+            The embeddings, as returned by `SentenceTransformer.encode`.
+        """
+        return self.model.encode(
+            sentences,
+            convert_to_tensor=convert_to_tensor,
+            show_progress_bar=show_progress_bar,
+            normalize_embeddings=normalize_embeddings,
+        )
+
+    def embed(self, text: str) -> torch.Tensor:
         """
         Generates an embedding for the given text.
 
@@ -69,6 +146,8 @@ class CodeEmbedding:
         Returns:
             float: The cosine similarity score between the two snippets.
         """
+        from sentence_transformers import util
+
         emb1 = self.embed(code1)
         emb2 = self.embed(code2)
         return float(util.cos_sim(emb1, emb2))

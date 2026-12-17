@@ -2,16 +2,20 @@ from __future__ import annotations
 
 """Module providing a tool for computing CodeBLEU similarity between diagrams."""
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from uml_generator.domains.inference import ToolSpec
-from uml_generator.evalutation.codebleu_diagram_evaluator import CodeBLEUDiagramEvaluator
 from uml_generator.inference.diagram_tools.base import DiagramTool
 from uml_generator.inference.diagram_tools.context import DiagramToolContext
 from uml_generator.inference.diagram_tools.schemas import (
     diagram_input_schema,
     extract_diagram_argument,
 )
+
+if TYPE_CHECKING:
+    from uml_generator.evalutation.codebleu_diagram_evaluator import (
+        CodeBLEUDiagramEvaluator,
+    )
 
 
 class CodeBLEUCheckTool(DiagramTool):
@@ -20,8 +24,23 @@ class CodeBLEUCheckTool(DiagramTool):
     name = "codebleu_check"
 
     def __init__(self) -> None:
-        """Initializes the CodeBLEUCheckTool with a CodeBLEUDiagramEvaluator."""
-        self._codebleu = CodeBLEUDiagramEvaluator()
+        """Initializes the CodeBLEUCheckTool.
+
+        The CodeBLEUDiagramEvaluator (codebleu, tree-sitter: the `[evaluation]` dependencies)
+        is created on first use, so registering the tool does not import them.
+        """
+        self._evaluator: CodeBLEUDiagramEvaluator | None = None
+
+    @property
+    def _codebleu(self) -> CodeBLEUDiagramEvaluator:
+        """The CodeBLEU evaluator, created on first use."""
+        if self._evaluator is None:
+            from uml_generator.evalutation.codebleu_diagram_evaluator import (
+                CodeBLEUDiagramEvaluator,
+            )
+
+            self._evaluator = CodeBLEUDiagramEvaluator()
+        return self._evaluator
 
     def spec(self) -> ToolSpec:
         """Returns the tool specification including name, description, and input schema.

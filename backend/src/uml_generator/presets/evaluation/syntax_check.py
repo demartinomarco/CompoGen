@@ -7,8 +7,7 @@ parse it to verify syntactic correctness, and run the evaluation across a datase
 from uml_generator.domains.evaluation_models import EvaluationConfig
 from uml_generator.domains.evaluation_payloads import SyntaxResult
 from uml_generator.evalutation.plantuml_extractor import PlantUMLExtractor
-from uml_generator.evalutation.plantuml_parser.errors import ParserError
-from uml_generator.evalutation.plantuml_parser.parser import Parser
+from uml_generator.evalutation.single_diagram import check_syntax
 from uml_generator.evalutation.preparators import SingleEvaluationPreparator
 from uml_generator.evalutation.units import EvaluationUnit, SingleEvaluationUnit
 from uml_generator.runners.evaluation_runner import run_evaluation
@@ -36,19 +35,7 @@ def syntax_evaluator(
     if not isinstance(unit, SingleEvaluationUnit):
         raise TypeError("syntax_evaluator requires SingleEvaluationUnit")
 
-    diagram = unit.experiment.generated_diagram
-    diagram = PlantUMLExtractor.extract(diagram)
-    try:
-        __ = Parser(text=diagram).parse()
-        return SyntaxResult(
-            is_valid=True,
-            errors=[],
-        )
-    except ParserError as e:
-        return SyntaxResult(
-            is_valid=False,
-            errors=[e.message],
-        )
+    return check_syntax(unit.experiment.generated_diagram)
 
 
 syntax_preparator = SingleEvaluationPreparator(

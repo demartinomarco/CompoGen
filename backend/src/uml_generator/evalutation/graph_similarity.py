@@ -7,7 +7,7 @@ from isographs import discretize_greedy, fit_two_sided_partial
 from joblib import Parallel, delayed
 
 from uml_generator.domains.evaluation_models import EvaluationConfig
-from uml_generator.evalutation.code_embedding import CodeEmbedding
+from uml_generator.evalutation.code_embedding import CodeEmbedding, TextEmbedder
 from uml_generator.evalutation.plantuml_parser.graph import Graph
 
 
@@ -25,19 +25,57 @@ class GraphSimilarityResult:
     hungarian_matched_frac: float | None = None
 
 
+def matched_fraction(
+    target: torch.Tensor,
+    source: torch.Tensor,
+    mask_soft: torch.Tensor,
+    matching_config: dict,
+) -> float:
+    """Fraction of the target nodes matched by a partial two-sided alignment of source onto target.
+
+    One direction of `GraphSimilarity.compute_similarity_pair` (module-level so that worker
+    processes can run the two directions in parallel).
+
+    Args:
+        target: Adjacency matrix of the target graph.
+        source: Adjacency matrix of the source graph.
+        mask_soft: Soft similarity mask between nodes (target rows x source columns).
+        matching_config: Keyword arguments of `fit_two_sided_partial`.
+
+    Returns:
+        The fraction of target nodes that were matched.
+    """
+    weights, _, _ = fit_two_sided_partial(
+        A=target,
+        B=source,
+        mask_soft=mask_soft,
+        **matching_config,
+    )
+
+    assignments, _ = discretize_greedy(
+        weights,
+        n_real=target.shape[0],
+        prefer_unique=True,
+    )
+
+    return float((assignments >= 0).float().mean().item())
+
+
 class GraphSimilarityMask:
     """Computes a soft similarity mask between two graphs based on node name embeddings."""
 
     def __init__(
         self,
         eval_config: EvaluationConfig,
-        embedder: CodeEmbedding | None = None,
+        embedder: TextEmbedder | None = None,
     ):
         """Initializes the GraphSimilarityMask.
 
         Args:
             eval_config: Configuration for evaluation, containing the embedding model.
-            embedder: Optional pre-initialized CodeEmbedding instance.
+            embedder: Optional embedder (in-process `CodeEmbedding` or the remote
+                `RemoteEmbeddingClient`). Defaults to a `CodeEmbedding` of
+                `eval_config.embedding_model`, as in the ICSA runs.
         """
         self.embedder = embedder or CodeEmbedding(eval_config.embedding_model or "")
 
@@ -126,7 +164,7 @@ class GraphSimilarityMask:
         Returns:
             A tensor of embeddings.
         """
-        return self.embedder.model.encode(
+        return self.embedder.encode(
             names,
             convert_to_tensor=True,
             show_progress_bar=False,
@@ -150,13 +188,25 @@ class GraphSimilarity:
     def __init__(
         self,
         verbose_every: int | None = MATCHING_CONFIG["verbose_every"],
+        steps: int | None = None,
     ):
         """Initializes the GraphSimilarity calculator.
 
         Args:
             verbose_every: Interval for printing progress during matching.
+            steps: Optional number of optimisation steps of the matching; None keeps the ICSA
+                setting (``MATCHING_CONFIG["steps"]`` = 5000). Fewer steps are faster but give
+                slightly different scores (see ``docs/m3_evaluation.md``).
         """
         self.verbose_every = verbose_every
+        self.steps = steps
+
+    def matching_config(self) -> dict:
+        """The matching hyper-parameters used by this instance."""
+        config = {**self.MATCHING_CONFIG, "verbose_every": self.verbose_every}
+        if self.steps is not None:
+            config["steps"] = self.steps
+        return config
 
     def compute_similarity_pair(
         self,
@@ -307,25 +357,7 @@ class GraphSimilarity:
         Returns:
             The fraction of nodes that were matched.
         """
-        matching_config = {
-            **self.MATCHING_CONFIG,
-            "verbose_every": self.verbose_every,
-        }
-
-        weights, _, _ = fit_two_sided_partial(
-            A=target,
-            B=source,
-            mask_soft=mask_soft,
-            **matching_config,
-        )
-
-        assignments, _ = discretize_greedy(
-            weights,
-            n_real=target.shape[0],
-            prefer_unique=True,
-        )
-
-        return float((assignments >= 0).float().mean().item())
+        return matched_fraction(target, source, mask_soft, self.matching_config())
 
     def _compute_pair_safely(
         self,

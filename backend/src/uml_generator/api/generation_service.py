@@ -7,12 +7,18 @@ LLM providers, prompt construction, and the execution of generation requests
 either as streaming events or a final combined result.
 """
 
-import threading
-from contextlib import nullcontext
-from dataclasses import dataclass
+import logging
+import os
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
+from uml_generator.domains.capabilities import (
+    PROVIDER_KEY_VARIABLES,
+    ModelCatalog,
+    ModelRole,
+    get_catalog,
+)
 from uml_generator.domains.inference import (
     GenerationMetadata,
     GenerationStreamEvent,
@@ -22,13 +28,23 @@ from uml_generator.domains.models import (
     ModelConfig,
     ModelHost,
     PromptFormat,
+    PromptingOptions,
 )
+from uml_generator.env import load_project_env
+from uml_generator.evalutation.embedding_cache import get_remote_embedding
+from uml_generator.inference.clients.base import InferenceClient
 from uml_generator.inference.clients.chatgpt_client import OpenAIClient
 from uml_generator.inference.clients.gemini_client import GeminiClient
-from uml_generator.inference.clients.llama_server_client import LlamaServerClient
+from uml_generator.inference.clients.llama_server_client import (
+    LLAMA_CPP_BASE_URL_VARIABLE,
+    LlamaServerClient,
+)
 from uml_generator.inference.clients.mistral_client import MistralClient
-from uml_generator.inference.generation_executor import AgenticGenerationExecutor
-from uml_generator.inference.llama_server_process import LlamaServerManager
+from uml_generator.inference.generation_executor import (
+    AgenticGenerationExecutor,
+    PreparedPrompt,
+)
+from uml_generator.inference.mcp_tool_provider import require_service_tool_backend, tool_provider_from_env
 from uml_generator.inference.provider_registry import ProviderRegistry
 from uml_generator.inference.streaming import collect_generation_stream
 from uml_generator.prompts.builders import (
@@ -37,6 +53,8 @@ from uml_generator.prompts.builders import (
 )
 from uml_generator.prompts.few_shot import StaticFewShotSelector
 from uml_generator.storage.dataset_store import get_dataset_store
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -57,60 +75,43 @@ class GenerationServiceResult:
 class GenerationService:
     """Service that manages LLM generation across different model hosts and formats.
 
+    LLM access is remote only (PLAN §3.2): llama.cpp models go through the llama-server /
+    llama-swap endpoint in `LLAMA_CPP_BASE_URL` (no local server process is started), API
+    models through their providers.
+
     Attributes:
         text_executor: Executor for text-based prompt formats.
         chat_executor: Executor for chat-based prompt formats.
-        server_manager: Manager for the local llama-server process.
         provider_registry: Registry of available LLM provider clients.
     """
     text_executor: AgenticGenerationExecutor
     chat_executor: AgenticGenerationExecutor
-    server_manager: LlamaServerManager
     provider_registry: ProviderRegistry
-
-    def __post_init__(self) -> None:
-        """Initializes synchronization primitives.
-        """
-        self._llamacpp_lock = threading.RLock()
+    catalog: Callable[[], ModelCatalog] = get_catalog
 
     @classmethod
     def create_default(cls) -> GenerationService:
         """Creates a GenerationService with default configurations.
 
+        Loads the project `.env`, connects to the llama.cpp endpoint in external mode and
+        registers each API provider whose key is configured. Hosts without configuration are
+        left out (see `registered_hosts`).
+
         Returns:
             A fully initialized GenerationService instance.
         """
+        load_project_env()
+        require_service_tool_backend()
+
         template_root = Path("./resources/prompt/generation")
         dataset_store = get_dataset_store()
 
-        server_manager = LlamaServerManager(
-            executable="llama-server",
-            host="127.0.0.1",
-            port=8080,
-            default_ctx_size=32768,
-            extra_args=("--reasoning-budget", "8196"),
-            default_threads=8,
-            default_n_gpu_layers=99,
-            jinja=True,
-            reasoning_format="deepseek",
-            startup_timeout_s=300.0,
-            log_path=Path("llama-server.log"),
-        )
+        registry = cls._create_provider_registry()
 
-        registry = ProviderRegistry(
-            llamacpp_client=LlamaServerClient(
-                server_manager=server_manager,
-                model_override="local",
-                enable_thinking=False,
-                preserve_thinking=False,
-                parse_tool_calls=True,
-                reasoning_format="deepseek",
-                request_timeout=None,
-            ),
-            openai_client=OpenAIClient(),
-            gemini_client=GeminiClient(),
-            mistral_client=MistralClient(),
-        )
+        # Agentic tools: the MCP server (MCP_SERVICE_URL). AGENTIC_TOOL_BACKEND=inprocess is refused here
+        # (services): the in-process tools compare against the target's own diagram (offline CLI only).
+        def tool_provider() -> Any:
+            return tool_provider_from_env("mcp", embedder_factory=get_remote_embedding, allow_inprocess=False)
 
         text_executor = AgenticGenerationExecutor(
             dataset_store=dataset_store,
@@ -120,6 +121,7 @@ class GenerationService:
             ),
             provider_registry=registry,
             few_shot_selector=StaticFewShotSelector(),
+            tool_provider=tool_provider(),
         )
 
         chat_executor = AgenticGenerationExecutor(
@@ -130,26 +132,107 @@ class GenerationService:
             ),
             provider_registry=registry,
             few_shot_selector=StaticFewShotSelector(),
+            tool_provider=tool_provider(),
         )
 
         return cls(
             text_executor=text_executor,
             chat_executor=chat_executor,
-            server_manager=server_manager,
             provider_registry=registry,
         )
 
-    def stream_generate(self, config: ModelConfig) -> Iterator[GenerationStreamEvent]:
+    @staticmethod
+    def _create_provider_registry() -> ProviderRegistry:
+        """Creates the provider registry from the environment.
+
+        Returns:
+            The registry with a client for every configured host.
+        """
+        llamacpp_client: InferenceClient | None = None
+        if os.environ.get(LLAMA_CPP_BASE_URL_VARIABLE):
+            # Only the fallback for configs that leave LlamaCPPParams.enable_thinking unset (legacy
+            # payloads, ICSA = no thinking). CoT requests set it per request (config_mapping, M1).
+            llamacpp_client = LlamaServerClient.from_env(
+                enable_thinking=False,
+                preserve_thinking=False,
+                parse_tool_calls=True,
+                reasoning_format="deepseek",
+                request_timeout=None,
+                stream_tokens=True,  # G13/G14: token deltas, and an abort stops the model
+            )
+        else:
+            logger.warning(
+                "%s is not set: llama.cpp models are unavailable.",
+                LLAMA_CPP_BASE_URL_VARIABLE,
+            )
+
+        return ProviderRegistry(
+            llamacpp_client=llamacpp_client,
+            openai_client=_optional_client(
+                "OpenAI", OpenAIClient, *PROVIDER_KEY_VARIABLES[ModelHost.OPENAI]
+            ),
+            gemini_client=_optional_client(
+                "Gemini", GeminiClient, *PROVIDER_KEY_VARIABLES[ModelHost.GEMINI]
+            ),
+            mistral_client=_optional_client(
+                "Mistral", MistralClient, *PROVIDER_KEY_VARIABLES[ModelHost.MISTRAL]
+            ),
+        )
+
+    def stream_generate(
+        self,
+        config: ModelConfig,
+        options: PromptingOptions | None = None,
+        prepared: PreparedPrompt | None = None,
+    ) -> Iterator[GenerationStreamEvent]:
         """Streams the generation process for a given model configuration.
 
         Args:
             config: The configuration specifying the model and prompt parameters.
+            options: M1 prompting options (free text, RAG, similarity few-shot, CoT layout).
+            prepared: A prompt already built with ``prepare`` (same config and options).
 
         Yields:
             Events representing the progress of the generation.
         """
-        with self._generation_context(config):
-            yield from self._executor(config).stream(config)
+        config = self._with_catalog_defaults(config)
+        executor = self._executor(config)
+        if options is None and prepared is None:
+            yield from executor.stream(config)  # legacy call (ModelConfig-only payloads)
+        else:
+            yield from executor.stream(config, options, prepared)
+
+    def prepare(
+        self,
+        config: ModelConfig,
+        options: PromptingOptions | None = None,
+    ) -> PreparedPrompt:
+        """Selects the examples and builds the prompt without calling the model."""
+        return self._executor(config).prepare_prompt(config, options)
+
+    def prompt_builder(self, config: ModelConfig) -> Any:
+        """The prompt builder used for ``config`` (template paths for the record's hashes)."""
+        return self._executor(config).prompt_builder
+
+    def _with_catalog_defaults(self, config: ModelConfig) -> ModelConfig:
+        """Fills the agentic embedding model from the catalog default when the config has none.
+
+        Args:
+            config: The requested configuration.
+
+        Returns:
+            The configuration to run.
+        """
+        if config.agentic is None or config.agentic.embedding_model:
+            return config
+        try:
+            default = self.catalog().default(ModelRole.EMBEDDING)
+        except Exception as exc:  # noqa: BLE001 - the tools report the missing model themselves
+            logger.warning("Model catalog unavailable: %s", type(exc).__name__)
+            return config
+        if default is None or default.model is None:
+            return config
+        return replace(config, agentic=replace(config.agentic, embedding_model=default.model))
 
     def generate(self, config: ModelConfig) -> GenerationServiceResult:
         """Performs a synchronous generation and returns a combined result.
@@ -229,24 +312,9 @@ class GenerationService:
 
         raise ValueError(f"Unsupported prompt format: {config.prompt_format}")
 
-    def _generation_context(self, config: ModelConfig) -> Any:
-        """Provides a context manager for resource synchronization.
-
-        Args:
-            config: The configuration specifying the model host.
-
-        Returns:
-            A context manager (e.g., a lock or nullcontext).
-        """
-        if config.model_host == ModelHost.LLAMACPP:
-            return self._llamacpp_lock
-
-        return nullcontext()
-
     def close(self) -> None:
-        """Shuts down the server manager and releases resources.
+        """Releases resources. The service owns no server process, so there is nothing to stop.
         """
-        self.server_manager.stop()
 
     @staticmethod
     def _messages_from_sent_prompt(sent_prompt: dict[str, Any]) -> list[dict[str, Any]]:
@@ -264,3 +332,29 @@ class GenerationService:
             raise ValueError("Serialized prompt must contain a 'messages' list.")
 
         return messages
+
+
+def _optional_client(
+    label: str,
+    factory: Callable[[], InferenceClient],
+    *key_variables: str,
+) -> InferenceClient | None:
+    """Creates an API client if one of its key variables is set.
+
+    Args:
+        label: Provider name for the log.
+        factory: Creates the client.
+        *key_variables: Environment variables holding the provider key.
+
+    Returns:
+        The client, or None if no key is configured or the client cannot be created.
+    """
+    if not any(os.environ.get(variable) for variable in key_variables):
+        logger.info("%s models are unavailable: %s is not set.", label, key_variables[0])
+        return None
+
+    try:
+        return factory()
+    except Exception as exc:  # noqa: BLE001 - a broken provider must not stop the service
+        logger.warning("%s client could not be created: %s", label, type(exc).__name__)
+        return None

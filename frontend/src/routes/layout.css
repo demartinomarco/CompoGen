@@ -23,8 +23,8 @@
   --accent: oklch(0.841 0.238 128.85);
   --accent-foreground: oklch(0.405 0.101 131.063);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.93 0.007 106.5);
-  --input: oklch(0.93 0.007 106.5);
+  --border: oklch(0.86 0.008 106.5);
+  --input: oklch(0.86 0.008 106.5);
   --ring: oklch(0.737 0.021 106.9);
   --chart-1: oklch(0.785 0.115 274.713);
   --chart-2: oklch(0.585 0.233 277.117);
@@ -38,7 +38,7 @@
   --sidebar-primary-foreground: oklch(0.986 0.031 120.757);
   --sidebar-accent: oklch(0.966 0.005 106.5);
   --sidebar-accent-foreground: oklch(0.228 0.013 107.4);
-  --sidebar-border: oklch(0.93 0.007 106.5);
+  --sidebar-border: oklch(0.86 0.008 106.5);
   --sidebar-ring: oklch(0.737 0.021 106.9);
 }
 
@@ -58,8 +58,8 @@
   --accent: oklch(0.768 0.233 130.85);
   --accent-foreground: oklch(0.405 0.101 131.063);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
+  --border: oklch(1 0 0 / 18%);
+  --input: oklch(1 0 0 / 24%);
   --ring: oklch(0.58 0.031 107.3);
   --chart-1: oklch(0.785 0.115 274.713);
   --chart-2: oklch(0.585 0.233 277.117);
@@ -72,7 +72,7 @@
   --sidebar-primary-foreground: oklch(0.274 0.072 132.109);
   --sidebar-accent: oklch(0.286 0.016 107.4);
   --sidebar-accent-foreground: oklch(0.988 0.003 106.5);
-  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-border: oklch(1 0 0 / 18%);
   --sidebar-ring: oklch(0.58 0.031 107.3);
 }
 
@@ -129,5 +129,84 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* F20 (audit 2026-12-16): the navbar is sticky (56px, z-40) and page content
+   scrolls under it. Programmatic reveals — keyboard focus, scrollIntoView,
+   find-in-page, anchor jumps — park the target at the very top of the
+   scrollport, hidden behind the header. scroll-padding-top on the root
+   scrollport keeps every such reveal clear of it: 4rem = the 56px navbar
+   plus 8px of air. Inert on the pinned routes (their document does not
+   scroll); the pane scrollers carry no sticky header of their own. */
+html {
+  scroll-padding-top: 4rem;
+}
+
+/* Toasts (C4): neutral popover-colored cards like the rest of the UI — the type
+   is carried by the colored icon (see ui/sonner/sonner.svelte), not the background.
+   The selector outranks sonner's own [data-sonner-toast][data-styled] rule. */
+.cn-toast[data-sonner-toast][data-styled] {
+  box-shadow:
+    0 8px 24px oklch(0 0 0 / 0.12),
+    0 2px 6px oklch(0 0 0 / 0.08);
+}
+
+.dark .cn-toast[data-sonner-toast][data-styled] {
+  box-shadow:
+    0 8px 24px oklch(0 0 0 / 0.5),
+    0 2px 6px oklch(0 0 0 / 0.35);
+}
+
+/* F1 (audit 2026-12-16): toasts sit bottom-right — bottom-center on phones —
+   and must never intercept a click aimed at the workbench beneath them. */
+
+/* The toaster box is click-through; only the toasts themselves take input.
+   :not keeps sonner's own pointer-events rule for dismissed toasts in charge. */
+[data-sonner-toaster] {
+  pointer-events: none;
+}
+
+[data-sonner-toaster] [data-sonner-toast]:not([data-visible="false"]) {
+  pointer-events: auto;
+  max-width: 360px;
+}
+
+/* 24px close target (sonner default is 20px). The class comes from
+   toastOptions.classes.closeButton (ui/sonner/sonner.svelte); four attribute
+   selectors outrank sonner's own [data-styled] rule regardless of the order
+   the two stylesheets load in. */
+[data-sonner-toaster] [data-sonner-toast] [data-close-button].cn-toast-close {
+  width: 24px;
+  height: 24px;
+}
+
+/* Phones (< Tailwind sm): bottom-center. Sonner's own ≤600px rule anchors the
+   toaster at left: 16px with width: 100%, which overhangs the right edge and
+   skews any centering math — replace that geometry with a symmetric box and
+   center the width-capped toast inside it. */
+@media (max-width: 639.98px) {
+  [data-sonner-toaster][data-y-position="bottom"] {
+    left: 16px;
+    right: 16px;
+    width: auto;
+  }
+
+  [data-sonner-toaster][data-y-position="bottom"] [data-sonner-toast] {
+    left: 0;
+    width: min(calc(100vw - 32px), 360px);
+    margin-inline: auto;
+  }
+}
+
+/* G15: Overleaf-style diagonal stripes sweep across the Generate button while
+   the auto-run debounce counts down. The loop is seamless: a 45deg repeating
+   gradient with 20px stops repeats horizontally every 20px * sqrt(2). */
+@keyframes auto-stripes {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 28.28px 0;
   }
 }

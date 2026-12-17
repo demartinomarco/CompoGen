@@ -1,4 +1,4 @@
-{% macro component_guidelines(data=none, agentic=false) %}Each UML component diagram must follow these guidelines:
+{% macro component_guidelines(data=none, agentic=false, tools=none) %}Each UML component diagram must follow these guidelines:
 1. **Scope:** Produce a set of *component to interface* relationships.
 2. **Completeness:** The generated set of components and interfaces must cover all the aspect detailed in the given specification.
 3. **Correctness:** Each component must expose and require the interfaces to adhere with the given specification.
@@ -10,7 +10,7 @@
 9. **Uniqueness:** Ensure that each relationship *must be unique*.
 10. **Naming convention:** Names should be broad and intention-revealing.
 11. **Good practices:** Follow the typical software architectural guidelines, like Client components must never connect directly to Data Storage or Persistence interfaces; all data access must be mediated by backend business/logic components.
-12. **{% if agentic %}Verification Loops (Tool Usage):** You have access to verification and analysis tools. You MUST call these tools to double-check your syntax and semantic validity before giving your final answer. Iterate and correct your work based on tool execution feedback.
+12. **{% if agentic %}{% set tools = tools if tools is not none else ["search_specifications", "search_diagrams", "evaluate_diagram", "list_metrics"] %}{% set search = tools | select("in", ["search_specifications", "search_diagrams"]) | list %}{% set other = tools | reject("in", ["search_specifications", "search_diagrams", "evaluate_diagram", "list_metrics"]) | list %}Tool Usage:** You have access to tools{% if other %}: {% for t in other %}`{{ t }}`{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}. {% if search %}Search tools ({% for t in search %}`{{ t }}`{% if not loop.last %}, {% endif %}{% endfor %}) retrieve similar reference systems and their expert component diagrams from the datasets; use them for inspiration, never copy a reference blindly. {% endif %}{% if "evaluate_diagram" in tools %}The evaluation tool (`evaluate_diagram`) checks a candidate diagram: its syntax, its fit to the specification and structural heuristics{% if "list_metrics" in tools %} (`list_metrics` lists the available metrics){% endif %}. You MUST call the evaluation tool to double-check the syntax and semantic validity of your diagram before giving your final answer.{% else %}You MUST call the tools to double-check the syntax and semantic validity of your diagram before giving your final answer.{% endif %} Iterate and correct your work based on tool execution feedback.
 13. **Final Response {% endif %}Formatting constraints:** {% if agentic %}Once you finish verifying your architecture using the tools and are confident in its correctness, write out your final answer as a standard text response. {% endif %}The diagram must be formatted inside a Markdown fenced code block using triple backticks ("```"). After the opening backticks, the 'plantuml' language tag must be specified. The resulting code should be wrapped like this "```plantuml\n...\n```". {% endmacro %}
 
 {% macro grammar_prompt(grammar) %}{% if grammar  %}
@@ -20,3 +20,25 @@ The PlantUML syntax used to generate the diagrams is based on the following gene
 {{ grammar }}
 ```
 {% endif %}{% endmacro %}
+
+{#- M1 additions: only used inside conditional blocks (cot / examples_in_system). -#}
+{% macro final_diagram_reminder() %}At the end of your reasoning, state explicitly the final diagram within a PlantUML markdown codeblock.{% endmacro %}
+
+{% macro example_systems(examples, heading) %}{% for sample in examples %}## {{ heading }} {{ loop.index }}
+
+### Specifications
+
+{{ sample.specifications }}
+
+### Component diagram
+
+```plantuml
+{{ sample.component }}
+```{% if not loop.last %}
+
+{% endif %}{% endfor %}{% endmacro %}
+
+{% macro examples_block(examples) %}
+The following {% if examples|length > 1 %}are examples{% else %}is an example{% endif %} of *informal specifications* and the corresponding *component diagram{% if examples|length > 1 %}s{% endif %}*:
+
+{{ example_systems(examples, "Example") }}{% endmacro %}

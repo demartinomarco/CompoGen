@@ -1,0 +1,5 @@
+# Tests (FastAPI's TestClient needs httpx).
+pytest~=9.2.0
+httpx~=0.28.1
+# Lint (CI): `ruff check .` from backend/ (lenient config in pyproject.toml).
+ruff~=0.17.6

@@ -7,10 +7,14 @@ instance, supporting both simple text generation and agentic tool-use loops.
 """
 
 import json
+import os
 import re
+import threading
+import time
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any
 
 from openai import OpenAI
 from uml_generator.domains.inference import (
@@ -36,14 +40,28 @@ from uml_generator.inference.clients.agentic_tools import (
     token_usage_from_chat_completion,
 )
 from uml_generator.inference.clients.base import InferenceClient
-from uml_generator.inference.llama_server_process import LlamaServerManager
-from uml_generator.inference.output_selection import SelectedOutput
+from uml_generator.inference.output_selection import SelectedOutput, select_generation_output
 from uml_generator.inference.streaming import (
     collect_generation_stream,
     metadata_event,
     output_event,
     step_event,
 )
+
+# G13: token deltas are coalesced into one `delta` event at most every this many seconds.
+DELTA_FLUSH_SECONDS = 0.1
+
+if TYPE_CHECKING:
+    # Only the replication CLI passes a manager; services use the external mode.
+    from uml_generator.inference.llama_server_process import LlamaServerManager
+
+# Re-exported for existing callers; defined in `uml_generator.env`.
+from uml_generator.env import (  # noqa: E402
+    LLAMA_CPP_API_KEY_VARIABLE,
+    LLAMA_CPP_BASE_URL_VARIABLE,
+    normalize_openai_base_url,
+)
+
 
 
 class LlamaServerClient(InferenceClient):
@@ -70,6 +88,7 @@ class LlamaServerClient(InferenceClient):
         parse_tool_calls: bool = True,
         reasoning_format: str | None = "deepseek",
         server_manager: LlamaServerManager | None = None,
+        stream_tokens: bool = False,
     ) -> None:
         """Initialize the LlamaServerClient.
 
@@ -84,6 +103,10 @@ class LlamaServerClient(InferenceClient):
             parse_tool_calls: Whether to let the server parse tool calls.
             reasoning_format: The format for reasoning (e.g., 'deepseek').
             server_manager: Manager to handle the llama-server process lifecycle.
+            stream_tokens: Stream chat generations token by token in ``stream_generate`` (``delta``
+                events; closing the stream aborts the request, so llama-server stops generating).
+                Off by default: the ICSA runs use ``generate`` and the inherited, blocking
+                ``stream_generate``; the services switch it on.
         """
         self._base_url = base_url.rstrip("/")
         self._active_base_url = self._base_url
@@ -99,6 +122,54 @@ class LlamaServerClient(InferenceClient):
         self._preserve_thinking = preserve_thinking
         self._parse_tool_calls = parse_tool_calls
         self._reasoning_format = reasoning_format
+        self._stream_tokens = stream_tokens
+        # Per thread: the services share one client across concurrent requests.
+        self._local = threading.local()
+
+    @classmethod
+    def from_env(
+        cls,
+        *,
+        base_url: str | None = None,
+        api_key: str | None = None,
+        **kwargs: Any,
+    ) -> LlamaServerClient:
+        """Creates a client in external mode for the configured llama.cpp endpoint.
+
+        The endpoint is a llama-server or a llama-swap proxy. The real model name of each
+        config is sent in the `model` field, which llama-swap uses to route the request.
+        No local server process is started.
+
+        Args:
+            base_url: The endpoint URL; defaults to `LLAMA_CPP_BASE_URL`.
+            api_key: The bearer token; defaults to `LLAMA_CPP_API_KEY`.
+            **kwargs: Further constructor arguments (timeouts, thinking defaults, ...).
+
+        Returns:
+            A LlamaServerClient without a server manager.
+
+        Raises:
+            ValueError: If no endpoint URL is configured.
+        """
+        base_url = base_url or os.environ.get(LLAMA_CPP_BASE_URL_VARIABLE)
+        if not base_url:
+            raise ValueError(
+                f"{LLAMA_CPP_BASE_URL_VARIABLE} is not set: no llama.cpp endpoint configured."
+            )
+        api_key = api_key or os.environ.get(LLAMA_CPP_API_KEY_VARIABLE) or "local-not-needed"
+
+        if kwargs.get("server_manager") is not None:
+            raise ValueError("LlamaServerClient.from_env creates an external-mode client.")
+
+        return cls(
+            base_url=normalize_openai_base_url(base_url),
+            api_key=api_key,
+            **kwargs,
+        )
+
+    def generation_info(self) -> dict[str, Any] | None:
+        """Details of the endpoint and the model that served this thread's last generation."""
+        return getattr(self._local, "generation_info", None)
 
     def generate(self, config: ModelConfig, request: PromptRequest) -> GenerationResult:
         """Generate a response from the model.
@@ -111,6 +182,10 @@ class LlamaServerClient(InferenceClient):
             The result of the generation including text, thoughts, and metadata.
         """
         client = self._client_for_config(config)
+
+        if request.messages is None and request.prompt_text is not None:
+            return self._generate_text_completion(client, config, request.prompt_text)
+
         messages = self._messages_from_request(request)
 
         response = client.chat.completions.create(
@@ -118,10 +193,10 @@ class LlamaServerClient(InferenceClient):
             messages=messages,
             **self._generation_kwargs(config),
         )
+        self._record_generation_info(config, response, endpoint="chat/completions")
 
         choice = response.choices[0]
         message = choice.message
-
 
         return GenerationResult(
             text=self._assistant_output_text(message),
@@ -132,6 +207,187 @@ class LlamaServerClient(InferenceClient):
                 raw_finish_reason=choice.finish_reason,
             ),
         )
+
+    def stream_generate(
+        self,
+        config: ModelConfig,
+        request: PromptRequest,
+    ) -> Iterator[GenerationStreamEvent]:
+        """Streams a chat generation token by token (G13) when ``stream_tokens`` is on.
+
+        Yields ``delta`` events (``{"channel": "thinking" | "output", "content": str}``, coalesced)
+        while the model generates, then exactly what the blocking implementation yields: the
+        thinking events, the final ``output`` and ``metadata``. Closing the generator early closes
+        the HTTP response, which makes llama-server stop the generation (G14). Text completions
+        and ``stream_tokens=False`` use the blocking path.
+        """
+        if not self._stream_tokens or request.messages is None:
+            yield from super().stream_generate(config, request)
+            return
+
+        client = self._client_for_config(config)
+        response = yield from self._chat_turn(client, config, self._messages_from_request(request))
+        info = self._record_generation_info(config, response, endpoint="chat/completions")
+        choice = response.choices[0]
+        message = choice.message
+        metadata = GenerationMetadata(
+            stop_reason=normalize_chat_finish_reason(choice.finish_reason),
+            token_usage=token_usage_from_chat_completion(response),
+            raw_finish_reason=choice.finish_reason,
+        )
+        for thought in self._extract_thinking(message):
+            yield GenerationStreamEvent(type="thinking", data={"content": thought})
+        selected = select_generation_output(
+            final_text=self._assistant_output_text(message), stop_reason=metadata.stop_reason,
+        )
+        yield output_event(selected, result=True)
+        yield metadata_event(metadata, generation_info=info)
+
+    def _chat_turn(
+        self,
+        client: OpenAI,
+        config: ModelConfig,
+        messages: list[dict[str, Any]],
+        **extra: Any,
+    ) -> Iterator[GenerationStreamEvent]:
+        """One chat completion; returns (via ``yield from``) a response-shaped object.
+
+        Blocking unless ``stream_tokens`` is on: then the completion is streamed, coalesced ``delta``
+        events are yielded on the way, and the response is rebuilt from the chunks (content,
+        reasoning, tool calls assembled from their fragments, finish reason, usage, served model).
+        Closing the generator closes the HTTP response, so llama-server stops generating (G14).
+        """
+        if not self._stream_tokens:
+            return client.chat.completions.create(
+                model=self._model_name(config),
+                messages=messages,
+                **extra,
+                **self._generation_kwargs(config),
+            )
+
+        stream = client.chat.completions.create(
+            model=self._model_name(config),
+            messages=messages,
+            stream=True,
+            stream_options={"include_usage": True},
+            **extra,
+            **self._generation_kwargs(config),
+        )
+        content: list[str] = []
+        reasoning: list[str] = []
+        calls: dict[int, dict[str, Any]] = {}
+        pending: dict[str, list[str]] = {"thinking": [], "output": []}
+        finish_reason: str | None = None
+        usage: Any = None
+        model: str | None = None
+        fingerprint: str | None = None
+        last_flush = time.monotonic()
+
+        def flush() -> Iterator[GenerationStreamEvent]:
+            for channel, parts in pending.items():
+                if parts:
+                    yield GenerationStreamEvent(type="delta", data={"channel": channel, "content": "".join(parts)})
+                    parts.clear()
+
+        try:
+            for chunk in stream:
+                model = getattr(chunk, "model", None) or model
+                fingerprint = getattr(chunk, "system_fingerprint", None) or fingerprint
+                if getattr(chunk, "usage", None) is not None:
+                    usage = chunk.usage
+                for choice in getattr(chunk, "choices", None) or []:
+                    delta = choice.delta
+                    thought = _delta_reasoning(delta)
+                    if thought:
+                        reasoning.append(thought)
+                        pending["thinking"].append(thought)
+                    text = getattr(delta, "content", None)
+                    if text:
+                        content.append(text)
+                        pending["output"].append(text)
+                    for fragment in getattr(delta, "tool_calls", None) or []:
+                        _merge_tool_call_fragment(calls, fragment)
+                    if choice.finish_reason:
+                        finish_reason = choice.finish_reason
+                now = time.monotonic()
+                if now - last_flush >= DELTA_FLUSH_SECONDS:
+                    last_flush = now
+                    yield from flush()
+            yield from flush()
+        finally:
+            stream.close()  # also on GeneratorExit: drops the connection, llama-server aborts (G14)
+
+        tool_calls = [
+            SimpleNamespace(
+                id=call["id"], type="function",
+                function=SimpleNamespace(name=call["name"], arguments=call["arguments"]),
+            )
+            for _, call in sorted(calls.items())
+        ]
+        message = SimpleNamespace(
+            content="".join(content), reasoning_content="".join(reasoning) or None,
+            tool_calls=tool_calls or None, model_extra={},
+        )
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=message, finish_reason=finish_reason)],
+            usage=usage, model=model, system_fingerprint=fingerprint,
+        )
+
+    def _generate_text_completion(
+        self,
+        client: OpenAI,
+        config: ModelConfig,
+        prompt_text: str,
+    ) -> GenerationResult:
+        """Runs a raw text completion (`/v1/completions`), without any chat template.
+
+        Text prompts are meant for pre-trained models, so they are sent as they are; the GBNF
+        grammar (GCD) goes in the request's `grammar` field, as on the chat path.
+
+        Args:
+            client: The OpenAI client of the endpoint.
+            config: The model configuration.
+            prompt_text: The rendered completion prompt.
+
+        Returns:
+            The generation result.
+        """
+        response = client.completions.create(
+            model=self._model_name(config),
+            prompt=prompt_text,
+            **self._generation_kwargs(config, chat=False),
+        )
+        self._record_generation_info(config, response, endpoint="completions")
+
+        choice = response.choices[0]
+
+        return GenerationResult(
+            text=choice.text or "",
+            metadata=GenerationMetadata(
+                stop_reason=normalize_chat_finish_reason(choice.finish_reason),
+                token_usage=token_usage_from_chat_completion(response),
+                raw_finish_reason=choice.finish_reason,
+            ),
+        )
+
+    def _record_generation_info(
+        self,
+        config: ModelConfig,
+        response: Any,
+        *,
+        endpoint: str,
+    ) -> dict[str, Any]:
+        """Stores what served the last request, for the run records (`generation_info`)."""
+        info = {
+            "backend": "llama-server",
+            "base_url": self._active_base_url,
+            "endpoint": endpoint,
+            "requested_model": self._model_name(config),
+            "served_model": getattr(response, "model", None),
+            "system_fingerprint": getattr(response, "system_fingerprint", None),
+        }
+        self._local.generation_info = info
+        return info
 
     def generate_with_tools(
         self,
@@ -211,13 +467,14 @@ class LlamaServerClient(InferenceClient):
         last_chance_without_tools = False
 
         while True:
-            response = client.chat.completions.create(
-                model=self._model_name(config),
-                messages=messages,
+            # Streams the turn (`delta` events, abort on close) when stream_tokens is on; otherwise the
+            # same blocking call as before (ICSA agentic runs).
+            response = yield from self._chat_turn(
+                client, config, messages,
                 tools=[] if last_chance_without_tools else tool_defs,
                 tool_choice="none" if last_chance_without_tools else "auto",
-                **self._generation_kwargs(config),
             )
+            info = self._record_generation_info(config, response, endpoint="chat/completions")
 
             choice = response.choices[0]
             message = choice.message
@@ -251,7 +508,7 @@ class LlamaServerClient(InferenceClient):
                     result=True,
                     duration=output.duration,
                 )
-                yield metadata_event(output.metadata)
+                yield metadata_event(output.metadata, generation_info=info)
                 return
 
             output_step = state.record_output(output_text)
@@ -287,7 +544,7 @@ class LlamaServerClient(InferenceClient):
                     result=True,
                     duration=output.duration,
                 )
-                yield metadata_event(output.metadata)
+                yield metadata_event(output.metadata, generation_info=info)
                 return
 
             messages.append(
@@ -484,20 +741,27 @@ class LlamaServerClient(InferenceClient):
 
         raise ValueError("Invalid PromptRequest.")
 
-    def _generation_kwargs(self, config: ModelConfig) -> dict[str, Any]:
+    def _generation_kwargs(
+        self,
+        config: ModelConfig,
+        *,
+        chat: bool = True,
+    ) -> dict[str, Any]:
         """Build generation arguments based on the model configuration.
 
         Args:
             config: The model configuration.
+            chat: Whether the arguments are for a chat completion (True) or a text
+                completion (False).
 
         Returns:
-            A dictionary of keyword arguments for the chat completion call.
+            A dictionary of keyword arguments for the completion call.
         """
         params = config.llamacpp
 
         kwargs: dict[str, Any] = {
             "temperature": 0.0,
-            "extra_body": self._extra_body(params),
+            "extra_body": self._extra_body(params, chat=chat),
         }
 
         if params is not None:
@@ -512,11 +776,20 @@ class LlamaServerClient(InferenceClient):
 
         return kwargs
 
-    def _extra_body(self, params: LlamaCPPParams | None) -> dict[str, Any]:
+    def _extra_body(
+        self,
+        params: LlamaCPPParams | None,
+        *,
+        chat: bool = True,
+    ) -> dict[str, Any]:
         """Construct the extra_body parameter for llama-server.
+
+        The sampling fields and the GBNF `grammar` are sent on both paths. The chat-template
+        fields (thinking, tool-call parsing, reasoning format) only on the chat path.
 
         Args:
             params: Optional LlamaCPP parameters.
+            chat: Whether the body is for a chat completion.
 
         Returns:
             A dictionary containing server-specific parameters.
@@ -547,16 +820,17 @@ class LlamaServerClient(InferenceClient):
                 or self._reasoning_format
             )
 
-        extra_body: dict[str, Any] = {
-            "parse_tool_calls": parse_tool_calls,
-            "chat_template_kwargs": {
+        extra_body: dict[str, Any] = {}
+
+        if chat:
+            extra_body["parse_tool_calls"] = parse_tool_calls
+            extra_body["chat_template_kwargs"] = {
                 "enable_thinking": enable_thinking,
                 "preserve_thinking": preserve_thinking,
-            },
-        }
+            }
 
-        if reasoning_format is not None:
-            extra_body["reasoning_format"] = reasoning_format
+            if reasoning_format is not None:
+                extra_body["reasoning_format"] = reasoning_format
 
         if params is not None:
             if params.top_k is not None:
@@ -603,3 +877,31 @@ class LlamaServerClient(InferenceClient):
                 "arguments": tool_call.function.arguments,
             },
         }
+
+
+def _delta_reasoning(delta: Any) -> str | None:
+    """Reasoning text of a streamed chat delta (llama-server: ``reasoning_content``)."""
+    value = getattr(delta, "reasoning_content", None)
+    if value:
+        return str(value)
+    extra = getattr(delta, "model_extra", None) or {}
+    for key in ("reasoning_content", "reasoning", "thinking"):
+        if extra.get(key):
+            return str(extra[key])
+    return None
+
+
+def _merge_tool_call_fragment(calls: dict[int, dict[str, Any]], fragment: Any) -> None:
+    """Accumulates one streamed tool-call fragment (OpenAI format: keyed by ``index``; the id and name
+    arrive once, the JSON arguments in pieces)."""
+    index = getattr(fragment, "index", None)
+    index = len(calls) if index is None else index
+    call = calls.setdefault(index, {"id": None, "name": "", "arguments": ""})
+    if getattr(fragment, "id", None):
+        call["id"] = fragment.id
+    function = getattr(fragment, "function", None)
+    if function is not None:
+        if getattr(function, "name", None):
+            call["name"] += function.name
+        if getattr(function, "arguments", None):
+            call["arguments"] += function.arguments

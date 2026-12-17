@@ -1,0 +1,60 @@
+# llama-swap configuration of the bundled `llm` container (compose profile `local-llm`, PLAN §3.2).
+#
+# Model ids (the keys under `models`) are what clients send in the `model` field; they must match the
+# catalog overlay (backend/src/uml_generator/data/models.json) and the defaults DEFAULT_GENERATION_MODEL /
+# DEFAULT_JUDGE_MODEL (qwen3.5-9b) and DEFAULT_EMBEDDING_MODEL (embeddinggemma-2) of PLAN §3.6.
+#
+# ${env.*} values come from the container environment; Docker/llm/entrypoint.sh sets the defaults.
+# To serve more models, copy this file, add entries (one llama-server command each) and point
+# LLM_CONFIG at the copy (mount it into the container, see Docker/README.md).
+
+healthCheckTimeout: 600
+logLevel: info
+# Keep models loaded until another request needs the memory.
+globalTTL: 0
+
+# Requests to the inference endpoints need `Authorization: Bearer $LLAMA_CPP_API_KEY`.
+apiKeys:
+  - "${env.LLAMA_CPP_API_KEY}"
+
+macros:
+  "llama-server": >-
+    /app/llama-server
+    --host 127.0.0.1
+    --port ${PORT}
+    --api-key ${env.LLAMA_CPP_API_KEY}
+    --n-gpu-layers ${env.LLM_GPU_LAYERS}
+    --threads ${env.LLM_THREADS}
+
+models:
+  # Generation and LLM judge: thinking (CoT), tools (agentic) and GBNF grammars (request `grammar`).
+  "qwen3.5-9b":
+    name: "Qwen3.5 9B"
+    cmd: |
+      ${llama-server}
+      --model ${env.LLM_MODELS_DIR}/${env.LLM_CHAT_MODEL_FILE}
+      --ctx-size ${env.LLM_CHAT_CTX_SIZE}
+      --jinja
+      --reasoning-format deepseek
+
+  # Embeddings (/v1/embeddings) for the embedding metrics, graph-similarity node matching and search.
+  "embeddinggemma-2":
+    name: "EmbeddingGemma"
+    cmd: |
+      ${llama-server}
+      --model ${env.LLM_MODELS_DIR}/${env.LLM_EMBEDDING_MODEL_FILE}
+      --ctx-size ${env.LLM_EMBEDDING_CTX_SIZE}
+      --embeddings
+
+routing:
+  router:
+    use: group
+    settings:
+      groups:
+        # The chat model and the embedding model stay loaded together (no swapping between them).
+        "compogen":
+          swap: false
+          exclusive: false
+          members:
+            - "qwen3.5-9b"
+            - "embeddinggemma-2"

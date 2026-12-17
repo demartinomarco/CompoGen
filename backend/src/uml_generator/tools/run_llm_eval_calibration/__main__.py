@@ -6,4 +6,11 @@ for specific model hosts, specifically focusing on llama.cpp in the current conf
 from uml_generator.domains.models import ModelHost
 from uml_generator.presets.evaluation.llm_calibration import run_llm_calibrations
 
-run_llm_calibrations([ModelHost.LLAMACPP])
+
+def main() -> None:
+    """Runs the tool."""
+    run_llm_calibrations([ModelHost.LLAMACPP])
+
+
+if __name__ == "__main__":
+    main()
