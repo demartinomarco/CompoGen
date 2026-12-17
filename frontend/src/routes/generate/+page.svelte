@@ -8,6 +8,7 @@
   import * as Alert from "$lib/components/ui/alert/index.js";
   import * as Tooltip from "$lib/components/ui/tooltip/index.js";
   import * as DropdownMenu from "$lib/components/ui/dropdown-menu/index.js";
+  import * as Dialog from "$lib/components/ui/dialog/index.js";
   import ConfigPanel from "$lib/components/config/ConfigPanel.svelte";
   import GenerationConfigForm from "$lib/components/config/GenerationConfigForm.svelte";
   import DiagramViewer from "$lib/components/diagram/DiagramViewer.svelte";
@@ -146,6 +147,10 @@
 
   /** C26: one-click escape back to a pristine page. Shared by the toolbar
    * button and the mobile overflow sheet (F6). */
+  // F13: Clear all is destructive and one click from the run controls; the
+  // wipe goes through a confirm dialog instead of firing immediately.
+  let clearConfirm = $state(false);
+
   function clearAll() {
     generateState.clearAll();
     // The data page's `?from=` marker describes a handoff the clear just
@@ -207,83 +212,92 @@
     >
       <h1 class="mr-2 text-base font-semibold">Generate</h1>
       <div class="order-2 ml-auto flex items-center gap-2 lg:order-3">
-        <!-- C26: one-click escape back to a pristine page. Left end of the
-             action cluster, ahead of the Auto switch and the Generate CTA, so
-             a mis-click does not land on the run controls. The label follows
-             the toolbar's width like the DemoPicker's (R2-b); below the
-             breakpoint the button is icon-only and the aria-label carries it. -->
+        <!-- F13: Clear all leaves the run cluster — a divider separates it
+             from the run controls, its label stays visible on desktop, and
+             the wipe goes through a confirm dialog, not one click. -->
         <Button
           variant="ghost"
-          aria-label="Clear all"
-          class="max-sm:hidden"
-          onclick={clearAll}
+          class="gap-1 max-sm:hidden"
+          onclick={() => (clearConfirm = true)}
         >
-          <EraserIcon class="size-4" />
-          <span class="hidden @4xl/toolbar:inline">Clear all</span>
+          <EraserIcon class="size-4" /> Clear all
         </Button>
-        <div class="flex items-center gap-1.5">
-          <Switch
-            id="auto-generate"
-            bind:checked={generateState.autoGenerate}
-            size="sm"
-          />
-          <Tooltip.Root>
-            <Tooltip.Trigger>
-              {#snippet child({ props })}
-                <Label {...props} for="auto-generate" class="text-xs"
-                  >Auto run</Label
-                >
-              {/snippet}
-            </Tooltip.Trigger>
-            <Tooltip.Content
-              >Auto run: starts the generation ≈2.5 s after you stop typing
-              (needs at least 40 characters).</Tooltip.Content
-            >
-          </Tooltip.Root>
+        <div class="mx-0.5 flex h-6 items-center max-sm:hidden">
+          <Separator orientation="vertical" />
         </div>
-        {#if generateState.running}
-          <Button
-            variant="secondary"
-            class="max-sm:h-11"
-            onclick={() => generateState.stop()}
-          >
-            <SquareIcon class="size-4" /> Stop
-          </Button>
-        {:else}
-          <!-- G15: while the auto-run debounce counts down the Generate
-               button carries Overleaf-style diagonal stripes sweeping across
-               it (keyframes in layout.css); the moment the run fires the
-               button switches to Stop and the stripes end.
-               The tooltip trigger sits on a span wrapper: a disabled button
-               swallows pointer events, so it could never carry the trigger
-               itself; the wrapper receives them and passes them through. -->
-          <Tooltip.Root>
-            <Tooltip.Trigger>
-              {#snippet child({ props })}
-                <span {...props} class="inline-flex">
-                  <Button
-                    disabled={!canGenerate}
-                    class={`max-sm:h-11 ${
-                      generateState.autoPending && canGenerate
-                        ? "bg-[repeating-linear-gradient(45deg,rgb(255_255_255/0.18)_0_10px,transparent_10px_20px)] animate-[auto-stripes_0.9s_linear_infinite] motion-reduce:animate-none"
-                        : ""
-                    }`}
-                    onclick={() => generateState.generate()}
+        <!-- F13: the run cluster — Auto run modifies running, so it sits
+             beside the CTA instead of floating between Clear all and
+             Generate; the divider and the proximity do the grouping (no box:
+             a card around the cluster reads as cards-in-cards against the
+             toolbar's own border). -->
+        <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1.5">
+            <Switch
+              id="auto-generate"
+              bind:checked={generateState.autoGenerate}
+              size="sm"
+            />
+            <Tooltip.Root>
+              <Tooltip.Trigger>
+                {#snippet child({ props })}
+                  <Label {...props} for="auto-generate" class="text-xs"
+                    >Auto run</Label
                   >
-                    <SparklesIcon class="size-4" /> Generate
-                  </Button>
-                </span>
-              {/snippet}
-            </Tooltip.Trigger>
-            {#if examplesEmpty}
-              <Tooltip.Content>
-                At least one dataset must stay selected.
-              </Tooltip.Content>
-            {:else if missingReferenceMsg}
-              <Tooltip.Content>{missingReferenceMsg}</Tooltip.Content>
-            {/if}
-          </Tooltip.Root>
-        {/if}
+                {/snippet}
+              </Tooltip.Trigger>
+              <Tooltip.Content
+                >Auto run: starts the generation ≈2.5 s after you stop typing
+                (needs at least 40 characters).</Tooltip.Content
+              >
+            </Tooltip.Root>
+          </div>
+          {#if generateState.running}
+            <Button
+              variant="secondary"
+              class="max-sm:h-11"
+              onclick={() => generateState.stop()}
+            >
+              <SquareIcon class="size-4" /> Stop
+            </Button>
+          {:else}
+            <!-- G15: while the auto-run debounce counts down the Generate
+                 button carries Overleaf-style diagonal stripes sweeping across
+                 it (keyframes in layout.css); the moment the run fires the
+                 button switches to Stop and the stripes end.
+                 The tooltip trigger sits on a span wrapper: a disabled button
+                 swallows pointer events, so it could never carry the trigger
+                 itself; the wrapper receives them and passes them through. -->
+            <Tooltip.Root>
+              <Tooltip.Trigger>
+                {#snippet child({ props })}
+                  <span {...props} class="inline-flex">
+                    <Button
+                      disabled={!canGenerate}
+                      class={`max-sm:h-11 ${
+                        generateState.autoPending && canGenerate
+                          ? "bg-[repeating-linear-gradient(45deg,rgb(255_255_255/0.18)_0_10px,transparent_10px_20px)] animate-[auto-stripes_0.9s_linear_infinite] motion-reduce:animate-none"
+                          : ""
+                      }`}
+                      onclick={() => generateState.generate()}
+                    >
+                      <SparklesIcon class="size-4" /> Generate
+                    </Button>
+                  </span>
+                {/snippet}
+              </Tooltip.Trigger>
+              {#if examplesEmpty}
+                <Tooltip.Content>
+                  At least one dataset must stay selected.
+                </Tooltip.Content>
+              {:else if missingReferenceMsg}
+                <Tooltip.Content>{missingReferenceMsg}</Tooltip.Content>
+              {/if}
+            </Tooltip.Root>
+          {/if}
+        </div>
+        <div class="mx-0.5 flex h-6 items-center max-sm:hidden">
+          <Separator orientation="vertical" />
+        </div>
         <Button
           size="icon"
           variant={generateState.panelOpen ? "secondary" : "ghost"}
@@ -312,7 +326,10 @@
             {/snippet}
           </DropdownMenu.Trigger>
           <DropdownMenu.Content align="end" class="w-48">
-            <DropdownMenu.Item class="text-destructive" onclick={clearAll}>
+            <DropdownMenu.Item
+              class="text-destructive"
+              onclick={() => (clearConfirm = true)}
+            >
               <EraserIcon class="size-4" /> Clear all
             </DropdownMenu.Item>
             <DropdownMenu.Item
@@ -335,6 +352,9 @@
       <div
         class="order-4 flex min-w-0 flex-1 items-center gap-2 lg:order-2 max-sm:flex-col max-sm:items-stretch"
       >
+        <!-- F13: the two loading concepts stay distinct: the example picker
+             (dataset scope + shuffle) as one unit, and the exact-item
+             combobox behind the separator, introduced by its own field. -->
         <DemoPicker
           datasets={data.datasets}
           onpick={(item) => generateState.pickDemo(item)}
@@ -677,6 +697,35 @@
     {/snippet}
   </ConfigPanel>
 </div>
+
+<!-- F13: the destructive one-click wipe now interrupts: confirm, then clear. -->
+<Dialog.Root
+  open={clearConfirm}
+  onOpenChange={(o) => !o && (clearConfirm = false)}
+>
+  <Dialog.Content class="sm:max-w-sm">
+    <Dialog.Header>
+      <Dialog.Title>Clear the workbench?</Dialog.Title>
+      <Dialog.Description>
+        Removes the specification, the settings and the output. This cannot be
+        undone.
+      </Dialog.Description>
+    </Dialog.Header>
+    <div class="flex justify-end gap-2">
+      <Button variant="outline" size="sm" onclick={() => (clearConfirm = false)}
+        >Cancel</Button
+      >
+      <Button
+        variant="destructive"
+        size="sm"
+        onclick={() => {
+          clearConfirm = false;
+          clearAll();
+        }}>Clear all</Button
+      >
+    </div>
+  </Dialog.Content>
+</Dialog.Root>
 
 <SaveDialog
   bind:open={generateState.saveOpen}

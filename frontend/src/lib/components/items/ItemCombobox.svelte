@@ -151,7 +151,7 @@
       <Combobox.Input
         bind:ref={inputRef}
         class="border-input placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 dark:bg-input/30 h-8 w-full rounded-lg border bg-transparent pr-7 pl-2.5 text-sm outline-none transition-colors focus-visible:ring-3 max-sm:h-11"
-        placeholder="Dataset items…"
+        placeholder="Or pick an item…"
         aria-label="Search the dataset items"
         onclick={() => (open = true)}
         oninput={(e) => {
