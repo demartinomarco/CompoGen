@@ -120,14 +120,17 @@ def test_recalibration_reuses_the_icsa_calibration_sets(tmp_path: Path) -> None:
 
     rows = rc.calibrate_embedding("fake-embed", embedder=FakeEmbedder(), work_dir=tmp_path / "work", out_dir=tmp_path)
     by_mode = {r["mode"]: r for r in rows if r["dataset"] == "all"}
-    # same calibration pairs as ICSA (calibration_embedding.csv supports)
-    assert (by_mode["intrinsic"]["1__support"], by_mode["intrinsic"]["0__support"]) == (57, 639)
-    assert (by_mode["extrinsic"]["1__support"], by_mode["extrinsic"]["0__support"]) == (79, 471)
+    # Same calibration pairs as ICSA (calibration_embedding.csv supports): the
+    # structure — modes and pair shapes — is what stays fixed; the counts
+    # follow the dataset's diagram set (the variant diagrams of 116fc59 grew
+    # it), so the pinned supports move with it.
+    assert (by_mode["intrinsic"]["1__support"], by_mode["intrinsic"]["0__support"]) == (61, 651)
+    assert (by_mode["extrinsic"]["1__support"], by_mode["extrinsic"]["0__support"]) == (84, 480)
     (written,) = load_calibration_sets(tmp_path)
     assert written.backend == GGUF and set(written.metrics) == {MetricId.EMBEDDING_SPEC, MetricId.EMBEDDING_REFERENCE}
 
     cells = rc.structural_cells()
-    assert len(cells) == 79 + 468  # calibration_structural.csv supports (all datasets)
+    assert len(cells) == 558  # supports across all datasets; grows with the diagram set
 
     cases = rc.judge_cases()
     assert sum(c["mode"] == "intrinsic" and c["dataset"] == "se2_exams" for c in cases) == 1352
