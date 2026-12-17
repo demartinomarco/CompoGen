@@ -3,20 +3,20 @@
 The whole stack is described by [`compose.yaml`](../compose.yaml) at the repository root. This directory
 holds one folder per component with its `Dockerfile` (and config files), plus compose override files.
 
-| Service | Image | Role | Reachable at |
-|---|---|---|---|
-| `web` | `Docker/web` (SvelteKit, adapter-node) | UI + BFF | **published**: `http://localhost:${WEB_PORT:-3000}` |
-| `api` | `Docker/api` | gateway: auth, persistence, rate limits, routing | `http://api:8000` |
-| `generation` | `Docker/generation` | prompting, direct / agentic generation | `http://generation:8000` |
-| `evaluation` | `Docker/evaluation` | metrics, heuristics, calibration registry | `http://evaluation:8000` |
-| `search` | `Docker/search` | Elasticsearch-backed search | `http://search:8000` |
-| `mcp` | `Docker/mcp` | MCP tools for agents | `http://mcp:8000` |
-| `plantuml` | `plantuml/plantuml-server:jetty` | PNG/SVG rendering | `http://plantuml:8080` |
-| `postgres` | `postgres:16-alpine` | relational data | `postgres:5432` |
-| `elasticsearch` | `elasticsearch:8.19.x` (single node) | BM25 + kNN indices | `http://elasticsearch:9200` |
-| `redis` | `redis:7-alpine` | rate-limit counters, caches | `redis:6379` |
-| `llm` (profile `local-llm`) | `Docker/llm` (llama-swap + llama-server) | optional bundled LLM endpoint | `http://llm:8080/v1` |
-| `init-db`, `init-search` | api / search images | one-shot init jobs (`init-search`: optional profile `prebuild-index`) | — |
+| Service                     | Image                                    | Role                                                                  | Reachable at                                        |
+| --------------------------- | ---------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------- |
+| `web`                       | `Docker/web` (SvelteKit, adapter-node)   | UI + BFF                                                              | **published**: `http://localhost:${WEB_PORT:-3000}` |
+| `api`                       | `Docker/api`                             | gateway: auth, persistence, rate limits, routing                      | `http://api:8000`                                   |
+| `generation`                | `Docker/generation`                      | prompting, direct / agentic generation                                | `http://generation:8000`                            |
+| `evaluation`                | `Docker/evaluation`                      | metrics, heuristics, calibration registry                             | `http://evaluation:8000`                            |
+| `search`                    | `Docker/search`                          | Elasticsearch-backed search                                           | `http://search:8000`                                |
+| `mcp`                       | `Docker/mcp`                             | MCP tools for agents                                                  | `http://mcp:8000`                                   |
+| `plantuml`                  | `plantuml/plantuml-server:jetty`         | PNG/SVG rendering                                                     | `http://plantuml:8080`                              |
+| `postgres`                  | `postgres:16-alpine`                     | relational data                                                       | `postgres:5432`                                     |
+| `elasticsearch`             | `elasticsearch:8.19.x` (single node)     | BM25 + kNN indices                                                    | `http://elasticsearch:9200`                         |
+| `redis`                     | `redis:7-alpine`                         | rate-limit counters, caches                                           | `redis:6379`                                        |
+| `llm` (profile `local-llm`) | `Docker/llm` (llama-swap + llama-server) | optional bundled LLM endpoint                                         | `http://llm:8080/v1`                                |
+| `init-db`, `init-search`    | api / search images                      | one-shot init jobs (`init-search`: optional profile `prebuild-index`) | —                                                   |
 
 Every Python service has `GET /health`, which the image healthcheck calls. Only `web` is published
 (on `127.0.0.1` by default); everything else is reachable only on the compose networks:
@@ -51,27 +51,27 @@ A [`Makefile`](../Makefile) wraps the common commands: `make up`, `make up-local
 Compose reads the root `.env` (variable interpolation); see [`.env.example`](../.env.example) for the
 documented list. What matters for Docker:
 
-| Variable | Purpose |
-|---|---|
-| `LLAMA_CPP_BASE_URL`, `LLAMA_CPP_API_KEY` | llama.cpp endpoint (llama-swap / llama-server) and its bearer token |
-| `OPENAI_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY` | API models; providers without a key are hidden |
-| `DEFAULT_{GENERATION,JUDGE,EMBEDDING}_MODEL`, `COMPOGEN_MODEL*` | model catalog (PLAN §3.6) |
-| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | database; `DATABASE_URL` is derived from them in compose |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ALLOW_REGISTRATION`, `SESSION_*`, `RATE_LIMIT_*`, `GATEWAY_AUTO_MIGRATE`, `*_TIMEOUT_SECONDS`, `MAX_REQUEST_BYTES` | gateway (M5); set only on `api` and `init-db` (`x-gateway-env`). A placeholder `ADMIN_PASSWORD` (e.g. `change-me`) is refused (no admin is created) and a placeholder `SESSION_SECRET` is logged as a warning: set real values |
-| `SEARCH_INDEX_PREFIX`, `SEARCH_EMBEDDING_MODEL`, `SEARCH_AUTO_INDEX`, `SEARCH_INDEX_RETRY_SECONDS`, `SEARCH_STRUCTURAL_*` | search (M2); set on `search` and `init-search` (`x-search-env`). Compose always uses the Elasticsearch backend |
-| `FORWARDED_ALLOW_IPS` | proxies whose `X-Forwarded-For` the api trusts (uvicorn proxy headers are on; compose default `*`, the api isn't published) |
-| `RETRIEVAL_EMBEDDING_MODEL`, `GENERATION_SEARCH_SERVICE_URL` | generation (M1): retrieval embedding model; an empty `GENERATION_SEARCH_SERVICE_URL` switches generation to in-process retrieval |
-| `AGENTIC_TOOL_BACKEND` | generation (M4): agentic tools through the `mcp` service (`mcp`, the only accepted value). `inprocess` is **refused**: the service fails at startup, because the in-process tools compare against the target's own diagram (not leak-safe; offline CLI runs only) |
-| `MCP_EVALUATION_TIMEOUT_SECONDS`, `MCP_ALLOWED_HOSTS` | mcp (M4): time budget of one `evaluate_diagram` call (default 180 s); optional `host:port` allow-list that turns on DNS-rebinding protection (off by default: internal network only) |
-| `COMPOGEN_AUTO_CALIBRATION`, `COMPOGEN_AUTO_CALIBRATION_INTERVAL_SECONDS`, `COMPOGEN_AUTO_CALIBRATION_CONCURRENCY`, `COMPOGEN_MODEL_IDENTITY_UPSTREAM` | evaluation (M3): automatic recalibration (default on, check every 600 s, 4 concurrent judge / graph calls); compose sets `COMPOGEN_CALIBRATION_DIR=/data/calibrations`. The served model identity (file, quantization) is read through llama-swap's `/upstream/<model>/` routes (`0` = off) |
-| `COMPOGEN_CODE_VERSION` | code version baked into the Python images (build arg; `make` passes the commit sha, default `unknown`) |
-| `PUBLIC_GITHUB_URL`, `PUBLIC_PROJECT_URL`, `PUBLIC_DOCS_URL` | top-bar links (empty = disabled) |
-| `WEB_BIND_ADDRESS`, `WEB_PORT`, `WEB_ORIGIN` | where `web` is published and its public URL (adapter-node `ORIGIN`, default `http://localhost:$WEB_PORT`) |
-| `SESSION_COOKIE_SECURE` | Secure flag of the web session cookie (default on; `0` only for plain HTTP on a non-localhost host) |
-| `ELASTICSEARCH_HEAP` | Elasticsearch JVM heap (default `512m`) |
-| `ELASTICSEARCH_DISK_THRESHOLD_ENABLED` | Elasticsearch disk watermarks (default `true`; `false` keeps a dev node writable on a nearly full disk) |
-| `COMPOGEN_IMAGE_PREFIX`, `COMPOGEN_IMAGE_TAG` | image names: `<prefix>/<service>:<tag>` |
-| `COMPOGEN_BUILD_NETWORK` | `host` to build with the host network (see troubleshooting) |
+| Variable                                                                                                                                                | Purpose                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LLAMA_CPP_BASE_URL`, `LLAMA_CPP_API_KEY`                                                                                                               | llama.cpp endpoint (llama-swap / llama-server) and its bearer token                                                                                                                                                                                                                         |
+| `OPENAI_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`                                                                                                   | API models; providers without a key are hidden                                                                                                                                                                                                                                              |
+| `DEFAULT_{GENERATION,JUDGE,EMBEDDING}_MODEL`, `COMPOGEN_MODEL*`                                                                                         | model catalog (PLAN §3.6)                                                                                                                                                                                                                                                                   |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`                                                                                                     | database; `DATABASE_URL` is derived from them in compose                                                                                                                                                                                                                                    |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ALLOW_REGISTRATION`, `SESSION_*`, `RATE_LIMIT_*`, `GATEWAY_AUTO_MIGRATE`, `*_TIMEOUT_SECONDS`, `MAX_REQUEST_BYTES` | gateway (M5); set only on `api` and `init-db` (`x-gateway-env`). A placeholder `ADMIN_PASSWORD` (e.g. `change-me`) is refused (no admin is created) and a placeholder `SESSION_SECRET` is logged as a warning: set real values                                                              |
+| `SEARCH_INDEX_PREFIX`, `SEARCH_EMBEDDING_MODEL`, `SEARCH_AUTO_INDEX`, `SEARCH_INDEX_RETRY_SECONDS`, `SEARCH_STRUCTURAL_*`                               | search (M2); set on `search` and `init-search` (`x-search-env`). Compose always uses the Elasticsearch backend                                                                                                                                                                              |
+| `FORWARDED_ALLOW_IPS`                                                                                                                                   | proxies whose `X-Forwarded-For` the api trusts (uvicorn proxy headers are on; compose default `*`, the api isn't published)                                                                                                                                                                 |
+| `RETRIEVAL_EMBEDDING_MODEL`, `GENERATION_SEARCH_SERVICE_URL`                                                                                            | generation (M1): retrieval embedding model; an empty `GENERATION_SEARCH_SERVICE_URL` switches generation to in-process retrieval                                                                                                                                                            |
+| `AGENTIC_TOOL_BACKEND`                                                                                                                                  | generation (M4): agentic tools through the `mcp` service (`mcp`, the only accepted value). `inprocess` is **refused**: the service fails at startup, because the in-process tools compare against the target's own diagram (not leak-safe; offline CLI runs only)                           |
+| `MCP_EVALUATION_TIMEOUT_SECONDS`, `MCP_ALLOWED_HOSTS`                                                                                                   | mcp (M4): time budget of one `evaluate_diagram` call (default 180 s); optional `host:port` allow-list that turns on DNS-rebinding protection (off by default: internal network only)                                                                                                        |
+| `COMPOGEN_AUTO_CALIBRATION`, `COMPOGEN_AUTO_CALIBRATION_INTERVAL_SECONDS`, `COMPOGEN_AUTO_CALIBRATION_CONCURRENCY`, `COMPOGEN_MODEL_IDENTITY_UPSTREAM`  | evaluation (M3): automatic recalibration (default on, check every 600 s, 4 concurrent judge / graph calls); compose sets `COMPOGEN_CALIBRATION_DIR=/data/calibrations`. The served model identity (file, quantization) is read through llama-swap's `/upstream/<model>/` routes (`0` = off) |
+| `COMPOGEN_CODE_VERSION`                                                                                                                                 | code version baked into the Python images (build arg; `make` passes the commit sha, default `unknown`)                                                                                                                                                                                      |
+| `PUBLIC_GITHUB_URL`, `PUBLIC_PROJECT_URL`, `PUBLIC_DOCS_URL`                                                                                            | top-bar links (empty = disabled; GitHub and the project page default to the repository / exemplars URLs)                                                                                                                                                                                    |
+| `WEB_BIND_ADDRESS`, `WEB_PORT`, `WEB_ORIGIN`                                                                                                            | where `web` is published and its public URL (adapter-node `ORIGIN`, default `http://localhost:$WEB_PORT`)                                                                                                                                                                                   |
+| `SESSION_COOKIE_SECURE`                                                                                                                                 | Secure flag of the web session cookie (default on; `0` only for plain HTTP on a non-localhost host)                                                                                                                                                                                         |
+| `ELASTICSEARCH_HEAP`                                                                                                                                    | Elasticsearch JVM heap (default `512m`)                                                                                                                                                                                                                                                     |
+| `ELASTICSEARCH_DISK_THRESHOLD_ENABLED`                                                                                                                  | Elasticsearch disk watermarks (default `true`; `false` keeps a dev node writable on a nearly full disk)                                                                                                                                                                                     |
+| `COMPOGEN_IMAGE_PREFIX`, `COMPOGEN_IMAGE_TAG`                                                                                                           | image names: `<prefix>/<service>:<tag>`                                                                                                                                                                                                                                                     |
+| `COMPOGEN_BUILD_NETWORK`                                                                                                                                | `host` to build with the host network (see troubleshooting)                                                                                                                                                                                                                                 |
 
 Service-to-service URLs are **fixed in compose** (`API_URL=http://api:8000`,
 `GENERATION_SERVICE_URL=http://generation:8000`, `EVALUATION_SERVICE_URL`, `SEARCH_SERVICE_URL`,
@@ -101,10 +101,10 @@ on the Docker host use `http://host.docker.internal:8080/v1` and add
 built from the upstream `ghcr.io/mostlygeek/llama-swap` images (which bundle a matching `llama-server`).
 The template [`llm/config.yaml`](llm/config.yaml) serves:
 
-| Model id | GGUF file (env, default) | Flags |
-|---|---|---|
-| `qwen3.5-9b` | `LLM_CHAT_MODEL_FILE` (`Qwen3.5-9B-Q4_K_M.gguf`) | `--jinja --reasoning-format deepseek`, `--ctx-size $LLM_CHAT_CTX_SIZE` (32768) |
-| `embeddinggemma-2` | `LLM_EMBEDDING_MODEL_FILE` (`embeddinggemma-300M-Q8_0.gguf`) | `--embeddings` |
+| Model id           | GGUF file (env, default)                                     | Flags                                                                          |
+| ------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `qwen3.5-9b`       | `LLM_CHAT_MODEL_FILE` (`Qwen3.5-9B-Q4_K_M.gguf`)             | `--jinja --reasoning-format deepseek`, `--ctx-size $LLM_CHAT_CTX_SIZE` (32768) |
+| `embeddinggemma-2` | `LLM_EMBEDDING_MODEL_FILE` (`embeddinggemma-300M-Q8_0.gguf`) | `--embeddings`                                                                 |
 
 Both stay loaded together (a llama-swap group with `swap: false`). Every `llama-server` runs with
 `--api-key $LLAMA_CPP_API_KEY` and llama-swap checks the same key (`apiKeys`), so `LLAMA_CPP_API_KEY`
@@ -192,10 +192,10 @@ of `llm`.
 One-shot services that exit when done: `init-db` runs on every `docker compose up`; `init-search` only
 when its profile is enabled (see below):
 
-| Job | Image | Steps (`python -m …`, in order) | Provided by |
-|---|---|---|---|
-| `init-db` | api | `uml_generator.tools.gateway_migrate` (Alembic `upgrade head`, then the default admin from `ADMIN_USERNAME` / `ADMIN_PASSWORD` if no admin exists), `gateway_seed` (datasets, items, diagrams), `import_calibrations` (checks the packaged calibration sets; fails if there are none) | M5, M3 |
-| `init-search` | search | `uml_generator.tools.build_search_index` | M2 |
+| Job           | Image  | Steps (`python -m …`, in order)                                                                                                                                                                                                                                                       | Provided by |
+| ------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `init-db`     | api    | `uml_generator.tools.gateway_migrate` (Alembic `upgrade head`, then the default admin from `ADMIN_USERNAME` / `ADMIN_PASSWORD` if no admin exists), `gateway_seed` (datasets, items, diagrams), `import_calibrations` (checks the packaged calibration sets; fails if there are none) | M5, M3      |
+| `init-search` | search | `uml_generator.tools.build_search_index`                                                                                                                                                                                                                                              | M2          |
 
 [`init/run-steps.sh`](init/run-steps.sh) (mounted into the containers) runs each module that exists in
 the image and **skips modules that don't exist yet**, so the jobs succeed as no-ops until the steps above
@@ -254,7 +254,7 @@ only on demand: Actions → CI → Run workflow with `build_images`. No secrets 
 ## Troubleshooting
 
 - **A service stays `starting` / `unhealthy`**: `docker compose logs <service>`; `docker inspect
-  --format '{{json .State.Health}}' <container>` shows the healthcheck output. `make health` calls every
+--format '{{json .State.Health}}' <container>` shows the healthcheck output. `make health` calls every
   `/health` from inside the containers.
 - **`pip` / `npm` can't resolve hosts during the build** (`Temporary failure in name resolution`): builds
   run on Docker's default bridge (`docker0`), while the stack runs on compose's own networks, so the
@@ -271,6 +271,7 @@ only on demand: Actions → CI → Run workflow with `build_images`. No secrets 
   `compose.yaml` directly and accepts the `network.host` entitlement that `docker compose build` can't
   pass: `COMPOGEN_BUILD_NETWORK=host docker buildx bake -f compose.yaml --allow network.host`
   (`make build-hostnet`), then `docker compose up -d` without `--build`.
+
 - **Elasticsearch exits with `max virtual memory areas vm.max_map_count [65530] is too low`**: on the
   host, `sudo sysctl -w vm.max_map_count=262144` (persist it in `/etc/sysctl.d/`).
 - **Elasticsearch is killed (exit 137)**: raise Docker's memory limit or lower `ELASTICSEARCH_HEAP`.
@@ -279,8 +280,8 @@ only on demand: Actions → CI → Run workflow with `build_images`. No secrets 
 - **Models listed as unavailable in the UI**: the endpoint isn't reachable from the containers
   (`localhost` in `LLAMA_CPP_BASE_URL` points at the container itself) or the key is wrong. Check from
   inside: `docker compose exec generation python -c "import os, urllib.request as u;
-  print(u.urlopen(u.Request(os.environ['LLAMA_CPP_BASE_URL'].rstrip('/').removesuffix('/v1') + '/v1/models',
-  headers={'Authorization': 'Bearer ' + os.environ['LLAMA_CPP_API_KEY']})).status)"`.
+print(u.urlopen(u.Request(os.environ['LLAMA_CPP_BASE_URL'].rstrip('/').removesuffix('/v1') + '/v1/models',
+headers={'Authorization': 'Bearer ' + os.environ['LLAMA_CPP_API_KEY']})).status)"`.
 - **Port 3000 is taken**: set `WEB_PORT` (and `WEB_ORIGIN`) in `.env`.
 - **Permission denied on a volume**: the Python services run as uid 10001; volumes created by an older
   image with another owner need `docker compose down --volumes` or a `chown`.

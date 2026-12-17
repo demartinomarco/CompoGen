@@ -48,14 +48,14 @@ npm run dev          # http://localhost:5173, mock gateway when API_URL is unset
 
 All values are read at runtime (`$env/dynamic/*`), so one build works in every environment.
 
-| Variable                                                     | Meaning                                                                                                                                     |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `API_URL`                                                    | Gateway base URL, e.g. `http://api:8000`. `DIAGRAM_API_URL` is accepted as a legacy fallback.                                               |
-| `MOCK_API`                                                   | `1`: serve the built-in mock gateway; `0`: never. Unset: mock in `npm run dev` when no `API_URL` is set.                                    |
-| `PLANTUML_SERVER_URL`                                        | plantuml-server for the Image view, e.g. `http://plantuml:8080`. Unset: the Image view explains how to enable it and offers the Graph view. |
-| `PUBLIC_GITHUB_URL`, `PUBLIC_PROJECT_URL`, `PUBLIC_DOCS_URL` | Navbar icon links; empty means disabled.                                                                                                    |
-| `SESSION_COOKIE_SECURE`                                      | Force the `Secure` cookie flag on (`1`) or off (`0`). Default: on in production builds.                                                     |
-| `ORIGIN`, `PORT`                                             | adapter-node settings (`node build` listens on 3000 by default).                                                                            |
+| Variable                                                     | Meaning                                                                                                                                                    |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `API_URL`                                                    | Gateway base URL, e.g. `http://api:8000`. `DIAGRAM_API_URL` is accepted as a legacy fallback.                                                              |
+| `MOCK_API`                                                   | `1`: serve the built-in mock gateway; `0`: never. Unset: mock in `npm run dev` when no `API_URL` is set.                                                   |
+| `PLANTUML_SERVER_URL`                                        | plantuml-server for the Image view, e.g. `http://plantuml:8080`. Unset: the Image view explains how to enable it and offers the Graph view.                |
+| `PUBLIC_GITHUB_URL`, `PUBLIC_PROJECT_URL`, `PUBLIC_DOCS_URL` | Navbar icon links; empty means disabled — except GitHub, which defaults to the repository URL, and the project page, which defaults to the exemplars page. |
+| `SESSION_COOKIE_SECURE`                                      | Force the `Secure` cookie flag on (`1`) or off (`0`). Default: on in production builds.                                                                    |
+| `ORIGIN`, `PORT`                                             | adapter-node settings (`node build` listens on 3000 by default).                                                                                           |
 
 `GET /health` returns 200 for container healthchecks.
 
