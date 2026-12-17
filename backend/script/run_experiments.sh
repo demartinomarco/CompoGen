@@ -5,6 +5,6 @@ set -e  # Exit on error
 
 echo "Starting UML generation experiment..."
 
-python -m uml_generator.tools.run_experiment
+python -m uml_generator.tools.run_experiments
 
 echo "Experiment completed!"

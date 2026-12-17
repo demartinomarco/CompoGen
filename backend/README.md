@@ -1,6 +1,7 @@
 # CompoGen: Automatic Generation and Evaluation of Component Diagrams
 
-> Replication package for the paper *"CompoGen: Automatic Generation and Evaluation of Component Diagrams"*, submitted at the 20th International Symposium on Empirical Software Engineering and Measurement (ESEM 2026).
+> Code and data of the ICSA 2027 paper *"Beyond the Boxes: Evaluating Responsibility Allocation in Architecture View Synthesis"*.
+> To reproduce the paper or re-run the experiments, start from [`../replication-package/README.md`](../replication-package/README.md).
 
 ## Overview
 
@@ -33,7 +34,8 @@ Natural Language           Prompt             LLM
 
 ## Setup
 
-**Requirements:** Python ≥ 3.8
+**Requirements:** Python 3.12 (see [`../replication-package/INSTALL.md`](../replication-package/INSTALL.md) for the full
+installation, including a Docker image)
 
 ```bash
 pip install -e .
@@ -41,7 +43,7 @@ pip install -e .
 
 For self-hosted inference (Llama.cpp backend), install the `llama-cpp-python` library separately following its [installation guide](https://github.com/abetlen/llama-cpp-python).
 
-The structural similarity metric requires [`graphs_alignment`](https://github.com/vincenzo-scotti/graphs_alignment).
+The structural similarity metric requires [`isographs`](https://github.com/vincenzo-scotti/graphs_alignment) (installed from a pinned commit by `src/requirements.txt`).
 
 ---
 
@@ -241,33 +243,25 @@ $$\pi = \frac{\text{PPV} - \text{FPR}}{\text{TPR} - \text{FPR}}$$
 | Gemma 3 | Fine-Tuned (Instruction) | 4B, 12B, 27B |
 | Qwen 3 | Pre-Trained | 4B, 8B, 14B, 32B |
 
-Self-hosted models use 4-bit quantization (`Q4_0` for Qwen 3, `Q4_K_M` for Gemma 3) and support **Grammar-Constrained Decoding (GCD)** to enforce PlantUML syntax at the token level.
+Self-hosted models use 4-bit quantization (`Q4_K_M` for Qwen 3, `Q4_0` QAT for Gemma 3; sources and checksums in [`../replication-package/models.tsv`](../replication-package/models.tsv)) and support **Grammar-Constrained Decoding (GCD)** to enforce PlantUML syntax at the token level.
 
 ### Remote API
 
 | Model | Provider |
 |---|---|
 | ChatGPT 5.2 (2025-12-11) | OpenAI |
-| Gemini 3 Flash Preview | Google DeepMind |
-| Mistral Large 2512 | Mistral AI |
+| Gemini 3.1 Flash-Lite | Google DeepMind |
+| Mistral Large 3 (2512) | Mistral AI |
 
 Remote models use **Grammar Prompting (GP)** — grammar rules included in the system prompt — since GCD is not available via API.
 
 ---
 
-## Key Findings
+## Findings
 
-**RQ1 — Do the metrics capture diagram quality?**
-Embedding-based metrics achieve near-perfect F₁ in the intrinsic setting (~99%). LLM-based classifiers are the most effective overall (>85% F₁ with large models) but are model-dependent. CodeBLEU shows limited effectiveness (~30% F₁). Combining complementary metrics is necessary for reliable quality assessment.
-
-**RQ2 — What is the effectiveness of LLMs?**
-Large API-based models (Gemini, GPT, Mistral) achieve ~60–65% estimated correctness. Self-hosted models are competitive in the 10–20B range. Pre-trained models consistently outperform fine-tuned instruction variants at smaller scales. Even the best models exhibit residual errors in structural fidelity.
-
-**RQ3 — What is the cost?**
-Self-hosted models generate diagrams in a few seconds per item with predictable latency. API models are slower and less predictable, with higher per-item cost. Generation time is largely independent of few-shot count due to caching.
-
-**RQ4 — What configurations matter?**
-Grammar-based constraints (GCD and GP) and few-shot learning (especially 0→1 shot) substantially improve correctness with negligible impact on generation time. Model size improves performance but introduces a cost trade-off. Fine-tuning degrades parse rate in smaller Gemma models.
+The research questions (RQ1–RQ5) and findings are those of the ICSA 2027 paper;
+[`../replication-package/OUTPUTS.md`](../replication-package/OUTPUTS.md) maps every table, figure and number
+to the file that holds it and the script that produces it.
 
 ---
 
@@ -320,6 +314,13 @@ pytest tests/plantum_parser_test.py::test_parse_simple_component -v       # sing
 ## Citation
 
 ```bibtex
-TBD
+@inproceedings{compogen_research,
+  author       = {Vincenzo Scotti and Alberto Tagliaferro and Marco Demartino and Matteo Camilli and Raffaela Mirandola},
+  title        = {Beyond the Boxes: Evaluating Responsibility Allocation in Architecture View Synthesis},
+  booktitle    = {24th {IEEE} International Conference on Software Architecture, {ICSA}
+                  2027, Sydney, Australia, March 8-12, 2027},
+  publisher    = {{IEEE}},
+  year         = {2027},
+  note         = {To appear} 
 }
 ```
