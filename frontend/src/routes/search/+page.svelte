@@ -300,16 +300,9 @@
           {#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-16" />{/each}
         </div>
       {:else if result}
-        <div
-          class="flex items-center justify-between text-xs text-muted-foreground"
-        >
-          <span>
-            {result.total} result{result.total === 1 ? "" : "s"} · {result.mode}
-            {#if result.index_version}· index {result.index_version}{/if}
-            {#if result.embedding_model}· {result.embedding_model}{/if}
-          </span>
-          <span>Page {result.page} of {totalPages}</span>
-        </div>
+        <!-- F10: the metadata line ("4 results · lexical · index mock-1") was
+             raw implementation detail with no reader value; it is removed.
+             Page position stays available in the pagination nav below. -->
         {#each result.warnings ?? [] as warning, i (i)}
           <p class="text-xs text-amber-700 dark:text-amber-400">{warning}</p>
         {/each}
