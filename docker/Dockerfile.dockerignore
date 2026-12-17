@@ -1,0 +1,16 @@
+# Build context = repository root. Only backend/, replication-package/ and README.md are copied.
+**
+!backend/
+!replication-package/
+!README.md
+backend/results/
+backend/experiments/
+backend/evaluations/
+backend/models/
+backend/**/*.egg-info
+**/__pycache__/
+**/.ipynb_checkpoints/
+replication-package/work/
+replication-package/models/
+replication-package/hf-cache/
+**/.env

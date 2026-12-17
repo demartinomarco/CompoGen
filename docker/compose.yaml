@@ -1,0 +1,47 @@
+# Replication environment of the CompoGen ICSA 2027 artifact. See docker/README.md.
+#   docker compose -f docker/compose.yaml run --rm cpu <command>   # CPU only
+#   docker compose -f docker/compose.yaml run --rm gpu <command>   # NVIDIA GPU (NVIDIA Container Toolkit)
+# docker/run.sh wraps these commands and runs the container with your user id.
+name: compogen-replication
+
+x-replication: &replication
+  working_dir: /opt/compogen
+  user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+  volumes:
+    # GGUF model files, working directories (runs, results) and the Hugging Face cache stay on the host
+    - ${COMPOGEN_MODELS_DIR:-../replication-package/models}:/models
+    - ${COMPOGEN_WORK_DIR:-../replication-package/work}:/work
+    - ${COMPOGEN_HF_CACHE:-../replication-package/hf-cache}:/hf
+  env_file:
+    # API keys (MISTRAL_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY), only for API models
+    - path: ../.env
+      required: false
+  environment:
+    HF_TOKEN: ${HF_TOKEN:-}   # only for the gated Gemma downloads
+  init: true
+
+services:
+  cpu:
+    <<: *replication
+    image: compogen-replication:cpu
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        VARIANT: cpu
+
+  gpu:
+    <<: *replication
+    image: compogen-replication:cuda
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        VARIANT: cuda
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
