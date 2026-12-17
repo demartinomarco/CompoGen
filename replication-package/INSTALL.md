@@ -33,6 +33,8 @@ Building takes 10–30 min, mostly the compilation of llama.cpp (`llama-cpp-pyth
 API keys (only for API models, Level 3) go in a `.env` file at the repository root, which the container
 reads: `OPENAI_API_KEY=…`, `GEMINI_API_KEY=…`, `MISTRAL_API_KEY=…`. The Hugging Face token for the
 gated Gemma models is passed from the host environment: `export HF_TOKEN=…` before `docker/run.sh`.
+A token saved with `hf auth login` (in `~/.cache/huggingface/`) is not visible in the container: export
+`HF_TOKEN`, or copy that `token` file to `replication-package/hf-cache/token`.
 
 ## Option B — native Python
 
