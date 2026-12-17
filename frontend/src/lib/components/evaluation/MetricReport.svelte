@@ -11,7 +11,7 @@
   import XIcon from "@lucide/svelte/icons/x";
   import MinusIcon from "@lucide/svelte/icons/minus";
   import LoaderIcon from "@lucide/svelte/icons/loader-circle";
-  import { staleNotice } from "$lib/evaluation/calibration";
+  import InfoIcon from "@lucide/svelte/icons/info";
   import { booleanOutcome, isBooleanMetric } from "$lib/evaluation/display";
   import { formatDateTime } from "$lib/datetime";
 
@@ -109,7 +109,6 @@
 </script>
 
 {#snippet decision(r: MetricResult)}
-  {@const stale = staleNotice(r)}
   {#if (r.status as string) === "pending"}
     <span
       class="inline-flex items-center gap-1 text-xs text-muted-foreground"
@@ -119,15 +118,6 @@
     </span>
   {:else if r.status !== "ok"}
     <Badge variant="outline" class="text-[10px]">{r.status}</Badge>
-  {:else if stale}
-    <span
-      class="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400"
-      title={stale.note}
-    >
-      {#if r.decision === true}<CheckIcon class="size-4" /> yes ·
-      {:else if r.decision === false}<XIcon class="size-4" /> no ·
-      {/if}{stale.label}
-    </span>
   {:else if r.decision === true}
     <span
       class="inline-flex items-center gap-1 text-green-700 dark:text-green-400"
@@ -174,18 +164,27 @@
                       are indicative.
                     </Tooltip.Content>
                   </Tooltip.Root>
-                {:else if r.calibration_status === "stale"}
+                {:else if r.status === "ok" && r.calibration_status === "stale"}
+                  <!-- Single uncalibrated warning per card: a yellow chip with an
+                       info icon; the tooltip explains it in one line (no dataset
+                       names). The rest of the card reads normally. -->
                   <Tooltip.Root>
                     <Tooltip.Trigger>
                       {#snippet child({ props })}
-                        <Badge {...props} variant="outline" class="text-[10px]"
-                          >stale calibration</Badge
+                        <Badge
+                          {...props}
+                          variant="outline"
+                          class="gap-1 border-amber-300 bg-amber-50 text-[10px] text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300"
                         >
+                          <InfoIcon class="size-3" /> uncalibrated
+                        </Badge>
                       {/snippet}
                     </Tooltip.Trigger>
                     <Tooltip.Content class="max-w-64">
-                      {r.calibration_reason ?? "Recalibration needed"}: no
-                      threshold or π; the verdict or score is uncalibrated.
+                      Uncalibrated: the calibration no longer matches the
+                      current model or dataset, so no threshold or probability
+                      is reported and the value shown is raw. Recalibration is
+                      needed.
                     </Tooltip.Content>
                   </Tooltip.Root>
                 {/if}
@@ -196,13 +195,6 @@
             </div>
             <div class="shrink-0 text-sm">{@render decision(r)}</div>
           </div>
-          {#if staleNotice(r)}
-            <p
-              class="mt-2 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300"
-            >
-              {staleNotice(r)?.note}
-            </p>
-          {/if}
           {#if r.status === "ok" && isBooleanMetric(r.metric)}
             {@const outcome = booleanOutcome(r)}
             <!-- E3: boolean metrics (syntax, LLM judge) read as a tick or a cross;
@@ -255,10 +247,7 @@
           {:else if r.status === "ok"}
             <dl class="mt-2 grid grid-cols-3 gap-2 text-xs">
               <div>
-                <dt class="text-muted-foreground">
-                  Raw value{#if r.calibration_status === "stale"}
-                    (uncalibrated){/if}
-                </dt>
+                <dt class="text-muted-foreground">Raw value</dt>
                 <dd class="font-mono text-sm">{fmt(r.raw_value)}</dd>
               </div>
               <div>
