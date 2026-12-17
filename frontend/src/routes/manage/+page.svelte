@@ -70,10 +70,25 @@
   </form>
 {/each}
 
+<!-- F7: page shell — the same toolbar band the workbench routes use (48px at
+     lg+, growing instead of spilling below), with the title and a one-line
+     description. The inner wrapper shares the content container's max-width
+     and gutter, so the title sits exactly on the content's left edge at
+     every width. -->
+<div class="flex border-b lg:min-h-12">
+  <div
+    class="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-3 px-3 py-2 md:px-6"
+  >
+    <h1 class="text-base font-semibold">Manage</h1>
+    <p class="text-xs text-muted-foreground">
+      Authorize users and curate the model catalog.
+    </p>
+  </div>
+</div>
+
 <div
-  class="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-3 py-4 md:px-6"
+  class="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 px-3 py-4 md:px-6"
 >
-  <h1 class="text-base font-semibold">Manage</h1>
   <!-- D11: the Feedback tab moved to /data (D8–D10), which shows rated
        content linked to its item instead of a detached list. -->
   <Tabs.Root bind:value={tab}>

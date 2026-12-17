@@ -113,44 +113,52 @@
 <div class="flex min-h-0 flex-1">
   <div class="flex min-w-0 flex-1 flex-col">
     <!-- Toolbar -->
-    <div
-      class="flex flex-wrap items-center gap-2 border-b px-3 py-2 md:px-5 lg:min-h-12 lg:py-0"
-    >
-      <h1 class="text-base font-semibold">Search</h1>
-      <div class="ml-auto flex items-center gap-2">
-        <!-- F6: below sm there is no hover, so the icon-only toggle carries
-             its label and a 44px target instead of relying on the title. -->
-        <Button
-          variant={searchState.panelOpen ? "secondary" : "ghost"}
-          class="sm:size-8 max-sm:h-11 max-sm:gap-1.5 max-sm:px-3"
-          aria-label="Toggle configuration panel"
-          aria-pressed={searchState.panelOpen}
-          onclick={() => (searchState.panelOpen = !searchState.panelOpen)}
-        >
-          <SlidersIcon class="size-4" />
-          <span class="hidden max-sm:inline">Search settings</span>
-        </Button>
+    <!-- F7: the band's inner wrapper shares the console container's
+         max-width and gutter, so the title sits exactly on the console's
+         left edge at every width — the console is centred *with* its
+         title, not the title orphaned at the page gutter. -->
+    <div class="flex border-b lg:min-h-12">
+      <div
+        class="mx-auto flex w-full max-w-5xl items-center gap-2 px-3 py-2 md:px-6 lg:py-0"
+      >
+        <h1 class="text-base font-semibold">Search</h1>
+        <div class="ml-auto flex items-center gap-2">
+          <!-- F6: below sm there is no hover, so the icon-only toggle carries
+               its label and a 44px target instead of relying on the title. -->
+          <Button
+            variant={searchState.panelOpen ? "secondary" : "ghost"}
+            class="sm:size-8 max-sm:h-11 max-sm:gap-1.5 max-sm:px-3"
+            aria-label="Toggle configuration panel"
+            aria-pressed={searchState.panelOpen}
+            onclick={() => (searchState.panelOpen = !searchState.panelOpen)}
+          >
+            <SlidersIcon class="size-4" />
+            <span class="hidden max-sm:inline">Search settings</span>
+          </Button>
+        </div>
       </div>
     </div>
 
     <!-- D3: snapshot view — the page shows a rated search as it was seen.
          The banner dies on any input deviation or a new search (see the store). -->
     {#if searchState.snapshotView}
-      <div
-        class="flex items-center gap-2 border-b bg-muted/40 px-3 py-1.5 text-xs md:px-5"
-        data-testid="snapshot-banner"
-      >
-        <span class="min-w-0 truncate"
-          >Viewing snapshot: {searchState.snapshotView.label}</span
+      <div class="border-b bg-muted/40">
+        <div
+          class="mx-auto flex w-full max-w-5xl items-center gap-2 px-3 py-1.5 text-xs md:px-6"
+          data-testid="snapshot-banner"
         >
-        <Button
-          size="sm"
-          variant="ghost"
-          class="ml-auto h-6 px-2 text-xs"
-          onclick={() => searchState.exitSnapshot()}
-        >
-          Exit
-        </Button>
+          <span class="min-w-0 truncate"
+            >Viewing snapshot: {searchState.snapshotView.label}</span
+          >
+          <Button
+            size="sm"
+            variant="ghost"
+            class="ml-auto h-6 px-2 text-xs"
+            onclick={() => searchState.exitSnapshot()}
+          >
+            Exit
+          </Button>
+        </div>
       </div>
     {/if}
 

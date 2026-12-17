@@ -220,13 +220,29 @@
   {/if}
 {/snippet}
 
+<!-- F7: page shell — the same toolbar band the workbench routes use (48px at
+     lg+, growing instead of spilling below), with the title and a one-line
+     description. The inner wrapper shares the content container's max-width
+     and gutter, so the title sits exactly on the content's left edge at
+     every width. -->
+<div class="flex border-b lg:min-h-12">
+  <div
+    class="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-3 px-3 py-2 md:px-6"
+  >
+    <h1 class="text-base font-semibold">Data</h1>
+    <p class="text-xs text-muted-foreground">
+      Saved generations, evaluations and rated searches.
+    </p>
+  </div>
+</div>
+
 <div
   class="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 px-3 py-4 md:px-6"
 >
   <div class="flex items-baseline justify-between">
-    <h1 class="text-base font-semibold">
+    <h2 class="text-base font-semibold">
       {data.isAdmin ? "All saved generations" : "My saved generations"}
-    </h1>
+    </h2>
     {#if !data.pending}<span class="text-xs text-muted-foreground"
         >{data.isAdmin ? data.adminTotal : data.total} saved</span
       >{/if}
@@ -395,9 +411,9 @@
   {/if}
 
   <div class="mt-4 flex items-baseline justify-between">
-    <h1 class="text-base font-semibold">
+    <h2 class="text-base font-semibold">
       {data.isAdmin ? "All saved evaluations" : "My saved evaluations"}
-    </h1>
+    </h2>
     {#if !data.pending}<span class="text-xs text-muted-foreground"
         >{data.isAdmin ? data.adminEvaluationsTotal : data.evaluationsTotal} saved</span
       >{/if}
@@ -524,7 +540,7 @@
     <!-- D10: rated searches exist only as feedback rows; View reopens the
          search in /search's snapshot view (D3). -->
     <div class="mt-4 flex items-baseline justify-between">
-      <h1 class="text-base font-semibold">Rated searches</h1>
+      <h2 class="text-base font-semibold">Rated searches</h2>
       <span class="text-xs text-muted-foreground"
         >{data.searchFeedbackTotal} rated</span
       >
