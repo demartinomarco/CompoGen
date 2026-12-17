@@ -1,0 +1,4 @@
+# working directories, downloaded models and caches of the replication scripts
+work/
+models/
+hf-cache/
