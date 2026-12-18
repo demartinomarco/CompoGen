@@ -7,9 +7,9 @@ Artifact of the ICSA 2027 research-track paper
 | | |
 |---|---|
 | Repository | <https://github.com/demartinomarco/CompoGen/tree/dev-icsa> (branch `dev-icsa`) |
-| Archive (DOI) | Zenodo: *TODO — DOI of the archived release* |
-| Paper | [`paper.pdf`](paper.pdf) (*TODO — add the camera-ready PDF*) |
-| License | *TODO — see `LICENSE`* |
+| Archive (DOI) | Zenodo: <https://doi.org/10.5281/zenodo.25382901> |
+| Paper | [`paper.pdf`](paper.pdf) |
+| License | BSD 3-Clause ([`LICENSE.txt`](../LICENSE.txt)) |
 | Badges claimed | ROR Functional, ROR Reusable, ORO (Available), ROR-R (Results Reproduced, option 2: Level 1 reproduces every result of the paper with low effort) |
 | Requirements | Linux x86-64 with Docker (recommended), or Python 3.12. Level 1 needs no GPU, no models and no API keys. |
 | Skills assumed | Command line, Docker; Python for reuse |
